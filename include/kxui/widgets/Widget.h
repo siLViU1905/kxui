@@ -6,6 +6,7 @@
 #include "kxui/Animation.h"
 #include "kxui/Core.h"
 #include "kxui/Geometry.h"
+#include "kxui/Input.h"
 #include "kxui/LayoutContext.h"
 #include "kxui/Painter.h"
 
@@ -28,6 +29,8 @@ namespace kxui
         // Blocks the mouse from reaching whatever the host draws underneath.
         virtual bool                                     IsOpaque() const;
         virtual std::span<const std::unique_ptr<Widget>> GetChildren() const;
+
+        virtual CursorShape GetCursorShape() const;
 
         Widget* HitTest(Vec2 position);
 
@@ -62,11 +65,22 @@ namespace kxui
         // Called when hover, press or focus changed for this widget.
         virtual void HandleInteractionChanged();
 
+        // The left button went down on this widget, then the pointer moved while it stayed down. Dragging
+        // continues outside of the bounds.
+        virtual void HandlePress(Vec2 position);
+        virtual void HandleDrag(Vec2 position);
+        // Called on the focused widget. Return true to skip the default, which is moving focus with Tab and
+        // activating with Enter and Space.
+        virtual bool HandleKey(const KeyPressed& event);
+        virtual void HandleText(char32_t codepoint);
+
         // Null while the widget is not in a tree.
         Context* GetContext() const;
 
         bool IsHovered() const;
         bool IsPressed() const;
+        bool IsFocused() const;
+        // Focused through the keyboard.
         bool HasVisibleFocus() const;
 
         void InvalidateLayout() const;

@@ -1,8 +1,10 @@
 #pragma once
 
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include "kxui/Core.h"
@@ -18,6 +20,12 @@ namespace kxui
     {
         std::filesystem::path fontPath;
         Theme                 theme;
+    };
+
+    struct Clipboard
+    {
+        std::function<std::string()>            read;
+        std::function<void(const std::string&)> write;
     };
 
     class Context
@@ -40,6 +48,12 @@ namespace kxui
         // Adds to the time that the next Update advances animations by.
         void        AdvanceTime(float seconds);
         CursorShape GetCursorShape() const;
+        void        SetClipboard(Clipboard clipboard);
+
+        // Without a platform clipboard, text is only shared within this Context.
+        std::string   ReadClipboard() const;
+        void          WriteClipboard(const std::string& text);
+        LayoutContext GetLayoutContext() const;
 
         // Handles queued input, then runs layout and paint if something changed.
         // Returns true when GetDrawData() differs from the previous frame.
@@ -78,6 +92,8 @@ namespace kxui
         Theme                                mTheme;
         DrawData                             mDrawData;
         std::vector<InputEvent>              mEvents;
+        Clipboard                            mClipboard;
+        std::string                          mLocalClipboard;
         std::vector<std::unique_ptr<Widget>> mRetired;
         std::unique_ptr<Widget>              mRoot;
         std::vector<Widget*>                 mAnimated;

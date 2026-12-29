@@ -56,6 +56,11 @@ namespace kxui
         return {};
     }
 
+    CursorShape Widget::GetCursorShape() const
+    {
+        return IsInteractive() ? CursorShape::Hand : CursorShape::Arrow;
+    }
+
     Widget* Widget::HitTest(Vec2 position)
     {
         if (!mBounds.Contains(position))
@@ -146,6 +151,23 @@ namespace kxui
     {
     }
 
+    void Widget::HandlePress(Vec2 position)
+    {
+    }
+
+    void Widget::HandleDrag(Vec2 position)
+    {
+    }
+
+    bool Widget::HandleKey(const KeyPressed& event)
+    {
+        return false;
+    }
+
+    void Widget::HandleText(char32_t codepoint)
+    {
+    }
+
     Context* Widget::GetContext() const
     {
         return mContext;
@@ -159,6 +181,11 @@ namespace kxui
     bool Widget::IsPressed() const
     {
         return mContext && mContext->mPressed == this;
+    }
+
+    bool Widget::IsFocused() const
+    {
+        return mContext && mContext->mFocused == this;
     }
 
     bool Widget::HasVisibleFocus() const

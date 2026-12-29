@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <optional>
+#include <string>
 #include <vector>
 
 #define GLFW_INCLUDE_NONE
@@ -37,6 +38,28 @@ namespace kxui
                 case GLFW_KEY_ENTER:
                 case GLFW_KEY_KP_ENTER: return Key::Enter;
                 case GLFW_KEY_SPACE: return Key::Space;
+                case GLFW_KEY_BACKSPACE: return Key::Backspace;
+                case GLFW_KEY_DELETE: return Key::Delete;
+                case GLFW_KEY_LEFT: return Key::Left;
+                case GLFW_KEY_RIGHT: return Key::Right;
+                case GLFW_KEY_UP: return Key::Up;
+                case GLFW_KEY_DOWN: return Key::Down;
+                case GLFW_KEY_HOME: return Key::Home;
+                case GLFW_KEY_END: return Key::End;
+                default: return Key::Unknown;
+            }
+        }
+
+        // Letters depend on the keyboard layout, unlike GLFW key codes.
+        Key to_shortcut_key(int key, int scancode)
+        {
+            const char* name{glfwGetKeyName(key, scancode)};
+            switch (name ? name[0] : '\0')
+            {
+                case 'a': return Key::A;
+                case 'c': return Key::C;
+                case 'v': return Key::V;
+                case 'x': return Key::X;
                 default: return Key::Unknown;
             }
         }
@@ -56,16 +79,26 @@ namespace kxui
         GLFWcursorenterfun cursorEnter{};
         GLFWmousebuttonfun mouseButton{};
         GLFWkeyfun         key{};
+        GLFWcharfun        character{};
         GLFWwindowfocusfun windowFocus{};
     };
 
     GlfwPlatform::GlfwPlatform(Context& context, GLFWwindow* window) : mContext(context),
                                                                       mWindow(window),
                                                                       mHandCursor(glfwCreateStandardCursor(GLFW_POINTING_HAND_CURSOR)),
+                                                                      mTextCursor(glfwCreateStandardCursor(GLFW_IBEAM_CURSOR)),
                                                                       mCursorShape(CursorShape::Arrow),
                                                                       mLastFrameTime(glfwGetTime())
     {
         details::platforms().emplace_back(window, this);
+        context.SetClipboard({
+            [window]
+            {
+                const char* text{glfwGetClipboardString(window)};
+                return std::string{text ? text : ""};
+            },
+            [window](const std::string& text) { glfwSetClipboardString(window, text.c_str()); }
+        });
     }
 
     GlfwPlatform::~GlfwPlatform()
@@ -76,11 +109,15 @@ namespace kxui
             glfwSetCursorEnterCallback(mWindow, mPreviousCallbacks->cursorEnter);
             glfwSetMouseButtonCallback(mWindow, mPreviousCallbacks->mouseButton);
             glfwSetKeyCallback(mWindow, mPreviousCallbacks->key);
+            glfwSetCharCallback(mWindow, mPreviousCallbacks->character);
             glfwSetWindowFocusCallback(mWindow, mPreviousCallbacks->windowFocus);
         }
 
-        if (mHandCursor)
-            glfwDestroyCursor(mHandCursor);
+        for (auto* cursor : {mHandCursor, mTextCursor})
+            if (cursor)
+                glfwDestroyCursor(cursor);
+
+        mContext.SetClipboard({});
 
         std::erase_if(details::platforms(), [this](const auto& entry) { return entry.second == this; });
     }
@@ -119,7 +156,12 @@ namespace kxui
         if (shape != mCursorShape)
         {
             mCursorShape = shape;
-            glfwSetCursor(mWindow, shape == CursorShape::Hand ? mHandCursor : nullptr);
+            GLFWcursor* cursor{};
+            if (shape == CursorShape::Hand)
+                cursor = mHandCursor;
+            else if (shape == CursorShape::Text)
+                cursor = mTextCursor;
+            glfwSetCursor(mWindow, cursor);
         }
     }
 
@@ -164,12 +206,25 @@ namespace kxui
             mContext.PushEvent(MouseReleased{*mapped});
     }
 
-    void GlfwPlatform::HandleKey(int key, int action, int mods)
+    void GlfwPlatform::HandleKey(int key, int scancode, int action, int mods)
     {
-        const auto mapped{details::to_key(key)};
-        const bool repeatable{mapped == Key::Tab};
+#ifdef __APPLE__
+        const bool shortcut{(mods & GLFW_MOD_SUPER) != 0};
+#else
+        const bool shortcut{(mods & GLFW_MOD_CONTROL) != 0};
+#endif
+        auto mapped{details::to_key(key)};
+        if (mapped == Key::Unknown && shortcut)
+            mapped = details::to_shortcut_key(key, scancode);
+
+        const bool repeatable{mapped != Key::Enter && mapped != Key::Space};
         if (action == GLFW_PRESS || (action == GLFW_REPEAT && repeatable))
-            mContext.PushEvent(KeyPressed{mapped, (mods & GLFW_MOD_SHIFT) != 0});
+            mContext.PushEvent(KeyPressed{mapped, (mods & GLFW_MOD_SHIFT) != 0, shortcut});
+    }
+
+    void GlfwPlatform::HandleCharacter(unsigned int codepoint)
+    {
+        mContext.PushEvent(TextEntered{codepoint});
     }
 
     void GlfwPlatform::HandleWindowFocus(bool focused)
@@ -185,6 +240,7 @@ namespace kxui
         mPreviousCallbacks->cursorEnter = glfwSetCursorEnterCallback(mWindow, glfw_cursor_enter_callback);
         mPreviousCallbacks->mouseButton = glfwSetMouseButtonCallback(mWindow, glfw_mouse_button_callback);
         mPreviousCallbacks->key = glfwSetKeyCallback(mWindow, glfw_key_callback);
+        mPreviousCallbacks->character = glfwSetCharCallback(mWindow, glfw_character_callback);
         mPreviousCallbacks->windowFocus = glfwSetWindowFocusCallback(mWindow, glfw_window_focus_callback);
     }
 
@@ -232,7 +288,17 @@ namespace kxui
             return;
         if (self->mPreviousCallbacks->key)
             self->mPreviousCallbacks->key(window, key, scancode, action, mods);
-        self->HandleKey(key, action, mods);
+        self->HandleKey(key, scancode, action, mods);
+    }
+
+    void GlfwPlatform::glfw_character_callback(GLFWwindow* window, unsigned int codepoint)
+    {
+        auto* self{find(window)};
+        if (!self)
+            return;
+        if (self->mPreviousCallbacks->character)
+            self->mPreviousCallbacks->character(window, codepoint);
+        self->HandleCharacter(codepoint);
     }
 
     void GlfwPlatform::glfw_window_focus_callback(GLFWwindow* window, int focused)

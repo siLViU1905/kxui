@@ -19,13 +19,26 @@ namespace kxui
         Unknown,
         Tab,
         Enter,
-        Space
+        Space,
+        Backspace,
+        Delete,
+        Left,
+        Right,
+        Up,
+        Down,
+        Home,
+        End,
+        A,
+        C,
+        V,
+        X
     };
 
     enum class CursorShape : uint8_t
     {
         Arrow,
-        Hand
+        Hand,
+        Text
     };
 
     struct MouseMoved
@@ -51,6 +64,13 @@ namespace kxui
     {
         Key  key{};
         bool shift{};
+        // Ctrl, or Command on macOS.
+        bool shortcut{};
+    };
+
+    struct TextEntered
+    {
+        char32_t codepoint{};
     };
 
     struct WindowFocusLost
@@ -58,5 +78,5 @@ namespace kxui
     };
 
     using InputEvent = std::variant<MouseMoved, MouseLeftWindow, MousePressed, MouseReleased, KeyPressed,
-                                    WindowFocusLost>;
+                                    TextEntered, WindowFocusLost>;
 }

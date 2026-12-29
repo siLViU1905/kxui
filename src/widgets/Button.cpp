@@ -1,23 +1,7 @@
 #include "kxui/widgets/Button.h"
 
-#include <cmath>
-
-#include "kxui/Context.h"
-
 namespace kxui
 {
-    namespace details
-    {
-        Color mix(Color from, Color to, float amount)
-        {
-            const auto channel{[amount](uint8_t a, uint8_t b)
-            {
-                return static_cast<uint8_t>(std::lround(std::lerp(static_cast<float>(a), static_cast<float>(b), amount)));
-            }};
-            return {channel(from.r, to.r), channel(from.g, to.g), channel(from.b, to.b), channel(from.a, to.a)};
-        }
-    }
-
     Button::Button(std::string text) : mText(std::move(text))
     {
     }
@@ -27,43 +11,13 @@ namespace kxui
         const auto& theme{painter.GetTheme()};
         const auto& bounds{GetBounds()};
 
-        if (const float focus{mFocus.Get()}; focus > 0.f)
-        {
-            const float width{theme.focusRingWidth * focus};
-            painter.FillRect(bounds.Inset(Edges::all(-width)), theme.focusRing, theme.buttonRadius + width);
-        }
+        PaintFocusRing(painter, bounds, theme.buttonRadius);
 
-        const Color hovered{details::mix(theme.button, theme.buttonHovered, mHover.Get())};
-        const Color background{details::mix(hovered, theme.buttonPressed, mPress.Get())};
+        const Color hovered{mix(theme.button, theme.buttonHovered, GetHoverAmount())};
+        const Color background{mix(hovered, theme.buttonPressed, GetPressAmount())};
 
         painter.FillRect(bounds, background, theme.buttonRadius);
         painter.DrawString(bounds.Position() + (bounds.Size() - mTextSize) * 0.5f, mText, theme.fontSize, theme.text);
-    }
-
-    bool Button::AnimateContent(float deltaTime)
-    {
-        bool running{};
-        for (auto* state : {&mHover, &mPress, &mFocus})
-        {
-            state->Advance(deltaTime);
-            running |= state->IsRunning();
-        }
-        return running;
-    }
-
-    void Button::HandleInteractionChanged()
-    {
-        const Transition transition{.duration = GetContext()->GetTheme().interactionDuration};
-        const auto       update{[&transition](Animated<float>& state, bool active)
-        {
-            const float target{active ? 1.f : 0.f};
-            if (state.GetTarget() != target)
-                state.AnimateTo(target, transition);
-        }};
-        update(mHover, IsHovered());
-        update(mPress, IsHovered() && IsPressed());
-        update(mFocus, HasVisibleFocus());
-        StartAnimating();
     }
 
     void Button::Activate()
@@ -74,11 +28,6 @@ namespace kxui
         // The handler may replace itself through SetOnClick.
         const auto onClick{mOnClick};
         onClick();
-    }
-
-    bool Button::IsInteractive() const
-    {
-        return true;
     }
 
     const std::string& Button::GetText() const

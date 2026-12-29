@@ -95,7 +95,31 @@ namespace kxui
 
     CursorShape Context::GetCursorShape() const
     {
-        return mHovered && mHovered->IsInteractive() ? CursorShape::Hand : CursorShape::Arrow;
+        const auto* widget{mPressed ? mPressed : mHovered};
+        return widget ? widget->GetCursorShape() : CursorShape::Arrow;
+    }
+
+    void Context::SetClipboard(Clipboard clipboard)
+    {
+        mClipboard = std::move(clipboard);
+    }
+
+    std::string Context::ReadClipboard() const
+    {
+        return mClipboard.read ? mClipboard.read() : mLocalClipboard;
+    }
+
+    void Context::WriteClipboard(const std::string& text)
+    {
+        if (mClipboard.write)
+            mClipboard.write(text);
+        else
+            mLocalClipboard = text;
+    }
+
+    LayoutContext Context::GetLayoutContext() const
+    {
+        return {*mFont, mTheme, mDrawData.scale};
     }
 
     bool Context::Update()
@@ -184,6 +208,8 @@ namespace kxui
                        {
                            mMousePosition = moved.position;
                            RefreshHover();
+                           if (mPressed)
+                               mPressed->HandleDrag(moved.position);
                        },
                        [this](const MouseLeftWindow&)
                        {
@@ -193,6 +219,11 @@ namespace kxui
                        [this](const MousePressed& pressed) { HandleMousePressed(pressed.button); },
                        [this](const MouseReleased& released) { HandleMouseReleased(released.button); },
                        [this](const KeyPressed& pressed) { HandleKeyPressed(pressed); },
+                       [this](const TextEntered& entered)
+                       {
+                           if (mFocused)
+                               mFocused->HandleText(entered.codepoint);
+                       },
                        [this](const WindowFocusLost&) { SetInteraction(mPressed, nullptr); }
                    }, event);
     }
@@ -204,6 +235,8 @@ namespace kxui
 
         SetInteraction(mPressed, mHovered && mHovered->IsInteractive() ? mHovered : nullptr);
         SetFocus(mPressed, false);
+        if (mPressed && mMousePosition)
+            mPressed->HandlePress(*mMousePosition);
     }
 
     void Context::HandleMouseReleased(MouseButton button)
@@ -219,6 +252,9 @@ namespace kxui
 
     void Context::HandleKeyPressed(const KeyPressed& event)
     {
+        if (mFocused && mFocused->HandleKey(event))
+            return;
+
         if (event.key == Key::Tab)
             MoveFocus(event.shift);
         else if (mFocused && (event.key == Key::Enter || event.key == Key::Space))
@@ -286,7 +322,7 @@ namespace kxui
         mPaintDirty = true;
         if (mRoot)
         {
-            mRoot->Measure(LayoutContext{*mFont, mTheme, mDrawData.scale});
+            mRoot->Measure(GetLayoutContext());
             mRoot->Arrange({0.f, 0.f, mDrawData.displaySize.x, mDrawData.displaySize.y});
         }
         RefreshHover();

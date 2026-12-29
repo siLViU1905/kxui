@@ -71,4 +71,15 @@ namespace kxui
 
         constexpr bool operator==(const Color&) const = default;
     };
+
+    // Blends linearly from the first color at 0 to the second at 1.
+    constexpr Color mix(Color from, Color to, float amount)
+    {
+        const auto channel{[amount](uint8_t a, uint8_t b)
+        {
+            const auto start{static_cast<float>(a)};
+            return static_cast<uint8_t>(start + (static_cast<float>(b) - start) * amount + 0.5f);
+        }};
+        return {channel(from.r, to.r), channel(from.g, to.g), channel(from.b, to.b), channel(from.a, to.a)};
+    }
 }
