@@ -7,10 +7,11 @@ class Kxui(ConanFile):
     version = "0.1.0"
     settings = "os", "compiler", "build_type", "arch"
 
-    options = {"glfw": [True, False], "vulkan": [True, False], "examples": [True, False]}
+    options = {"glfw": [True, False], "vulkan": [True, False], "opengl": [True, False], "examples": [True, False]}
     default_options = {
         "glfw": True,
         "vulkan": True,
+        "opengl": True,
         "examples": True,
         "freetype/*:with_png": False,
         "freetype/*:with_zlib": False,
@@ -35,6 +36,7 @@ class Kxui(ConanFile):
         tc = CMakeToolchain(self)
         tc.cache_variables["KXUI_BUILD_GLFW"] = bool(self.options.glfw)
         tc.cache_variables["KXUI_BUILD_VULKAN"] = bool(self.options.vulkan)
+        tc.cache_variables["KXUI_BUILD_OPENGL"] = bool(self.options.opengl)
         tc.cache_variables["KXUI_BUILD_EXAMPLES"] = bool(self.options.examples)
         tc.generate()
 

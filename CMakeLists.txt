@@ -3,6 +3,7 @@ project(kxui VERSION 0.1.0 LANGUAGES C CXX)
 
 option(KXUI_BUILD_GLFW "Build the GLFW platform backend" ON)
 option(KXUI_BUILD_VULKAN "Build the Vulkan renderer backend" ON)
+option(KXUI_BUILD_OPENGL "Build the OpenGL 3.3 renderer backend" ON)
 option(KXUI_BUILD_EXAMPLES "Build the examples" ${PROJECT_IS_TOP_LEVEL})
 option(KXUI_BUILD_TESTS "Build the tests" ${PROJECT_IS_TOP_LEVEL})
 
@@ -119,6 +120,17 @@ if(KXUI_BUILD_VULKAN)
     kxui_configure_target(kxui_vulkan)
     target_include_directories(kxui_vulkan PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/shaders")
     target_link_libraries(kxui_vulkan PUBLIC kxui::core Vulkan::Vulkan)
+endif()
+
+if(KXUI_BUILD_OPENGL)
+    add_library(kxui_opengl STATIC
+            src/backends/OpenGlFunctions.cpp
+            src/backends/OpenGlRenderer.cpp
+            src/backends/OpenGlState.cpp
+    )
+    add_library(kxui::opengl ALIAS kxui_opengl)
+    kxui_configure_target(kxui_opengl)
+    target_link_libraries(kxui_opengl PUBLIC kxui::core)
 endif()
 
 if(KXUI_BUILD_EXAMPLES AND KXUI_BUILD_GLFW AND KXUI_BUILD_VULKAN)
