@@ -90,10 +90,10 @@ target_link_libraries(kxui_core PRIVATE Freetype::Freetype)
 if(KXUI_BUILD_GLFW)
     find_package(glfw3 REQUIRED CONFIG)
 
-    add_library(kxui_glfw STATIC src/backends/GlfwPlatform.cpp)
+    add_library(kxui_glfw STATIC src/backends/GlfwPlatform.cpp src/backends/GlfwX11.cpp)
     add_library(kxui::glfw ALIAS kxui_glfw)
     kxui_configure_target(kxui_glfw)
-    target_link_libraries(kxui_glfw PUBLIC kxui::core glfw)
+    target_link_libraries(kxui_glfw PUBLIC kxui::core glfw PRIVATE ${CMAKE_DL_LIBS})
 endif()
 
 foreach(version 2 3)

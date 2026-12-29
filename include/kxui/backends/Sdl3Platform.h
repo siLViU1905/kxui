@@ -59,6 +59,7 @@ namespace kxui
         CursorShape                        mCursorShape;
         double                             mLastFrameTime;
         bool                               mFocusLost;
+        bool                               mUsesGlobalMouse;
         // The window in which this object turned text input on.
         SDL_Window*                        mTextWindow;
         // Null when viewports are not available.

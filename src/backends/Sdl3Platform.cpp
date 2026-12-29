@@ -6,6 +6,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <SDL3/SDL.h>
@@ -188,6 +189,7 @@ namespace kxui
           mCursorShape(CursorShape::Arrow),
           mLastFrameTime(details::get_time()),
           mFocusLost(false),
+          mUsesGlobalMouse(false),
           mTextWindow(nullptr)
     {
         if (options.viewports && details::can_position_windows())
@@ -397,9 +399,11 @@ namespace kxui
         int mainY{};
         SDL_GetWindowPosition(mWindow, &mainX, &mainY);
         const auto viewport{mWindows->list.FindViewport(window)};
-        if (mWindows->IsMousePressed())
+        // While a window is dragged, its position and the position inside of it can be out of step. The release has
+        // to be measured in the same way as the motion before it.
+        const bool pressed{mWindows->IsMousePressed()};
+        if (std::exchange(mUsesGlobalMouse, pressed) || pressed)
         {
-            // While a window is dragged, its position and the position inside of it can be out of step.
             float globalX{};
             float globalY{};
             SDL_GetGlobalMouseState(&globalX, &globalY);

@@ -10,6 +10,7 @@
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
 
+#include "GlfwX11.h"
 #include "ViewportWindows.h"
 
 namespace kxui
@@ -121,6 +122,7 @@ namespace kxui
             set_callbacks(window);
             mPlatform.ApplyCursor(window);
 
+            details::prevent_focus_on_map(window);
             glfwSetWindowPos(window, rect.x, rect.y);
             glfwShowWindow(window);
             // Some window managers ignore the position of a window that is not visible yet.
@@ -384,6 +386,8 @@ namespace kxui
         int windowY{};
         glfwGetWindowPos(mWindow, &mainX, &mainY);
         glfwGetWindowPos(window, &windowX, &windowY);
+        // The window may have moved since the event, so both positions have to be from the same moment.
+        glfwGetCursorPos(window, &x, &y);
         const Vec2 screen{static_cast<float>(windowX - mainX + x), static_cast<float>(windowY - mainY + y)};
         mContext.PushEvent(MouseMoved{screen * (1.f / GetScreenScale()), mWindows->list.FindViewport(window)});
     }

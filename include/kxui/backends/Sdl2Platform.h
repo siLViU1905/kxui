@@ -62,6 +62,7 @@ namespace kxui
         CursorShape                        mCursorShape;
         double                             mLastFrameTime;
         bool                               mFocusLost;
+        bool                               mUsesGlobalMouse;
         float                              mScale;
         bool                               mTextStarted;
         // Null when viewports are not available.
