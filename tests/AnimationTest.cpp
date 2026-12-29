@@ -104,3 +104,28 @@ TEST_F(AnimationTest, ButtonBlendsIntoTheHoverColor)
     EXPECT_EQ(background(), 200);
     EXPECT_FALSE(mContext->IsAnimating());
 }
+
+TEST_F(AnimationTest, LayoutTransitionGlidesFromTheOldPosition)
+{
+    kxui::Row*    row{};
+    kxui::Button* first{};
+    kxui::Button* second{};
+    mContext->SetRoot(kxui::row()
+        .Bind(row)
+        .LayoutTransition({.duration = 1.f, .easing = kxui::Easing::Linear})
+        .Child(kxui::button("First").Bind(first))
+        .Child(kxui::button("Second").Bind(second))
+        .Build());
+    Step(0.f);
+    EXPECT_FALSE(mContext->IsAnimating());
+    const float before{second->GetBounds().x};
+
+    row->RemoveChild(*first);
+    Step(0.f);
+    EXPECT_FLOAT_EQ(second->GetBounds().x, 0.f);
+    EXPECT_FLOAT_EQ(second->GetOffset().x, before);
+    Step(0.5f);
+    EXPECT_FLOAT_EQ(second->GetOffset().x, before / 2.f);
+    Step(0.5f);
+    EXPECT_FLOAT_EQ(second->GetOffset().x, 0.f);
+}

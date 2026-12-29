@@ -4,7 +4,11 @@
 
 namespace kxui
 {
-    LinearLayout::LinearLayout(Axis axis) : mAxis(axis), mAlign(Align::Start), mJustify(Justify::Start), mSpacing(0.f)
+    LinearLayout::LinearLayout(Axis axis) : mAxis(axis),
+                                           mAlign(Align::Start),
+                                           mJustify(Justify::Start),
+                                           mSpacing(0.f),
+                                           mLayoutTransition(kInstant)
     {
     }
 
@@ -24,6 +28,11 @@ namespace kxui
     {
         mJustify = justify;
         InvalidateLayout();
+    }
+
+    void LinearLayout::SetLayoutTransition(const Transition& transition)
+    {
+        mLayoutTransition = transition;
     }
 
     Vec2 LinearLayout::MeasureContent(const LayoutContext& layout)
@@ -73,9 +82,16 @@ namespace kxui
 
             const Vec2 origin{content.Position() + Compose(position, crossOffset)};
             const Vec2 size{Compose(main, cross)};
+            // Compared relative to this container, so that moving the container itself does not count.
+            const Vec2 previous{child->GetBounds().Position() - mPreviousOrigin};
+            const Vec2 moved{previous - (origin - bounds.Position())};
+            if (mLayoutTransition.duration > 0.f && child->IsArranged() && moved != Vec2{})
+                child->SlideIn(moved + child->GetOffset(), mLayoutTransition);
+
             child->Arrange({origin.x, origin.y, size.x, size.y});
             position += main + mSpacing;
         }
+        mPreviousOrigin = bounds.Position();
     }
 
     float LinearLayout::Main(Vec2 size) const

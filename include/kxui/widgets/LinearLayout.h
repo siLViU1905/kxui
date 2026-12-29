@@ -27,6 +27,8 @@ namespace kxui
         void SetAlign(Align align);
         // Placement along the layout direction. Has no effect while a child grows.
         void SetJustify(Justify justify);
+        // Makes children glide when layout moves them within this container.
+        void SetLayoutTransition(const Transition& transition);
 
     protected:
         enum class Axis : uint8_t
@@ -46,10 +48,12 @@ namespace kxui
         Vec2  Compose(float main, float cross) const;
         float GetTotalSpacing() const;
 
-        Axis    mAxis;
-        Align   mAlign;
-        Justify mJustify;
-        float   mSpacing;
+        Axis       mAxis;
+        Align      mAlign;
+        Justify    mJustify;
+        float      mSpacing;
+        Transition mLayoutTransition;
+        Vec2       mPreviousOrigin;
     };
 
     class Row : public LinearLayout

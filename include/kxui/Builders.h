@@ -139,6 +139,13 @@ namespace kxui
         }
 
         template<typename Self>
+        Self&& LayoutTransition(this Self&& self, const Transition& transition = {})
+        {
+            self.mWidget->SetLayoutTransition(transition);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
         Self&& Background(this Self&& self, Color color, float radius = 0.f)
         {
             self.mWidget->SetBackground(color, radius);
