@@ -27,9 +27,11 @@ namespace kxui
                                                                            mHovered(nullptr),
                                                                            mPressed(nullptr),
                                                                            mFocused(nullptr),
+                                                                           mPopupAnchor(nullptr),
                                                                            mDeltaTime(0.f),
                                                                            mFocusVisible(false),
                                                                            mWasAnimating(false),
+                                                                           mPopupOpened(false),
                                                                            mLayoutDirty(true),
                                                                            mPaintDirty(true)
     {
@@ -60,6 +62,39 @@ namespace kxui
     Widget* Context::GetRoot() const
     {
         return mRoot.get();
+    }
+
+    void Context::OpenPopup(std::unique_ptr<Widget> popup, Widget& anchor, Widget* initialFocus)
+    {
+        ClosePopup();
+        if (!popup)
+            return;
+
+        mPopup = std::move(popup);
+        mPopup->SetContext(this);
+        mPopupAnchor = &anchor;
+        mPopupOpened = true;
+        mLayoutDirty = true;
+        SetInteraction(mPressed, nullptr);
+        SetFocus(initialFocus, mFocusVisible);
+    }
+
+    void Context::ClosePopup()
+    {
+        if (!mPopup)
+            return;
+
+        auto* anchor{std::exchange(mPopupAnchor, nullptr)};
+        Retire(std::move(mPopup));
+        if (anchor && anchor->IsFocusable())
+            SetFocus(anchor, mFocusVisible);
+        mPaintDirty = true;
+        RefreshHover();
+    }
+
+    bool Context::HasPopup() const
+    {
+        return mPopup != nullptr;
     }
 
     const Theme& Context::GetTheme() const
@@ -158,7 +193,7 @@ namespace kxui
 
     bool Context::WantsMouse() const
     {
-        return mHovered || mPressed;
+        return mHovered || mPressed || mPopup;
     }
 
     bool Context::WantsKeyboard() const
@@ -231,6 +266,11 @@ namespace kxui
 
     void Context::HandleMousePressed(MouseButton button)
     {
+        if (mPopup && !mHovered)
+        {
+            ClosePopup();
+            return;
+        }
         if (button != MouseButton::Left)
             return;
 
@@ -267,13 +307,18 @@ namespace kxui
 
         if (event.key == Key::Tab)
             MoveFocus(event.shift);
+        else if (mPopup && (event.key == Key::Up || event.key == Key::Down))
+            MoveFocus(event.key == Key::Up);
+        else if (mPopup && event.key == Key::Escape)
+            ClosePopup();
         else if (mFocused && (event.key == Key::Enter || event.key == Key::Space))
             mFocused->Activate();
     }
 
     void Context::RefreshHover()
     {
-        SetInteraction(mHovered, mRoot && mMousePosition ? mRoot->HitTest(*mMousePosition) : nullptr);
+        auto* root{mPopup ? mPopup.get() : mRoot.get()};
+        SetInteraction(mHovered, root && mMousePosition ? root->HitTest(*mMousePosition) : nullptr);
     }
 
     void Context::SetFocus(Widget* widget, bool visible)
@@ -292,8 +337,8 @@ namespace kxui
     void Context::MoveFocus(bool backwards)
     {
         std::vector<Widget*> candidates;
-        if (mRoot)
-            details::collect_focusable(*mRoot, candidates);
+        if (auto* root{mPopup ? mPopup.get() : mRoot.get()})
+            details::collect_focusable(*root, candidates);
         if (candidates.empty())
             return;
 
@@ -306,8 +351,16 @@ namespace kxui
             next = (index + (backwards ? count - 1 : 1)) % count;
         }
         SetFocus(candidates[next], true);
-        for (auto* ancestor{candidates[next]->GetParent()}; ancestor; ancestor = ancestor->GetParent())
-            ancestor->Reveal(candidates[next]->GetBounds());
+        RevealFocus({});
+    }
+
+    void Context::RevealFocus(const Transition& transition)
+    {
+        if (!mFocused)
+            return;
+
+        for (auto* ancestor{mFocused->GetParent()}; ancestor; ancestor = ancestor->GetParent())
+            ancestor->Reveal(mFocused->GetBounds(), transition);
     }
 
     void Context::Retire(std::unique_ptr<Widget> widget)
@@ -323,6 +376,11 @@ namespace kxui
             if (*reference == &widget)
                 *reference = nullptr;
         std::erase(mAnimated, &widget);
+        if (mPopupAnchor == &widget)
+        {
+            mPopupAnchor = nullptr;
+            ClosePopup();
+        }
 
         for (const auto& child : widget.GetChildren())
             Forget(*child);
@@ -337,7 +395,33 @@ namespace kxui
             mRoot->Measure(GetLayoutContext(), mDrawData.displaySize.x);
             mRoot->Arrange({0.f, 0.f, mDrawData.displaySize.x, mDrawData.displaySize.y});
         }
+        if (mPopup)
+            LayoutPopup();
         RefreshHover();
+    }
+
+    void Context::LayoutPopup()
+    {
+        constexpr float kGap{4.f};
+        constexpr float kMargin{8.f};
+
+        const Vec2  display{mDrawData.displaySize};
+        const Rect  anchor{mPopupAnchor->GetBounds()};
+        const float maxWidth{std::max(0.f, display.x - 2.f * kMargin)};
+        const Vec2  desired{mPopup->Measure(GetLayoutContext(), maxWidth)};
+        const float width{std::min(std::max(desired.x, anchor.width), maxWidth)};
+
+        const float below{display.y - kMargin - (anchor.y + anchor.height + kGap)};
+        const float above{anchor.y - kGap - kMargin};
+        const bool  placeBelow{desired.y <= below || below >= above};
+        const float height{std::clamp(desired.y, 0.f, std::max(0.f, placeBelow ? below : above))};
+
+        const float x{std::clamp(anchor.x, kMargin, std::max(kMargin, display.x - kMargin - width))};
+        const float y{placeBelow ? anchor.y + anchor.height + kGap : anchor.y - kGap - height};
+        mPopup->Arrange({x, y, width, height});
+
+        if (std::exchange(mPopupOpened, false))
+            RevealFocus(kInstant);
     }
 
     void Context::Paint()
@@ -356,6 +440,8 @@ namespace kxui
             Painter painter{mDrawData, *mFont, mTheme};
             if (mRoot)
                 mRoot->Paint(painter);
+            if (mPopup)
+                mPopup->Paint(painter);
             painter.Finish();
         }
         while (atlasHeight != mFont->GetTexture().height);

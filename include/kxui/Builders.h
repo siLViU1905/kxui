@@ -249,6 +249,13 @@ namespace kxui
             self.mWidget->SetHeight(height);
             return std::forward<Self>(self);
         }
+
+        template<typename Self>
+        Self&& MaxHeight(this Self&& self, float height)
+        {
+            self.mWidget->SetMaxHeight(height);
+            return std::forward<Self>(self);
+        }
     };
 
     template<std::derived_from<LinearLayout> T>

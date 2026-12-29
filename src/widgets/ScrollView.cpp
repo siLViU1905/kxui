@@ -14,7 +14,7 @@ namespace kxui
         constexpr Transition kScrollTransition{.duration = 0.18f};
     }
 
-    ScrollView::ScrollView(std::unique_ptr<Widget> content) : mBar(nullptr), mScroll(0.f), mHeight(200.f)
+    ScrollView::ScrollView(std::unique_ptr<Widget> content) : mBar(nullptr), mScroll(0.f), mHeight(200.f), mFitContent(false)
     {
         auto bar{std::make_unique<details::ScrollBar>([this](float offset) { ScrollTo(offset); })};
         mBar = bar.get();
@@ -45,6 +45,14 @@ namespace kxui
     void ScrollView::SetHeight(float height)
     {
         mHeight = height;
+        mFitContent = false;
+        InvalidateLayout();
+    }
+
+    void ScrollView::SetMaxHeight(float height)
+    {
+        mHeight = height;
+        mFitContent = true;
         InvalidateLayout();
     }
 
@@ -71,7 +79,8 @@ namespace kxui
         // Always leaves room for the bar, because whether it shows depends on the wrapped height.
         for (const auto& child : mChildren)
             child->Measure(layout, maxWidth - details::ScrollBar::kWidth);
-        return {mChildren.front()->GetDesiredSize().x + details::ScrollBar::kWidth, mHeight};
+        const Vec2 content{mChildren.front()->GetDesiredSize()};
+        return {content.x + details::ScrollBar::kWidth, mFitContent ? std::min(content.y, mHeight) : mHeight};
     }
 
     void ScrollView::ArrangeContent(const Rect& bounds)
@@ -120,15 +129,15 @@ namespace kxui
         return true;
     }
 
-    void ScrollView::Reveal(const Rect& area)
+    void ScrollView::Reveal(const Rect& area, const Transition& transition)
     {
         const auto& bounds{GetBounds()};
         const float top{area.y - bounds.y + mScroll.Get() - details::kRevealMargin};
         const float bottom{top + area.height + 2.f * details::kRevealMargin};
         const float current{mScroll.GetTarget()};
         if (top < current)
-            ScrollTo(top, details::kScrollTransition);
+            ScrollTo(top, transition);
         else if (bottom > current + bounds.height)
-            ScrollTo(bottom - bounds.height, details::kScrollTransition);
+            ScrollTo(bottom - bounds.height, transition);
     }
 }

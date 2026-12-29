@@ -24,6 +24,8 @@ namespace kxui
         void SetContent(std::unique_ptr<Widget> content);
         // Height the view asks its parent for. Use Grow to fill the available space instead.
         void SetHeight(float height);
+        // Asks for the height of the content, up to a limit.
+        void SetMaxHeight(float height);
 
         float GetScroll() const;
         float GetMaxScroll() const;
@@ -36,7 +38,7 @@ namespace kxui
         void PaintContent(Painter& painter) const override;
         bool AnimateContent(float deltaTime) override;
         bool HandleScroll(Vec2 lines) override;
-        void Reveal(const Rect& area) override;
+        void Reveal(const Rect& area, const Transition& transition) override;
 
     private:
         // The content, then the scroll bar above it.
@@ -44,5 +46,6 @@ namespace kxui
         details::ScrollBar*                  mBar;
         Animated<float>                      mScroll;
         float                                mHeight;
+        bool                                 mFitContent;
     };
 }

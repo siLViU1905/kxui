@@ -179,7 +179,7 @@ namespace kxui
         return false;
     }
 
-    void Widget::Reveal(const Rect& area)
+    void Widget::Reveal(const Rect& area, const Transition& transition)
     {
     }
 

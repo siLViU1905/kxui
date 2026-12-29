@@ -20,6 +20,7 @@ namespace kxui
         Tab,
         Enter,
         Space,
+        Escape,
         Backspace,
         Delete,
         Left,

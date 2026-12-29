@@ -24,6 +24,8 @@ namespace kxui
         Color thumb{230, 232, 238};
         Color field{22, 24, 32};
         Color fieldBorder{66, 72, 92};
+        Color popup{40, 44, 58};
+        Color popupBorder{72, 79, 101};
         Color placeholder{128, 136, 156};
         Color selection{92, 140, 245, 110};
     };

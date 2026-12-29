@@ -80,7 +80,7 @@ namespace kxui
         // Called on the widget under the pointer, then on its ancestors until one returns true.
         virtual bool HandleScroll(Vec2 lines);
         // Scrolls so that area becomes visible.
-        virtual void Reveal(const Rect& area);
+        virtual void Reveal(const Rect& area, const Transition& transition);
 
         // Null while the widget is not in a tree.
         Context* GetContext() const;

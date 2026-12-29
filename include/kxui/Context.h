@@ -39,6 +39,13 @@ namespace kxui
         void    SetRoot(std::unique_ptr<Widget> root);
         Widget* GetRoot() const;
 
+        // Shows a widget above everything else, next to anchor. Only the popup receives input until it closes,
+        // which happens on Escape, on a click outside, or when the anchor leaves the tree. Opening another popup
+        // replaces it. The focus starts on initialFocus and returns to the anchor.
+        void OpenPopup(std::unique_ptr<Widget> popup, Widget& anchor, Widget* initialFocus = nullptr);
+        void ClosePopup();
+        bool HasPopup() const;
+
         const Theme& GetTheme() const;
         void         SetTheme(const Theme& theme);
 
@@ -84,9 +91,11 @@ namespace kxui
         void RefreshHover();
         void SetFocus(Widget* widget, bool visible);
         void MoveFocus(bool backwards);
+        void RevealFocus(const Transition& transition);
         void Retire(std::unique_ptr<Widget> widget);
         void Forget(const Widget& widget);
         void Layout();
+        void LayoutPopup();
         void Paint();
 
         std::unique_ptr<FontAtlas>           mFont;
@@ -97,14 +106,17 @@ namespace kxui
         std::string                          mLocalClipboard;
         std::vector<std::unique_ptr<Widget>> mRetired;
         std::unique_ptr<Widget>              mRoot;
+        std::unique_ptr<Widget>              mPopup;
         std::vector<Widget*>                 mAnimated;
         std::optional<Vec2>                  mMousePosition;
         Widget*                              mHovered;
         Widget*                              mPressed;
         Widget*                              mFocused;
+        Widget*                              mPopupAnchor;
         float                                mDeltaTime;
         bool                                 mFocusVisible;
         bool                                 mWasAnimating;
+        bool                                 mPopupOpened;
         bool                                 mLayoutDirty;
         bool                                 mPaintDirty;
     };

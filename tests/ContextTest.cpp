@@ -152,3 +152,54 @@ TEST_F(ContextTest, GrowsTheFontAtlas)
     for (const auto& vertex : drawData.vertices)
         EXPECT_TRUE(vertex.uv.x >= 0.f && vertex.uv.x <= 1.f && vertex.uv.y >= 0.f && vertex.uv.y <= 1.f);
 }
+
+class PopupTest : public ContextTest
+{
+protected:
+    void SetUp() override
+    {
+        ContextTest::SetUp();
+        mContext->SetRoot(kxui::column()
+            .Child(kxui::button("Open").Bind(mAnchor))
+            .Child(kxui::button("Covered").Bind(mCovered).OnClick([this] { ++mCoveredClicks; }))
+            .Build());
+        mContext->Update();
+        mContext->OpenPopup(kxui::button("Popup").Bind(mPopup).OnClick([this] { ++mPopupClicks; }).Build(), *mAnchor);
+        mContext->Update();
+    }
+
+    kxui::Button* mAnchor{};
+    kxui::Button* mCovered{};
+    kxui::Button* mPopup{};
+    int           mCoveredClicks{};
+    int           mPopupClicks{};
+};
+
+TEST_F(PopupTest, TakesInputUntilAClickOutsideClosesIt)
+{
+    EXPECT_GE(mPopup->GetBounds().y, mAnchor->GetBounds().y + mAnchor->GetBounds().height);
+    Click(*mPopup);
+    EXPECT_EQ(mPopupClicks, 1);
+    EXPECT_EQ(mCoveredClicks, 0);
+
+    mContext->PushEvent(kxui::MouseMoved{{390.f, 290.f}});
+    mContext->PushEvent(kxui::MousePressed{});
+    mContext->PushEvent(kxui::MouseReleased{});
+    mContext->Update();
+    EXPECT_FALSE(mContext->HasPopup());
+    Click(*mCovered);
+    EXPECT_EQ(mCoveredClicks, 1);
+}
+
+TEST_F(PopupTest, ClosesWithEscapeAndWithItsAnchor)
+{
+    mContext->PushEvent(kxui::KeyPressed{kxui::Key::Escape});
+    mContext->Update();
+    EXPECT_FALSE(mContext->HasPopup());
+
+    mContext->OpenPopup(kxui::label("Again").Build(), *mAnchor);
+    mContext->Update();
+    mContext->SetRoot(kxui::label("Replaced").Build());
+    EXPECT_FALSE(mContext->HasPopup());
+    mContext->Update();
+}
