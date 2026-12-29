@@ -341,6 +341,11 @@ namespace kxui
         return FindDropTarget(payload) ? std::optional{mBounds} : std::nullopt;
     }
 
+    bool Widget::HandleDragOver(Vec2 position)
+    {
+        return false;
+    }
+
     void Widget::HandleDrop(const DragPayload& payload, Vec2 position)
     {
         if (const auto* target{FindDropTarget(payload)})

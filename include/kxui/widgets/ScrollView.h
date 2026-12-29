@@ -12,7 +12,7 @@ namespace kxui
     }
 
     // Scrolls its content vertically. The content is as wide as the view and at least as tall, unless horizontal
-    // scrolling is enabled.
+    // scrolling is enabled. Scrolls by itself while a payload is dragged close to an edge.
     class ScrollView : public Widget
     {
     public:
@@ -48,6 +48,7 @@ namespace kxui
         bool AnimateContent(float deltaTime) override;
         bool HandleScroll(Vec2 lines) override;
         void Reveal(const Rect& area, const Transition& transition) override;
+        bool HandleDragOver(Vec2 position) override;
 
     private:
         // The size of the view without the scroll bars.
@@ -60,6 +61,8 @@ namespace kxui
         details::ScrollBar*                  mHorizontalBar;
         Animated<float>                      mScroll;
         Animated<float>                      mHorizontalScroll;
+        // Units per second, while a payload is dragged close to an edge.
+        Vec2                                 mEdgeSpeed;
         float                                mHeight;
         bool                                 mFitContent;
         bool                                 mHorizontal;

@@ -218,51 +218,80 @@ namespace kxui
 
     std::optional<DragPayload> TreeView::StartDrag(Vec2 position)
     {
-        const auto id{GetNodeAt(position.y)};
-        return mNodeDragSource && id ? mNodeDragSource(*id) : Control::StartDrag(position);
+        const auto row{GetRowAt(position.y)};
+        return mNodeDragSource && row ? mNodeDragSource(mRows[*row].node->id) : Control::StartDrag(position);
     }
 
     std::optional<Rect> TreeView::GetDropArea(const DragPayload& payload, Vec2 position) const
     {
-        const auto  id{GetNodeAt(position.y)};
-        const auto& bounds{GetBounds()};
-        if (!FindNodeDropTarget(id, payload))
+        constexpr float kLine{2.f};
+
+        const auto found{FindDrop(payload, position.y)};
+        if (!found)
             return Control::GetDropArea(payload, position);
-        if (!id)
+
+        const auto& bounds{GetBounds()};
+        if (!found->drop.id)
             return bounds;
-        return Rect{bounds.x, bounds.y + static_cast<float>(*GetRowAt(position.y)) * mRowHeight, bounds.width, mRowHeight};
+
+        const auto  row{static_cast<size_t>(std::ranges::find(mRows, *found->drop.id, [](const RowInfo& info) { return info.node->id; }) -
+                                            mRows.begin())};
+        const float top{bounds.y + static_cast<float>(row) * mRowHeight};
+        if (found->drop.placement == NodePlacement::Inside)
+            return Rect{bounds.x, top, bounds.width, mRowHeight};
+
+        // The indentation shows which level the node goes to.
+        const float indent{GetIndent(mRows[row].depth + 1)};
+        const float y{found->drop.placement == NodePlacement::Before ? top : top + mRowHeight};
+        return Rect{bounds.x + indent, y - kLine / 2.f, std::max(0.f, bounds.width - indent), kLine};
     }
 
     void TreeView::HandleDrop(const DragPayload& payload, Vec2 position)
     {
-        const auto  id{GetNodeAt(position.y)};
-        const auto* target{FindNodeDropTarget(id, payload)};
-        if (!target)
+        const auto found{FindDrop(payload, position.y)};
+        if (!found)
         {
             Control::HandleDrop(payload, position);
             return;
         }
 
         // Copied because the handler usually replaces the nodes and may destroy this widget.
-        const auto onDrop{target->onDrop};
-        onDrop(id, payload);
+        const auto onDrop{found->target->onDrop};
+        onDrop(found->drop, payload);
     }
 
-    std::optional<uint64_t> TreeView::GetNodeAt(float y) const
+    std::vector<NodeDrop> TreeView::GetDropCandidates(float y) const
     {
+        // Share of the row at its top and bottom that means between two nodes.
+        constexpr float kEdge{0.25f};
+
         const auto row{GetRowAt(y)};
-        return row ? std::optional{mRows[*row].node->id} : std::nullopt;
+        if (!row)
+            return {NodeDrop{}};
+
+        const auto&    node{*mRows[*row].node};
+        const float    progress{(y - GetBounds().y) / mRowHeight - static_cast<float>(*row)};
+        const NodeDrop inside{node.id};
+        NodeDrop       between{node.id, progress < 0.5f ? NodePlacement::Before : NodePlacement::After};
+        // Below an expanded node come its children, not its next sibling.
+        if (between.placement == NodePlacement::After && node.expanded && !node.children.empty())
+            between = {node.children.front().id, NodePlacement::Before};
+
+        if (progress < kEdge || progress > 1.f - kEdge)
+            return {between, inside};
+        return {inside, between};
     }
 
-    const NodeDropTarget* TreeView::FindNodeDropTarget(std::optional<uint64_t> id, const DragPayload& payload) const
+    std::optional<TreeView::FoundDrop> TreeView::FindDrop(const DragPayload& payload, float y) const
     {
-        const auto found{
-            std::ranges::find_if(mNodeDropTargets, [&](const NodeDropTarget& target)
+        for (const auto& drop : GetDropCandidates(y))
+            for (const auto& target : mNodeDropTargets)
             {
-                return target.type == payload.type && target.onDrop && (!target.accepts || target.accepts(id, payload));
-            })
-        };
-        return found != mNodeDropTargets.end() ? &*found : nullptr;
+                const bool allowed{target.ordered || drop.placement == NodePlacement::Inside};
+                if (allowed && target.type == payload.type && target.onDrop && (!target.accepts || target.accepts(drop, payload)))
+                    return FoundDrop{&target, drop};
+            }
+        return std::nullopt;
     }
 
     void TreeView::CollectRows(std::vector<TreeNode>& nodes, size_t depth)

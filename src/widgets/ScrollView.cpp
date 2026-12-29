@@ -14,6 +14,22 @@ namespace kxui
         constexpr float      kRevealMargin{8.f};
         constexpr Transition kScrollTransition{.duration = 0.18f};
 
+        // How fast to scroll while a payload is dragged at this distance from the start of the view.
+        float get_edge_speed(float position, float view, float scroll, float maxScroll)
+        {
+            constexpr float kZone{32.f};
+            constexpr float kMaxSpeed{900.f};
+
+            const float zone{std::min(kZone, view / 4.f)};
+            if (zone <= 0.f)
+                return 0.f;
+            if (position < zone && scroll > 0.f)
+                return -kMaxSpeed * std::min(1.f, (zone - position) / zone);
+            if (position > view - zone && scroll < maxScroll)
+                return kMaxSpeed * std::min(1.f, (position - view + zone) / zone);
+            return 0.f;
+        }
+
         // Where to scroll so that a part of the content becomes visible, moving as little as possible.
         float reveal(float scroll, float start, float length, float view)
         {
@@ -193,6 +209,13 @@ namespace kxui
 
     bool ScrollView::AnimateContent(float deltaTime)
     {
+        // Set again by HandleDragOver after this, for as long as the pointer stays at the edge.
+        const Vec2 speed{std::exchange(mEdgeSpeed, {})};
+        if (speed.x != 0.f)
+            ScrollHorizontallyTo(mHorizontalScroll.Get() + speed.x * deltaTime);
+        if (speed.y != 0.f)
+            ScrollTo(mScroll.Get() + speed.y * deltaTime);
+
         if (!mScroll.IsRunning() && !mHorizontalScroll.IsRunning())
             return false;
 
@@ -217,6 +240,21 @@ namespace kxui
             ScrollHorizontallyTo(target.x, details::kScrollTransition);
         if (target.y != previous.y)
             ScrollTo(target.y, details::kScrollTransition);
+        return true;
+    }
+
+    bool ScrollView::HandleDragOver(Vec2 position)
+    {
+        const Vec2 view{GetViewSize()};
+        const Vec2 local{position - GetBounds().Position()};
+        mEdgeSpeed = {
+            details::get_edge_speed(local.x, view.x, mHorizontalScroll.Get(), GetMaxHorizontalScroll()),
+            details::get_edge_speed(local.y, view.y, mScroll.Get(), GetMaxScroll())
+        };
+        if (mEdgeSpeed == Vec2{})
+            return false;
+
+        StartAnimating();
         return true;
     }
 

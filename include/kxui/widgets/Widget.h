@@ -133,6 +133,9 @@ namespace kxui
         virtual std::optional<DragPayload> StartDrag(Vec2 position);
         // Called on the widget under the pointer, then on its ancestors, until one returns the area to highlight.
         virtual std::optional<Rect>        GetDropArea(const DragPayload& payload, Vec2 position) const;
+        // Called like GetDropArea on every move of a dragged payload, and on every frame while something animates. Return
+        // true to keep it from the ancestors.
+        virtual bool                       HandleDragOver(Vec2 position);
         // Only called where GetDropArea returned an area.
         virtual void                       HandleDrop(const DragPayload& payload, Vec2 position);
         // A mouse button is about to press target, which is a child of this widget or of one of its children.

@@ -602,7 +602,11 @@ namespace kxui
             return;
 
         mMouseViewport = FindViewportAt(*mMousePosition);
-        for (auto* widget{FindHovered()}; widget; widget = widget->GetParent())
+        auto* const hovered{FindHovered()};
+        for (auto* widget{hovered}; widget; widget = widget->GetParent())
+            if (widget->IsEnabled() && widget->HandleDragOver(*mMousePosition))
+                break;
+        for (auto* widget{hovered}; widget; widget = widget->GetParent())
             if (const auto area{widget->GetDropArea(*mDragPayload, *mMousePosition)}; area && widget->IsEnabled())
             {
                 mDropTarget = widget;

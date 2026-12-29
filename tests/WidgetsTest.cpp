@@ -961,11 +961,12 @@ TEST_F(DragDropTest, TreeNodesCanBeDraggedOntoEachOther)
         .DraggableNodes([](uint64_t id) { return kxui::DragPayload{"node", id, "Node"}; })
         .OnNodeDrop({
             .type = "node",
-            .onDrop = [&](std::optional<uint64_t> id, const kxui::DragPayload& payload)
+            .onDrop = [&](const kxui::NodeDrop& drop, const kxui::DragPayload& payload)
             {
-                drops.emplace_back(*payload.Get<uint64_t>(), id);
+                EXPECT_EQ(drop.placement, kxui::NodePlacement::Inside);
+                drops.emplace_back(*payload.Get<uint64_t>(), drop.id);
             },
-            .accepts = [](std::optional<uint64_t> id, const kxui::DragPayload& payload) { return id != *payload.Get<uint64_t>(); }
+            .accepts = [](const kxui::NodeDrop& drop, const kxui::DragPayload& payload) { return drop.id != *payload.Get<uint64_t>(); }
         })
         .Build());
     mContext->Update();
@@ -1219,4 +1220,87 @@ TEST_F(WidgetsTest, TileGridsStayInOneRowWhenTheWidthIsUnlimited)
         grid.Child(kxui::image(kxui::TextureId{7}, {10.f, 30.f}));
     Show(kxui::scroll_view(std::move(grid)).Bind(view).Horizontal().Build());
     EXPECT_FLOAT_EQ(view->GetMaxHorizontalScroll(), 810.f - view->GetBounds().width);
+}
+
+TEST_F(DragDropTest, OrderedTreesAcceptDropsBetweenNodes)
+{
+    using kxui::NodeDrop;
+    using kxui::NodePlacement;
+    NodeDrop        dropped;
+    kxui::TreeView* tree{};
+    mContext->SetRoot(kxui::tree_view({
+            {.id = 1, .text = "Folder", .children = {{.id = 2, .text = "Child"}}, .expanded = true},
+            {.id = 3, .text = "Leaf"}
+        })
+        .Bind(tree)
+        .DraggableNodes([](uint64_t id) { return kxui::DragPayload{"node", id, "Node"}; })
+        .OnNodeDrop({
+            .type = "node",
+            .onDrop = [&](const NodeDrop& drop, const kxui::DragPayload&) { dropped = drop; },
+            .accepts = [](const NodeDrop& drop, const kxui::DragPayload&)
+            {
+                return drop.id != 3 || drop.placement != NodePlacement::Inside;
+            },
+            .ordered = true
+        })
+        .Build());
+    mContext->Update();
+    const float row{tree->GetDesiredSize().y / 3.f};
+    const auto  dropAt{[&](float rows)
+    {
+        dropped = {};
+        Drag({50.f, row * 1.5f}, {70.f, row * rows});
+        return dropped;
+    }};
+    EXPECT_EQ(dropAt(0.1f), (NodeDrop{1, NodePlacement::Before}));
+    EXPECT_EQ(dropAt(0.5f), (NodeDrop{1, NodePlacement::Inside}));
+    // Right below an expanded folder is its first child.
+    EXPECT_EQ(dropAt(0.9f), (NodeDrop{2, NodePlacement::Before}));
+    EXPECT_EQ(dropAt(1.9f), (NodeDrop{2, NodePlacement::After}));
+    // The leaf takes nothing inside, so its middle belongs to the closest edge.
+    EXPECT_EQ(dropAt(2.4f), (NodeDrop{3, NodePlacement::Before}));
+    EXPECT_EQ(dropAt(2.6f), (NodeDrop{3, NodePlacement::After}));
+    EXPECT_EQ(dropAt(4.f), NodeDrop{});
+}
+
+TEST_F(DragDropTest, DraggingAtTheEdgeScrolls)
+{
+    kxui::ScrollView* view{};
+    auto              items{kxui::column()};
+    for (int i{}; i < 40; ++i)
+        items.Child(kxui::label("Item").Draggable([] { return kxui::DragPayload{"number", 1, "One"}; }));
+    Show(kxui::scroll_view(std::move(items)).Bind(view).Height(200.f).Build());
+
+    const auto wait{[this](float seconds)
+    {
+        mContext->AdvanceTime(seconds);
+        mContext->Update();
+    }};
+    mContext->PushEvent(kxui::MouseMoved{{10.f, 100.f}});
+    mContext->PushEvent(kxui::MousePressed{});
+    mContext->PushEvent(kxui::MouseMoved{{10.f, 195.f}});
+    mContext->Update();
+    // The pointer rests, and the view still moves.
+    wait(0.1f);
+    const float first{view->GetScroll()};
+    EXPECT_GT(first, 0.f);
+    wait(0.1f);
+    EXPECT_GT(view->GetScroll(), first);
+    for (int i{}; i < 40; ++i)
+        wait(0.1f);
+    EXPECT_FLOAT_EQ(view->GetScroll(), view->GetMaxScroll());
+    EXPECT_FALSE(mContext->IsAnimating());
+
+    mContext->PushEvent(kxui::MouseMoved{{10.f, 5.f}});
+    mContext->Update();
+    wait(0.1f);
+    const float back{view->GetScroll()};
+    EXPECT_LT(back, view->GetMaxScroll());
+    mContext->PushEvent(kxui::MouseReleased{});
+    mContext->Update();
+    wait(0.1f);
+    const float stopped{view->GetScroll()};
+    wait(0.1f);
+    EXPECT_FLOAT_EQ(view->GetScroll(), stopped);
+    EXPECT_FALSE(mContext->IsAnimating());
 }

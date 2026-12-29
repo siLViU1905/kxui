@@ -20,13 +20,31 @@ namespace kxui
         bool                  expanded{};
     };
 
-    // The id is empty when the payload is dropped below the last node.
+    enum class NodePlacement : uint8_t
+    {
+        Inside,
+        // As the sibling right before or after the node.
+        Before,
+        After
+    };
+
+    struct NodeDrop
+    {
+        // Empty below the last node, which means the end of the top level.
+        std::optional<uint64_t> id;
+        NodePlacement           placement{NodePlacement::Inside};
+
+        bool operator==(const NodeDrop&) const = default;
+    };
+
     struct NodeDropTarget
     {
-        std::string                                                             type;
-        std::function<void(std::optional<uint64_t> id, const DragPayload&)> onDrop;
-        // Optional, for refusing single nodes or payloads.
-        std::function<bool(std::optional<uint64_t> id, const DragPayload&)> accepts;
+        std::string                                              type;
+        std::function<void(const NodeDrop&, const DragPayload&)> onDrop;
+        // Optional, for refusing single places or payloads.
+        std::function<bool(const NodeDrop&, const DragPayload&)> accepts;
+        // Allows dropping between nodes, for trees where the order matters.
+        bool                                                     ordered{};
     };
 
     // Up and Down select, Left and Right collapse and expand. Put it in a ScrollView when it can get long.
@@ -78,8 +96,16 @@ namespace kxui
         void                  CollectRows(std::vector<TreeNode>& nodes, size_t depth);
         void                  RefreshRows();
         TreeNode*             Find(uint64_t id) const;
-        std::optional<uint64_t> GetNodeAt(float y) const;
-        const NodeDropTarget*   FindNodeDropTarget(std::optional<uint64_t> id, const DragPayload& payload) const;
+        // Where to drop at this height, best first.
+        std::vector<NodeDrop> GetDropCandidates(float y) const;
+
+        struct FoundDrop
+        {
+            const NodeDropTarget* target{};
+            NodeDrop              drop;
+        };
+
+        std::optional<FoundDrop> FindDrop(const DragPayload& payload, float y) const;
         std::optional<size_t> GetRowAt(float y) const;
         std::optional<size_t> GetSelectedRow() const;
         float                 GetIndent(size_t depth) const;

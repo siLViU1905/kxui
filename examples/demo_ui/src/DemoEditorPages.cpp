@@ -79,6 +79,36 @@ namespace demo
             return {};
         }
 
+        // Inserts a node where it was dropped and returns the name of the place.
+        std::string insert_node(std::vector<kxui::TreeNode>& nodes, const kxui::NodeDrop& drop, kxui::TreeNode node)
+        {
+            if (!drop.id)
+            {
+                nodes.push_back(std::move(node));
+                return "the top level";
+            }
+            if (drop.placement == kxui::NodePlacement::Inside)
+            {
+                auto* parent{find_node(nodes, *drop.id)};
+                parent->children.push_back(std::move(node));
+                parent->expanded = true;
+                return parent->text;
+            }
+
+            const auto sibling{std::ranges::find(nodes, *drop.id, &kxui::TreeNode::id)};
+            if (sibling == nodes.end())
+            {
+                for (auto& parent : nodes)
+                    if (find_node(parent.children, *drop.id))
+                        return insert_node(parent.children, drop, std::move(node));
+                return {};
+            }
+            const bool before{drop.placement == kxui::NodePlacement::Before};
+            auto       place{std::format("the place {} {}", before ? "before" : "after", sibling->text)};
+            nodes.insert(before ? sibling : sibling + 1, std::move(node));
+            return place;
+        }
+
         std::string read_text(const std::filesystem::path& path)
         {
             std::ifstream file{path};
@@ -369,28 +399,26 @@ namespace demo
             })
             .OnNodeDrop({
                 .type = std::string{details::kNodeType},
-                .onDrop = [this, tree, status](std::optional<uint64_t> id, const kxui::DragPayload& payload)
+                .onDrop = [this, tree, status](const kxui::NodeDrop& drop, const kxui::DragPayload& payload)
                 {
-                    auto  moved{details::take_node(mDragScene, *payload.Get<uint64_t>())};
-                    auto* parent{id ? details::find_node(mDragScene, *id) : nullptr};
-                    status->SetText(std::format("{} moved to {}", moved.text, parent ? parent->text : "the top level"));
-                    if (parent)
-                        parent->expanded = true;
-                    (parent ? parent->children : mDragScene).push_back(std::move(moved));
+                    auto moved{details::take_node(mDragScene, *payload.Get<uint64_t>())};
+                    status->SetText(std::format("{} moved to {}", payload.label, details::insert_node(mDragScene, drop, std::move(moved))));
                     tree->SetNodes(mDragScene);
                 },
                 // A node cannot become its own descendant.
-                .accepts = [this](std::optional<uint64_t> id, const kxui::DragPayload& payload)
+                .accepts = [this](const kxui::NodeDrop& drop, const kxui::DragPayload& payload)
                 {
                     auto* moved{details::find_node(mDragScene, *payload.Get<uint64_t>())};
-                    return moved && (!id || (*id != moved->id && !details::find_node(moved->children, *id)));
-                }
+                    return moved && (!drop.id || (*drop.id != moved->id && !details::find_node(moved->children, *drop.id)));
+                },
+                .ordered = true
             });
 
         return kxui::column()
             .Spacing(12.f)
             .AlignItems(kxui::Align::Stretch)
-            .Child(details::note("Escape cancels a drag. Only the places that accept what you drag light up."))
+            .Child(details::note("Escape cancels a drag. Only the places that accept what you drag light up.\n"
+                                 "A node can go into another one or between two of them."))
             .Child(details::section("Colors"))
             .Child(std::move(palette))
             .Child(std::move(slots))
