@@ -47,6 +47,15 @@ kxui_configure_target(kxui_core)
 target_include_directories(kxui_core PUBLIC include PRIVATE src)
 target_link_libraries(kxui_core PRIVATE Freetype::Freetype)
 
+if(KXUI_BUILD_GLFW)
+    find_package(glfw3 REQUIRED CONFIG)
+
+    add_library(kxui_glfw STATIC src/backends/GlfwPlatform.cpp)
+    add_library(kxui::glfw ALIAS kxui_glfw)
+    kxui_configure_target(kxui_glfw)
+    target_link_libraries(kxui_glfw PUBLIC kxui::core glfw)
+endif()
+
 if(KXUI_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
