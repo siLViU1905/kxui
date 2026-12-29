@@ -40,7 +40,8 @@ namespace kxui
     };
 
     // Panels that the user can rearrange. Dragging a tab shows where it can be docked, and dropping it anywhere
-    // else turns it into a floating window. Panels are identified by their title, and each one scrolls when its
+    // else turns it into a floating window. Where the platform allows it, floating windows can leave the area and
+    // become windows of the operating system. Panels are identified by their title, and each one scrolls when its
     // content does not fit.
     class DockArea : public Widget
     {
@@ -52,6 +53,9 @@ namespace kxui
 
         bool                                     IsOpaque() const override;
         std::span<const std::unique_ptr<Widget>> GetChildren() const override;
+        Widget*                                  HitTest(Vec2 position) override;
+        Widget*                                  HitTestViewport(ViewportId id, Vec2 position) override;
+        std::optional<ViewportId>                GetChildViewport(const Widget& child) const override;
 
         // Does nothing if a panel with this title exists.
         void AddPanel(std::string title, std::unique_ptr<Widget> content, const DockOptions& options = {});
@@ -75,6 +79,8 @@ namespace kxui
         void ArrangeContent(const Rect& bounds) override;
         void PaintContent(Painter& painter) const override;
         void HandleDescendantPress(const Widget& target) override;
+        void HandleViewportMoved(ViewportId id, Vec2 position) override;
+        void HandleViewportClosed(ViewportId id) override;
 
     private:
         friend class details::DockWindowFrame;
@@ -84,6 +90,7 @@ namespace kxui
             std::string        title;
             details::TabTitle* tab{};
             Widget*            content{};
+            bool               closable{};
         };
 
         // Either a split with two children or a leaf with tabs.
@@ -108,6 +115,10 @@ namespace kxui
             // Relative to the area.
             Rect                      rect;
             details::DockWindowFrame* frame{};
+            // Differs from the main viewport while the window is outside of the area.
+            ViewportId                viewport{ViewportId::Main};
+
+            bool IsDetached() const { return viewport != ViewportId::Main; }
         };
 
         struct DropTarget
@@ -127,6 +138,9 @@ namespace kxui
         }
         Node*       FindLeaf(const Panel& panel) const;
         Node*       FindLeafAt(Vec2 position) const;
+        // The floating window that shows a direct child, or null.
+        const Window* FindWindow(const Widget& child) const;
+        static bool contains_node(const Window& window, const Node* node);
         DropTarget  FindDropTarget(Vec2 position) const;
 
         // Creates the handle of a node whose children and direction are set.
@@ -148,7 +162,12 @@ namespace kxui
 
         void ArrangeNode(Node& node, const Rect& bounds);
         void PaintNode(Painter& painter, const Node& node) const;
-        void PaintDropMarkers(Painter& painter) const;
+        void ArrangeWindow(Window& window, const Rect& bounds);
+        void CloseWindow(Window& window);
+        void EndDrag();
+        void ClosePanel(Panel& panel);
+        void PaintDropMarkers(Painter& painter, const Node& leaf) const;
+        void PaintDragLabel(Painter& painter, const Node* leaf) const;
         void RemoveChild(const Widget* child);
 
         static Rect get_marker_bounds(const Node& leaf, DockSide side);
@@ -160,6 +179,9 @@ namespace kxui
         std::vector<Window>                  mWindows;
         Panel*                               mDragged;
         Vec2                                 mDragPosition;
+        // Shows the dragged title outside of the main window.
+        ViewportId                           mDragViewport;
+        Vec2                                 mMainWindowPosition;
         OnClose                              mOnClose;
     };
 }

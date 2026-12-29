@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <ranges>
 #include <unordered_map>
 #include <utility>
 
@@ -29,7 +30,7 @@ namespace kxui
         constexpr std::array kDockSides{DockSide::Center, DockSide::Left, DockSide::Right, DockSide::Top, DockSide::Bottom};
     }
 
-    DockArea::DockArea() : mRoot(std::make_unique<Node>()), mDragged(nullptr)
+    DockArea::DockArea() : mRoot(std::make_unique<Node>()), mDragged(nullptr), mDragViewport(ViewportId::Main)
     {
     }
 
@@ -45,6 +46,33 @@ namespace kxui
         return mChildren;
     }
 
+    Widget* DockArea::HitTest(Vec2 position)
+    {
+        if (!IsReachable() || !GetBounds().Contains(position))
+            return nullptr;
+
+        for (const auto& child : mChildren | std::views::reverse)
+            if (const auto* window{FindWindow(*child)}; !window || !window->IsDetached())
+                if (auto* hit{child->HitTest(position)})
+                    return hit;
+        return this;
+    }
+
+    Widget* DockArea::HitTestViewport(ViewportId id, Vec2 position)
+    {
+        for (const auto& child : mChildren | std::views::reverse)
+            if (const auto* window{FindWindow(*child)}; window && window->viewport == id)
+                if (auto* hit{child->HitTest(position)})
+                    return hit;
+        return nullptr;
+    }
+
+    std::optional<ViewportId> DockArea::GetChildViewport(const Widget& child) const
+    {
+        const auto* window{FindWindow(child)};
+        return window && window->IsDetached() ? std::optional{window->viewport} : std::nullopt;
+    }
+
     void DockArea::AddPanel(std::string title, std::unique_ptr<Widget> content, const DockOptions& options)
     {
         if (!content || HasPanel(title))
@@ -52,6 +80,7 @@ namespace kxui
 
         mPanels.push_back(std::make_unique<Panel>(std::move(title)));
         auto& panel{*mPanels.back()};
+        panel.closable = options.closable;
 
         details::TabTitleCallbacks callbacks;
         callbacks.onSelect = [this, &panel] { SelectPanel(panel.title); };
@@ -59,23 +88,14 @@ namespace kxui
         {
             mDragged = &panel;
             mDragPosition = position;
+            if (mDragViewport == ViewportId::Main && GetContext()->SupportsViewports())
+                mDragViewport = GetContext()->OpenViewport(*this);
             InvalidatePaint();
         };
         callbacks.onDrop = [this, &panel](Vec2 position) { Drop(panel, position); };
-        callbacks.onDragCancel = [this]
-        {
-            mDragged = nullptr;
-            InvalidatePaint();
-        };
+        callbacks.onDragCancel = [this] { EndDrag(); };
         if (options.closable)
-            callbacks.onClose = [this, &panel]
-            {
-                const auto closed{panel.title};
-                Destroy(panel);
-                // Copied because the handler may replace itself.
-                if (const auto onClose{mOnClose})
-                    onClose(closed);
-            };
+            callbacks.onClose = [this, &panel] { ClosePanel(panel); };
 
         auto tab{std::make_unique<details::TabTitle>(panel.title, std::move(callbacks))};
         auto view{std::make_unique<ScrollView>(std::move(content))};
@@ -146,17 +166,50 @@ namespace kxui
     void DockArea::ArrangeContent(const Rect& bounds)
     {
         ArrangeNode(*mRoot, bounds);
+
+        const Vec2 previousPosition{std::exchange(mMainWindowPosition, GetContext()->GetMainWindowPosition())};
+        const Vec2 moved{previousPosition - mMainWindowPosition};
         for (auto& window : mWindows)
         {
-            auto& rect{window.rect};
-            rect.x = std::clamp(rect.x, details::kMinVisible - rect.width, std::max(0.f, bounds.width - details::kMinVisible));
-            rect.y = std::clamp(rect.y, 0.f, std::max(0.f, bounds.height - details::kMinVisible));
-
-            const Rect absolute{bounds.x + rect.x, bounds.y + rect.y, rect.width, rect.height};
-            window.frame->Arrange(absolute);
-            constexpr float kBorder{details::DockWindowFrame::kBorder};
-            ArrangeNode(*window.root, absolute.Inset({kBorder, 1.f, kBorder, kBorder}));
+            // Detached windows keep their place on the desktop when the main window moves.
+            if (window.IsDetached())
+            {
+                window.rect.x += moved.x;
+                window.rect.y += moved.y;
+            }
+            ArrangeWindow(window, bounds);
         }
+    }
+
+    void DockArea::ArrangeWindow(Window& window, const Rect& bounds)
+    {
+        auto&      context{*GetContext()};
+        const auto getAbsolute{[&] { return window.rect + Rect{bounds.x, bounds.y, 0.f, 0.f}; }};
+
+        // Switching while a mouse button is down would destroy the window that receives the mouse input.
+        if (!window.frame->IsHeld() && !mDragged)
+        {
+            const Vec2 display{context.GetDrawData().displaySize};
+            const auto absolute{getAbsolute()};
+            const bool inside{bounds.Contains(absolute) && Rect{0.f, 0.f, display.x, display.y}.Contains(absolute)};
+            const bool detach{!inside && context.SupportsViewports()};
+            if (detach && !window.IsDetached())
+                window.viewport = context.OpenViewport(*this);
+            else if (!detach && window.IsDetached())
+                context.CloseViewport(std::exchange(window.viewport, ViewportId::Main));
+        }
+
+        auto&      rect{window.rect};
+        const bool free{window.IsDetached() || (context.SupportsViewports() && window.frame->IsHeld())};
+        const auto area{free ? context.GetMonitorArea(getAbsolute().Position()) - Rect{bounds.x, bounds.y, 0.f, 0.f}
+                             : Rect{0.f, 0.f, bounds.width, bounds.height}};
+        rect.x = std::clamp(rect.x, area.x + details::kMinVisible - rect.width,
+                            std::max(area.x, area.x + area.width - details::kMinVisible));
+        rect.y = std::clamp(rect.y, area.y, std::max(area.y, area.y + area.height - details::kMinVisible));
+
+        constexpr float kBorder{details::DockWindowFrame::kBorder};
+        window.frame->Arrange(getAbsolute());
+        ArrangeNode(*window.root, getAbsolute().Inset({kBorder, 1.f, kBorder, kBorder}));
     }
 
     void DockArea::ArrangeNode(Node& node, const Rect& bounds)
@@ -209,16 +262,40 @@ namespace kxui
 
     void DockArea::PaintContent(Painter& painter) const
     {
+        const auto* target{mDragged ? FindLeafAt(mDragPosition) : nullptr};
+        const auto  detachedTarget{
+            std::ranges::find_if(mWindows, [target](const Window& window)
+            {
+                return window.IsDetached() && contains_node(window, target);
+            })
+        };
+
         painter.PushClip(GetBounds());
         PaintNode(painter, *mRoot);
         for (const auto& window : mWindows)
+            if (!window.IsDetached())
+            {
+                window.frame->Paint(painter);
+                PaintNode(painter, *window.root);
+            }
+        if (target && detachedTarget == mWindows.end())
+            PaintDropMarkers(painter, *target);
+        painter.PopClip();
+
+        for (const auto& window : mWindows)
         {
+            if (!window.IsDetached())
+                continue;
+
+            painter.PushViewport(window.viewport, ViewportKind::Window, window.frame->GetBounds(), painter.GetTheme().popupBorder);
             window.frame->Paint(painter);
             PaintNode(painter, *window.root);
+            if (contains_node(window, target))
+                PaintDropMarkers(painter, *target);
+            painter.PopViewport();
         }
         if (mDragged)
-            PaintDropMarkers(painter);
-        painter.PopClip();
+            PaintDragLabel(painter, detachedTarget != mWindows.end() ? target : nullptr);
     }
 
     void DockArea::PaintNode(Painter& painter, const Node& node) const
@@ -242,7 +319,7 @@ namespace kxui
         painter.PopClip();
     }
 
-    void DockArea::PaintDropMarkers(Painter& painter) const
+    void DockArea::PaintDropMarkers(Painter& painter, const Node& leaf) const
     {
         const auto& theme{painter.GetTheme()};
         const auto  target{FindDropTarget(mDragPosition)};
@@ -253,34 +330,52 @@ namespace kxui
             painter.FillRect(get_preview_bounds(*target.leaf, target.side), preview, theme.fieldRadius);
         }
 
-        if (const auto* leaf{FindLeafAt(mDragPosition)})
-            for (const auto side : details::kDockSides)
+        for (const auto side : details::kDockSides)
+        {
+            const Rect marker{get_marker_bounds(leaf, side)};
+            const bool active{target.leaf == &leaf && target.side == side};
+            painter.FillRect(marker, active ? theme.accent : theme.popupBorder, theme.fieldRadius);
+
+            Rect half{marker.Inset(Edges::all(9.f))};
+            painter.FillRect(half, theme.field, 2.f);
+            if (side == DockSide::Left || side == DockSide::Right)
             {
-                const Rect marker{get_marker_bounds(*leaf, side)};
-                const bool active{target.leaf == leaf && target.side == side};
-                painter.FillRect(marker, active ? theme.accent : theme.popupBorder, theme.fieldRadius);
-
-                Rect half{marker.Inset(Edges::all(9.f))};
-                painter.FillRect(half, theme.field, 2.f);
-                if (side == DockSide::Left || side == DockSide::Right)
-                {
-                    half.width /= 2.f;
-                    half.x += side == DockSide::Right ? half.width : 0.f;
-                }
-                else if (side == DockSide::Top || side == DockSide::Bottom)
-                {
-                    half.height /= 2.f;
-                    half.y += side == DockSide::Bottom ? half.height : 0.f;
-                }
-                painter.FillRect(half, theme.thumb, 2.f);
+                half.width /= 2.f;
+                half.x += side == DockSide::Right ? half.width : 0.f;
             }
+            else if (side == DockSide::Top || side == DockSide::Bottom)
+            {
+                half.height /= 2.f;
+                half.y += side == DockSide::Bottom ? half.height : 0.f;
+            }
+            painter.FillRect(half, theme.thumb, 2.f);
+        }
+    }
 
-        const Vec2 text{GetContext()->GetLayoutContext().MeasureText(mDragged->title, theme.fontSize)};
-        const Vec2 size{text + theme.fieldPadding.Size()};
-        const Vec2 position{mDragPosition + Vec2{14.f, 14.f}};
-        painter.FillRect({position.x, position.y, size.x, size.y}, theme.buttonHovered, theme.fieldRadius);
-        painter.DrawString(position + Vec2{theme.fieldPadding.left, theme.fieldPadding.top}, mDragged->title, theme.fontSize,
-                           theme.text);
+    void DockArea::PaintDragLabel(Painter& painter, const Node* leaf) const
+    {
+        const auto& theme{painter.GetTheme()};
+        const Vec2  text{GetContext()->GetLayoutContext().MeasureText(mDragged->title, theme.fontSize)};
+        const Vec2  size{text + theme.fieldPadding.Size()};
+        const Vec2  position{mDragPosition + Vec2{14.f, 14.f}};
+        const Rect  bounds{position.x, position.y, size.x, size.y};
+        const Vec2  display{GetContext()->GetDrawData().displaySize};
+        const auto  paint{[&](float radius)
+        {
+            painter.FillRect(bounds, theme.buttonHovered, radius);
+            painter.DrawString(position + Vec2{theme.fieldPadding.left, theme.fieldPadding.top}, mDragged->title,
+                               theme.fontSize, theme.text);
+        }};
+
+        // The leaf is only given when it belongs to a window that covers the main one.
+        if (mDragViewport == ViewportId::Main || (!leaf && Rect{0.f, 0.f, display.x, display.y}.Contains(bounds)))
+        {
+            paint(theme.fieldRadius);
+            return;
+        }
+        painter.PushViewport(mDragViewport, ViewportKind::Overlay, bounds, theme.buttonHovered);
+        paint(0.f);
+        painter.PopViewport();
     }
 
     void DockArea::HandleDescendantPress(const Widget& target)
@@ -289,23 +384,64 @@ namespace kxui
         while (child->GetParent() != this)
             child = child->GetParent();
 
-        for (size_t i{}; i < mWindows.size(); ++i)
+        if (const auto* window{FindWindow(*child)})
+            RaiseWindow(static_cast<size_t>(window - mWindows.data()));
+    }
+
+    void DockArea::HandleViewportMoved(ViewportId id, Vec2 position)
+    {
+        const auto window{std::ranges::find(mWindows, id, &Window::viewport)};
+        if (window == mWindows.end())
+            return;
+
+        window->rect.x = position.x - GetBounds().x;
+        window->rect.y = position.y - GetBounds().y;
+        InvalidateLayout();
+    }
+
+    void DockArea::HandleViewportClosed(ViewportId id)
+    {
+        const auto window{std::ranges::find(mWindows, id, &Window::viewport)};
+        if (window == mWindows.end())
+            return;
+
+        std::vector<std::string> titles;
+        visit_leaves(window->root.get(), [&titles](const Node& leaf)
         {
-            const bool inside{
-                mWindows[i].frame == child || visit_leaves(mWindows[i].root.get(), [child](const Node& leaf)
-                {
-                    return std::ranges::any_of(leaf.panels, [child](const Panel* panel)
-                    {
-                        return panel->tab == child || panel->content == child;
-                    });
-                })
-            };
-            if (inside)
+            for (const auto* panel : leaf.panels)
+                if (panel->closable)
+                    titles.push_back(panel->title);
+            return false;
+        });
+        // Looked up again each time, because the close handler may change the panels.
+        for (const auto& title : titles)
+            if (auto* panel{FindPanel(title)})
+                ClosePanel(*panel);
+    }
+
+    const DockArea::Window* DockArea::FindWindow(const Widget& child) const
+    {
+        const auto shows{[&child](auto& self, const Node& node) -> bool
+        {
+            if (!node.IsLeaf())
+                return node.handle == &child || self(self, *node.first) || self(self, *node.second);
+            return std::ranges::any_of(node.panels, [&child](const Panel* panel)
             {
-                RaiseWindow(i);
-                return;
-            }
-        }
+                return panel->tab == &child || panel->content == &child;
+            });
+        }};
+        const auto found{
+            std::ranges::find_if(mWindows, [&](const Window& window)
+            {
+                return window.frame == &child || shows(shows, *window.root);
+            })
+        };
+        return found != mWindows.end() ? &*found : nullptr;
+    }
+
+    bool DockArea::contains_node(const Window& window, const Node* node)
+    {
+        return node && visit_leaves(window.root.get(), [node](const Node& leaf) { return &leaf == node; });
     }
 
     DockArea::Panel* DockArea::FindPanel(std::string_view title) const
@@ -442,11 +578,11 @@ namespace kxui
         Collapse(mRoot);
         for (auto& window : mWindows)
             Collapse(window.root);
-        std::erase_if(mWindows, [this](const Window& window)
+        std::erase_if(mWindows, [this](Window& window)
         {
             if (!window.root->IsLeaf() || !window.root->panels.empty())
                 return false;
-            RemoveChild(window.frame);
+            CloseWindow(window);
             return true;
         });
         InvalidateLayout();
@@ -542,13 +678,10 @@ namespace kxui
         if (!layout)
             return std::unexpected(layout.error());
 
-        mDragged = nullptr;
+        EndDrag();
         RemoveHandles(*mRoot);
-        for (const auto& window : mWindows)
-        {
-            RemoveHandles(*window.root);
-            RemoveChild(window.frame);
-        }
+        for (auto& window : mWindows)
+            CloseWindow(window);
         mWindows.clear();
 
         mRoot = BuildNode(layout->root);
@@ -593,10 +726,36 @@ namespace kxui
         return node;
     }
 
+    void DockArea::CloseWindow(Window& window)
+    {
+        RemoveHandles(*window.root);
+        RemoveChild(window.frame);
+        if (window.IsDetached() && GetContext())
+            GetContext()->CloseViewport(window.viewport);
+    }
+
+    void DockArea::EndDrag()
+    {
+        mDragged = nullptr;
+        if (mDragViewport != ViewportId::Main && GetContext())
+            GetContext()->CloseViewport(mDragViewport);
+        mDragViewport = ViewportId::Main;
+        InvalidateLayout();
+    }
+
+    void DockArea::ClosePanel(Panel& panel)
+    {
+        const auto closed{panel.title};
+        Destroy(panel);
+        // Copied because the handler may replace itself.
+        if (const auto onClose{mOnClose})
+            onClose(closed);
+    }
+
     void DockArea::Destroy(Panel& panel)
     {
         if (mDragged == &panel)
-            mDragged = nullptr;
+            EndDrag();
 
         Detach(panel);
         RemoveChild(panel.tab);
@@ -609,8 +768,7 @@ namespace kxui
         const auto  target{FindDropTarget(position)};
         const auto* own{FindLeaf(panel)};
         const bool  alone{own->panels.size() == 1};
-        mDragged = nullptr;
-        InvalidatePaint();
+        EndDrag();
 
         if (!target.leaf)
         {

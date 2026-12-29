@@ -698,3 +698,102 @@ TEST_F(DockAreaTest, RejectsBrokenLayouts)
         EXPECT_FALSE(mArea->LoadLayout(broken)) << broken.substr(0, 60);
     EXPECT_EQ(mArea->SaveLayout(), saved);
 }
+
+class ViewportTest : public DockAreaTest
+{
+protected:
+    void SetUp() override
+    {
+        DockAreaTest::SetUp();
+        mContext->SetDesktop({100.f, 100.f}, {{0.f, 0.f, 1920.f, 1080.f}});
+        // Outside of the main window, which is 800 units wide.
+        Drag({30.f, 20.f}, {1000.f, 200.f});
+        mContext->Update();
+        ASSERT_EQ(mContext->GetViewports().size(), 1);
+        mViewport = mContext->GetViewports()[0].id;
+    }
+
+    void DragInViewport(kxui::Vec2 from, kxui::Vec2 to)
+    {
+        mContext->PushEvent(kxui::MouseMoved{from, mViewport});
+        mContext->PushEvent(kxui::MousePressed{});
+        mContext->PushEvent(kxui::MouseMoved{to, mViewport});
+        mContext->PushEvent(kxui::MouseReleased{});
+        mContext->Update();
+        mContext->Update();
+    }
+
+    kxui::ViewportId mViewport{};
+};
+
+TEST_F(ViewportTest, DroppingOutsideOpensAViewport)
+{
+    const auto& viewport{mContext->GetViewports()[0]};
+    EXPECT_EQ(viewport.kind, kxui::ViewportKind::Window);
+    EXPECT_GT(viewport.rect.x, 800.f);
+    EXPECT_FALSE(viewport.drawData.vertices.empty());
+    EXPECT_EQ(viewport.drawData.displaySize, viewport.rect.Size());
+    EXPECT_FALSE(viewport.drawData.fontTexture.pixels.empty());
+}
+
+TEST_F(ViewportTest, MovesAndReattaches)
+{
+    const auto before{mContext->GetViewports()[0].rect};
+    const kxui::Vec2 title{before.x + before.width - 30.f, before.y + 15.f};
+    DragInViewport(title, title + kxui::Vec2{50.f, 30.f});
+    ASSERT_EQ(mContext->GetViewports().size(), 1);
+    EXPECT_EQ(mContext->GetViewports()[0].id, mViewport);
+    EXPECT_FLOAT_EQ(mContext->GetViewports()[0].rect.x, before.x + 50.f);
+
+    DragInViewport(title + kxui::Vec2{50.f, 30.f}, {600.f, 300.f});
+    EXPECT_TRUE(mContext->GetViewports().empty());
+    EXPECT_TRUE(mArea->IsFloating("Tree"));
+}
+
+TEST_F(ViewportTest, KeepsItsPlaceWhenTheMainWindowMoves)
+{
+    const float before{mContext->GetViewports()[0].rect.x};
+    mContext->SetDesktop({150.f, 100.f}, {{0.f, 0.f, 1920.f, 1080.f}});
+    mContext->Update();
+    EXPECT_FLOAT_EQ(mContext->GetViewports()[0].rect.x, before - 50.f);
+}
+
+TEST_F(ViewportTest, DocksBackIntoTheMainWindow)
+{
+    const auto& bounds{mContext->GetViewports()[0].rect};
+    DragInViewport({bounds.x + 30.f, bounds.y + 20.f}, {400.f, 210.f});
+    EXPECT_FALSE(mArea->IsFloating("Tree"));
+    EXPECT_TRUE(mContext->GetViewports().empty());
+}
+
+TEST_F(ViewportTest, ClosingTheWindowClosesItsPanels)
+{
+    mContext->NotifyViewportClosed(mViewport);
+    mContext->Update();
+    EXPECT_EQ(mClosed, "Tree");
+    EXPECT_TRUE(mContext->GetViewports().empty());
+}
+
+TEST_F(ViewportTest, PopupsLeaveSmallWindows)
+{
+    kxui::Dropdown* dropdown{};
+    mArea->AddPanel("Options", kxui::dropdown({"One", "Two", "Three", "Four", "Five", "Six"}).Bind(dropdown).Build(),
+                    {.floating = kxui::Rect{1000.f, 400.f, 200.f, 100.f}});
+    mContext->Update();
+    mContext->Update();
+    ASSERT_EQ(mContext->GetViewports().size(), 2);
+    mViewport = mContext->GetViewports()[1].id;
+
+    const auto center{dropdown->GetBounds().Position() + dropdown->GetBounds().Size() * 0.5f};
+    DragInViewport(center, center);
+    ASSERT_EQ(mContext->GetViewports().size(), 3);
+    const auto& popup{mContext->GetViewports()[2]};
+    EXPECT_EQ(popup.kind, kxui::ViewportKind::Popup);
+    EXPECT_GT(popup.rect.height, 150.f);
+
+    mViewport = popup.id;
+    const kxui::Vec2 second{popup.rect.x + 30.f, popup.rect.y + 60.f};
+    DragInViewport(second, second);
+    EXPECT_EQ(dropdown->GetSelected(), 1);
+    EXPECT_EQ(mContext->GetViewports().size(), 2);
+}

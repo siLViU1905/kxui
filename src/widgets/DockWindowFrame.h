@@ -15,12 +15,15 @@ namespace kxui::details
 
         CursorShape GetCursorShape() const override;
         bool        IsFocusable() const override;
+        // True while the user moves or resizes the window.
+        bool        IsHeld() const;
 
     protected:
         Vec2 MeasureContent(const LayoutContext& layout, float maxWidth) override;
         void PaintContent(Painter& painter) const override;
         void HandlePress(Vec2 position, int clickCount) override;
         void HandleDrag(Vec2 position) override;
+        void HandleInteractionChanged() override;
         void HandleHover(Vec2 position) override;
 
     private:

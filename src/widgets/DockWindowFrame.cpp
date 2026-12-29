@@ -23,6 +23,11 @@ namespace kxui::details
         return false;
     }
 
+    bool DockWindowFrame::IsHeld() const
+    {
+        return IsPressed();
+    }
+
     Vec2 DockWindowFrame::MeasureContent(const LayoutContext& layout, float maxWidth)
     {
         return {};
@@ -77,6 +82,14 @@ namespace kxui::details
 
         window->rect = rect;
         InvalidateLayout();
+    }
+
+    void DockWindowFrame::HandleInteractionChanged()
+    {
+        Control::HandleInteractionChanged();
+        // After the release the window may attach to or detach from the area.
+        if (!IsPressed())
+            InvalidateLayout();
     }
 
     void DockWindowFrame::HandleHover(Vec2 position)
