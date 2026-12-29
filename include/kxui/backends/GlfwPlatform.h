@@ -53,6 +53,7 @@ namespace kxui
         GLFWwindow*                mWindow;
         GLFWcursor*                mHandCursor;
         CursorShape                mCursorShape;
+        double                     mLastFrameTime;
         std::unique_ptr<Callbacks> mPreviousCallbacks;
     };
 }

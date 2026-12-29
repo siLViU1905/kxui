@@ -42,5 +42,6 @@ auto renderer{kxui::VulkanRenderer::create(info)};
 (*renderer)->RenderDrawData((*context)->GetDrawData(), commandBuffer);
 ```
 
-`Context::Update` returns false when nothing changed, so an application that only draws UI can skip the frame.
+`Context::Update` returns false when nothing changed, so an application that only draws UI can skip the frame. It can
+also wait for events instead of polling, except while `Context::IsAnimating` returns true.
 `examples/basic` is a demo of every widget and layout feature, similar to the Dear ImGui demo window.

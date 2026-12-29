@@ -70,7 +70,10 @@ namespace basic
                     return drawn;
             }
 
-            (*window)->WaitForEvents();
+            if ((*context)->IsAnimating())
+                (*window)->PollEvents();
+            else
+                (*window)->WaitForEvents();
         }
         return {};
     }

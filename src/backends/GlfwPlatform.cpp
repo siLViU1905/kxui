@@ -62,7 +62,8 @@ namespace kxui
     GlfwPlatform::GlfwPlatform(Context& context, GLFWwindow* window) : mContext(context),
                                                                       mWindow(window),
                                                                       mHandCursor(glfwCreateStandardCursor(GLFW_POINTING_HAND_CURSOR)),
-                                                                      mCursorShape(CursorShape::Arrow)
+                                                                      mCursorShape(CursorShape::Arrow),
+                                                                      mLastFrameTime(glfwGetTime())
     {
         details::platforms().emplace_back(window, this);
     }
@@ -101,6 +102,10 @@ namespace kxui
 
     void GlfwPlatform::NewFrame()
     {
+        const double now{glfwGetTime()};
+        mContext.AdvanceTime(static_cast<float>(now - mLastFrameTime));
+        mLastFrameTime = now;
+
         int width{};
         int height{};
         glfwGetFramebufferSize(mWindow, &width, &height);

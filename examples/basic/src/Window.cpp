@@ -36,6 +36,11 @@ namespace basic
         return !glfwWindowShouldClose(mWindowHandle);
     }
 
+    void Window::PollEvents() const
+    {
+        glfwPollEvents();
+    }
+
     void Window::WaitForEvents() const
     {
         glfwWaitEvents();

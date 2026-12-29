@@ -17,6 +17,7 @@ namespace basic
         static kxui::Result<std::unique_ptr<Window>> create(int width, int height, const char* title);
 
         bool        IsOpen() const;
+        void        PollEvents() const;
         void        WaitForEvents() const;
         GLFWwindow* GetGlfwWindow() const;
 
