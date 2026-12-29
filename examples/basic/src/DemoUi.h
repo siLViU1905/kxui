@@ -36,6 +36,7 @@ namespace basic
         std::unique_ptr<kxui::Widget> BuildButtonsPage();
         std::unique_ptr<kxui::Widget> BuildLayoutPage();
         std::unique_ptr<kxui::Widget> BuildDynamicPage();
+        std::unique_ptr<kxui::Widget> BuildAnimationPage();
         std::unique_ptr<kxui::Widget> BuildThemePage();
         std::unique_ptr<kxui::Widget> BuildStatsPage();
 
@@ -43,7 +44,8 @@ namespace basic
         std::unique_ptr<kxui::Widget> BuildLayoutOption(std::function<std::string()> describe,
                                                         std::function<void()> change);
 
-        void RefreshLayoutPreview();
+        void BuildLayoutPreview();
+        void ApplyLayoutOptions();
         void AddDynamicItem();
         void RefreshDynamicCount();
         void ApplyTheme(const kxui::Theme& theme);
@@ -59,10 +61,12 @@ namespace basic
         kxui::Column* mPageContent{};
 
         // Bound to widgets of the page that is currently shown.
-        kxui::Column* mLayoutPreview{};
-        kxui::Row*    mDynamicItems{};
-        kxui::Label*  mDynamicCount{};
-        kxui::Label*  mStats{};
+        kxui::Column*       mLayoutPreview{};
+        kxui::LinearLayout* mPreviewContent{};
+        kxui::Button*       mPreviewMiddle{};
+        kxui::Row*          mDynamicItems{};
+        kxui::Label*        mDynamicCount{};
+        kxui::Label*        mStats{};
 
         LayoutOptions mLayoutOptions;
         int           mClickCount{};

@@ -4,6 +4,7 @@
 #include <format>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace basic
 {
@@ -95,6 +96,7 @@ namespace basic
             {"Buttons", &DemoUi::BuildButtonsPage},
             {"Layout", &DemoUi::BuildLayoutPage},
             {"Dynamic widgets", &DemoUi::BuildDynamicPage},
+            {"Animation", &DemoUi::BuildAnimationPage},
             {"Theme", &DemoUi::BuildThemePage},
             {"Stats", &DemoUi::BuildStatsPage}
         };
@@ -134,6 +136,8 @@ namespace basic
         mPageContent->Clear();
         auto page{(this->*builder)()};
         page->SetGrow(1.f);
+        page->FadeIn();
+        page->SlideIn({24.f, 0.f});
         mPageContent->AddChild(std::move(page));
     }
 
@@ -230,7 +234,11 @@ namespace basic
             .Child(kxui::row()
                 .Spacing(8.f)
                 .Child(BuildLayoutOption([&options] { return options.vertical ? "Column" : "Row"; },
-                                         [&options] { options.vertical = !options.vertical; }))
+                                         [this, &options]
+                                         {
+                                             options.vertical = !options.vertical;
+                                             BuildLayoutPreview();
+                                         }))
                 .Child(BuildLayoutOption([&options] { return std::format("Align: {}", details::to_string(options.align)); },
                                          [&options]
                                          {
@@ -252,7 +260,7 @@ namespace basic
             .Child(kxui::column().Bind(mLayoutPreview).Grow().AlignItems(kxui::Align::Stretch))
         };
 
-        RefreshLayoutPreview();
+        BuildLayoutPreview();
         return page.Build();
     }
 
@@ -265,26 +273,27 @@ namespace basic
         {
             change();
             option->SetText(describe());
-            RefreshLayoutPreview();
+            ApplyLayoutOptions();
         });
         return builder.Build();
     }
 
-    void DemoUi::RefreshLayoutPreview()
+    void DemoUi::BuildLayoutPreview()
     {
         const auto fill{[this](auto layout)
         {
-            return layout
+            auto preview{
+                layout
                 .Grow()
-                .Padding(mLayoutOptions.padding)
-                .Spacing(mLayoutOptions.spacing)
-                .AlignItems(mLayoutOptions.align)
-                .JustifyItems(mLayoutOptions.justify)
+                .LayoutTransition({.duration = 0.3f, .easing = kxui::Easing::EaseInOut})
                 .Background({details::kAccent.r, details::kAccent.g, details::kAccent.b, 48}, 8.f)
                 .Child(kxui::button("One"))
-                .Child(kxui::button("Two").Grow(mLayoutOptions.grow ? 1.f : 0.f))
+                .Child(kxui::button("Two").Bind(mPreviewMiddle))
                 .Child(kxui::label("Three").FontSize(28.f))
-                .Build();
+                .Build()
+            };
+            mPreviewContent = preview.get();
+            return preview;
         }};
 
         mLayoutPreview->Clear();
@@ -292,6 +301,16 @@ namespace basic
             mLayoutPreview->AddChild(fill(kxui::column()));
         else
             mLayoutPreview->AddChild(fill(kxui::row()));
+        ApplyLayoutOptions();
+    }
+
+    void DemoUi::ApplyLayoutOptions()
+    {
+        mPreviewContent->SetPadding(kxui::Edges::all(mLayoutOptions.padding));
+        mPreviewContent->SetSpacing(mLayoutOptions.spacing);
+        mPreviewContent->SetAlign(mLayoutOptions.align);
+        mPreviewContent->SetJustify(mLayoutOptions.justify);
+        mPreviewMiddle->SetGrow(mLayoutOptions.grow ? 1.f : 0.f);
     }
 
     std::unique_ptr<kxui::Widget> DemoUi::BuildDynamicPage()
@@ -315,7 +334,7 @@ namespace basic
                     RefreshDynamicCount();
                 })))
             .Child(kxui::label("").Bind(mDynamicCount))
-            .Child(kxui::row().Bind(mDynamicItems).Spacing(8.f))
+            .Child(kxui::row().Bind(mDynamicItems).Spacing(8.f).LayoutTransition())
             .Child(details::hint("Click a numbered item to make it remove itself."))
         };
 
@@ -331,7 +350,7 @@ namespace basic
             return;
 
         kxui::Button* item{};
-        auto          builder{kxui::button(std::format("#{}", mNextItem++)).Bind(item)};
+        auto          builder{kxui::button(std::format("#{}", mNextItem++)).Bind(item).FadeIn().SlideIn({0.f, 16.f})};
         builder.OnClick([this, item]
         {
             mDynamicItems->RemoveChild(*item);
@@ -345,6 +364,70 @@ namespace basic
     {
         mDynamicCount->SetText(std::format("{} of {} items", mDynamicItems->GetChildren().size(),
                                            details::kMaxDynamicItems));
+    }
+
+    std::unique_ptr<kxui::Widget> DemoUi::BuildAnimationPage()
+    {
+        constexpr std::pair<const char*, kxui::Easing> easings[]{
+            {"Linear", kxui::Easing::Linear},
+            {"EaseIn", kxui::Easing::EaseIn},
+            {"EaseOut", kxui::Easing::EaseOut},
+            {"EaseInOut", kxui::Easing::EaseInOut}
+        };
+        std::vector<std::pair<kxui::Label*, kxui::Easing>> runners;
+        std::vector<kxui::Label*>                          words;
+        kxui::Label*                                       ghost{};
+
+        auto track{kxui::column().Spacing(4.f)};
+        for (const auto& [name, easing] : easings)
+            track.Child(kxui::label(name).Bind(runners.emplace_back(nullptr, easing).first));
+
+        auto sentence{kxui::row().Spacing(8.f)};
+        for (const auto* word : {"Every", "word", "has", "its", "own", "delay"})
+            sentence.Child(kxui::label(word).FontSize(20.f).Bind(words.emplace_back()));
+
+        const auto race{[runners](float distance)
+        {
+            return [runners, distance]
+            {
+                for (const auto& [label, easing] : runners)
+                    label->SetOffset({distance, 0.f}, {.duration = 1.f, .easing = easing});
+            };
+        }};
+        const auto fade{[&ghost](float opacity)
+        {
+            return [label = ghost, opacity] { label->SetOpacity(opacity, {.duration = 0.5f}); };
+        }};
+        const auto play{[words]
+        {
+            for (float delay{}; auto* word : words)
+            {
+                word->FadeIn({.duration = 0.4f, .delay = delay});
+                word->SlideIn({0.f, 20.f}, {.duration = 0.4f, .delay = delay});
+                delay += 0.08f;
+            }
+        }};
+        play();
+
+        auto faded{kxui::label("Now you see me").Bind(ghost)};
+        return kxui::column()
+            .Spacing(12.f)
+            .Child(details::heading("Easing"))
+            .Child(std::move(track))
+            .Child(kxui::row()
+                .Spacing(8.f)
+                .Child(kxui::button("Go right").OnClick(race(400.f)))
+                .Child(kxui::button("Go back").OnClick(race(0.f))))
+            .Child(details::heading("Opacity"))
+            .Child(std::move(faded))
+            .Child(kxui::row()
+                .Spacing(8.f)
+                .Child(kxui::button("Fade out").OnClick(fade(0.f)))
+                .Child(kxui::button("Fade in").OnClick(fade(1.f))))
+            .Child(details::heading("Delay"))
+            .Child(std::move(sentence))
+            .Child(kxui::button("Replay").OnClick(play))
+            .Build();
     }
 
     std::unique_ptr<kxui::Widget> DemoUi::BuildThemePage()
@@ -396,6 +479,12 @@ namespace basic
                 .Spacing(8.f)
                 .Child(kxui::button("Thin").OnClick(edit([](kxui::Theme& theme) { theme.focusRingWidth = 1.f; })))
                 .Child(kxui::button("Thick").OnClick(edit([](kxui::Theme& theme) { theme.focusRingWidth = 4.f; }))))
+            .Child(details::heading("Button animation"))
+            .Child(kxui::row()
+                .Spacing(8.f)
+                .Child(kxui::button("Off").OnClick(edit([](kxui::Theme& theme) { theme.interactionDuration = 0.f; })))
+                .Child(kxui::button("Normal").OnClick(edit([](kxui::Theme& theme) { theme.interactionDuration = 0.12f; })))
+                .Child(kxui::button("Slow").OnClick(edit([](kxui::Theme& theme) { theme.interactionDuration = 0.6f; }))))
             .Build();
     }
 
