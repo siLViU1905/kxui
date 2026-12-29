@@ -269,7 +269,7 @@ namespace kxui
 
         // Hints are global, so whatever the host set for its own windows must not leak in here.
         glfwDefaultWindowHints();
-        glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
+        const bool openGl{ConfigureContext()};
         glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
         glfwWindowHint(GLFW_DECORATED, GLFW_FALSE);
         glfwWindowHint(GLFW_FOCUS_ON_SHOW, GLFW_FALSE);
@@ -279,10 +279,12 @@ namespace kxui
         const float scale{GetScreenScale()};
         const int   width{std::max(1, static_cast<int>(std::lround(viewport.rect.width * scale)))};
         const int   height{std::max(1, static_cast<int>(std::lround(viewport.rect.height * scale)))};
-        auto*       handle{glfwCreateWindow(width, height, glfwGetWindowTitle(mWindow), nullptr, nullptr)};
+        auto*       handle{glfwCreateWindow(width, height, glfwGetWindowTitle(mWindow), nullptr, openGl ? mWindow : nullptr)};
         glfwDefaultWindowHints();
         if (!handle)
             return;
+        if (openGl)
+            DisableVerticalSync(handle);
 
         details::platforms().emplace_back(handle, this);
         set_callbacks(handle);
@@ -293,6 +295,31 @@ namespace kxui
         glfwShowWindow(handle);
         // Some window managers ignore the position of a window that is not visible yet.
         glfwSetWindowPos(handle, target.x, target.y);
+    }
+
+    bool GlfwPlatform::ConfigureContext() const
+    {
+        const int api{glfwGetWindowAttrib(mWindow, GLFW_CLIENT_API)};
+        glfwWindowHint(GLFW_CLIENT_API, api);
+        if (api == GLFW_NO_API)
+            return false;
+
+        // Objects can only be shared between contexts of the same kind.
+        for (const int attribute : {
+                 GLFW_CONTEXT_CREATION_API, GLFW_CONTEXT_VERSION_MAJOR, GLFW_CONTEXT_VERSION_MINOR, GLFW_OPENGL_PROFILE,
+                 GLFW_OPENGL_FORWARD_COMPAT
+             })
+            glfwWindowHint(attribute, glfwGetWindowAttrib(mWindow, attribute));
+        return true;
+    }
+
+    void GlfwPlatform::DisableVerticalSync(GLFWwindow* window)
+    {
+        // The main window already paces the application. Waiting for every other window too would slow it down.
+        auto* current{glfwGetCurrentContext()};
+        glfwMakeContextCurrent(window);
+        glfwSwapInterval(0);
+        glfwMakeContextCurrent(current);
     }
 
     void GlfwPlatform::PlaceWindow(ViewportWindow& target, const Rect& rect)

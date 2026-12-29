@@ -64,6 +64,9 @@ namespace kxui
 
         void       UpdateDesktop();
         void       OpenWindow(const Viewport& viewport);
+        // Prepares the hints for a window like the main one. Returns true if it needs an OpenGL context.
+        bool       ConfigureContext() const;
+        static void DisableVerticalSync(GLFWwindow* window);
         void       PlaceWindow(ViewportWindow& target, const Rect& rect);
         void       AcceptUserChanges(ViewportWindow& target);
         void       ApplyCursor(GLFWwindow* window) const;
