@@ -78,6 +78,7 @@ namespace kxui
         GLFWcursorposfun   cursorPosition{};
         GLFWcursorenterfun cursorEnter{};
         GLFWmousebuttonfun mouseButton{};
+        GLFWscrollfun      scroll{};
         GLFWkeyfun         key{};
         GLFWcharfun        character{};
         GLFWwindowfocusfun windowFocus{};
@@ -108,6 +109,7 @@ namespace kxui
             glfwSetCursorPosCallback(mWindow, mPreviousCallbacks->cursorPosition);
             glfwSetCursorEnterCallback(mWindow, mPreviousCallbacks->cursorEnter);
             glfwSetMouseButtonCallback(mWindow, mPreviousCallbacks->mouseButton);
+            glfwSetScrollCallback(mWindow, mPreviousCallbacks->scroll);
             glfwSetKeyCallback(mWindow, mPreviousCallbacks->key);
             glfwSetCharCallback(mWindow, mPreviousCallbacks->character);
             glfwSetWindowFocusCallback(mWindow, mPreviousCallbacks->windowFocus);
@@ -206,6 +208,11 @@ namespace kxui
             mContext.PushEvent(MouseReleased{*mapped});
     }
 
+    void GlfwPlatform::HandleScroll(double x, double y)
+    {
+        mContext.PushEvent(MouseScrolled{{static_cast<float>(x), static_cast<float>(y)}});
+    }
+
     void GlfwPlatform::HandleKey(int key, int scancode, int action, int mods)
     {
 #ifdef __APPLE__
@@ -239,6 +246,7 @@ namespace kxui
         mPreviousCallbacks->cursorPosition = glfwSetCursorPosCallback(mWindow, glfw_cursor_position_callback);
         mPreviousCallbacks->cursorEnter = glfwSetCursorEnterCallback(mWindow, glfw_cursor_enter_callback);
         mPreviousCallbacks->mouseButton = glfwSetMouseButtonCallback(mWindow, glfw_mouse_button_callback);
+        mPreviousCallbacks->scroll = glfwSetScrollCallback(mWindow, glfw_scroll_callback);
         mPreviousCallbacks->key = glfwSetKeyCallback(mWindow, glfw_key_callback);
         mPreviousCallbacks->character = glfwSetCharCallback(mWindow, glfw_character_callback);
         mPreviousCallbacks->windowFocus = glfwSetWindowFocusCallback(mWindow, glfw_window_focus_callback);
@@ -279,6 +287,16 @@ namespace kxui
         if (self->mPreviousCallbacks->mouseButton)
             self->mPreviousCallbacks->mouseButton(window, button, action, mods);
         self->HandleMouseButton(button, action);
+    }
+
+    void GlfwPlatform::glfw_scroll_callback(GLFWwindow* window, double x, double y)
+    {
+        auto* self{find(window)};
+        if (!self)
+            return;
+        if (self->mPreviousCallbacks->scroll)
+            self->mPreviousCallbacks->scroll(window, x, y);
+        self->HandleScroll(x, y);
     }
 
     void GlfwPlatform::glfw_key_callback(GLFWwindow* window, int key, int scancode, int action, int mods)

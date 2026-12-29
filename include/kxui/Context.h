@@ -79,6 +79,7 @@ namespace kxui
         void Dispatch(const InputEvent& event);
         void HandleMousePressed(MouseButton button);
         void HandleMouseReleased(MouseButton button);
+        void HandleMouseScrolled(Vec2 lines);
         void HandleKeyPressed(const KeyPressed& event);
         void RefreshHover();
         void SetFocus(Widget* widget, bool visible);

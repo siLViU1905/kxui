@@ -26,6 +26,8 @@ namespace kxui
 
         virtual void                                     Activate();
         virtual bool                                     IsInteractive() const;
+        // Interactive widgets can opt out of keyboard focus.
+        virtual bool                                     IsFocusable() const;
         // Blocks the mouse from reaching whatever the host draws underneath.
         virtual bool                                     IsOpaque() const;
         virtual std::span<const std::unique_ptr<Widget>> GetChildren() const;
@@ -73,6 +75,10 @@ namespace kxui
         // activating with Enter and Space.
         virtual bool HandleKey(const KeyPressed& event);
         virtual void HandleText(char32_t codepoint);
+        // Called on the widget under the pointer, then on its ancestors until one returns true.
+        virtual bool HandleScroll(Vec2 lines);
+        // Scrolls so that area becomes visible.
+        virtual void Reveal(const Rect& area);
 
         // Null while the widget is not in a tree.
         Context* GetContext() const;

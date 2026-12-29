@@ -31,6 +31,7 @@ namespace kxui
         void HandleCursorPosition(double x, double y);
         void HandleCursorEnter(bool entered);
         void HandleMouseButton(int button, int action);
+        void HandleScroll(double x, double y);
         void HandleKey(int key, int scancode, int action, int mods);
         void HandleCharacter(unsigned int codepoint);
         void HandleWindowFocus(bool focused);
@@ -47,6 +48,7 @@ namespace kxui
         static void glfw_cursor_position_callback(GLFWwindow* window, double x, double y);
         static void glfw_cursor_enter_callback(GLFWwindow* window, int entered);
         static void glfw_mouse_button_callback(GLFWwindow* window, int button, int action, int mods);
+        static void glfw_scroll_callback(GLFWwindow* window, double x, double y);
         static void glfw_key_callback(GLFWwindow* window, int key, int scancode, int action, int mods);
         static void glfw_character_callback(GLFWwindow* window, unsigned int codepoint);
         static void glfw_window_focus_callback(GLFWwindow* window, int focused);

@@ -153,3 +153,53 @@ TEST_F(WidgetsTest, ColorPickerPicksFromTheFieldAndTheHueBar)
     Drag({50.f, 50.f}, {180.f, -20.f});
     EXPECT_EQ(reported, (kxui::Color{0, 255, 0}));
 }
+
+TEST_F(WidgetsTest, ScrollViewScrollsWithTheWheelBarAndFocus)
+{
+    auto list{kxui::column()};
+    for (int i{}; i < 20; ++i)
+        list.Child(kxui::button("Item"));
+
+    kxui::ScrollView* view{};
+    Show(kxui::scroll_view(std::move(list)).Bind(view).Height(100.f).Build());
+    const auto settle{[this]
+    {
+        mContext->Update();
+        mContext->AdvanceTime(10.f);
+        mContext->Update();
+    }};
+    ASSERT_GT(view->GetMaxScroll(), 0.f);
+    const auto& bounds{view->GetBounds()};
+
+    mContext->PushEvent(kxui::MouseMoved{{5.f, 5.f}});
+    mContext->PushEvent(kxui::MouseScrolled{{0.f, -1.f}});
+    settle();
+    EXPECT_GT(view->GetScroll(), 0.f);
+
+    mContext->PushEvent(kxui::MouseScrolled{{0.f, 100.f}});
+    settle();
+    EXPECT_FLOAT_EQ(view->GetScroll(), 0.f);
+
+    const float barX{bounds.x + bounds.width - 4.f};
+    Drag({barX, 5.f}, {barX, 1000.f});
+    EXPECT_FLOAT_EQ(view->GetScroll(), view->GetMaxScroll());
+    EXPECT_FALSE(mContext->WantsKeyboard());
+
+    Press(kxui::Key::Tab);
+    settle();
+    EXPECT_FLOAT_EQ(view->GetScroll(), 0.f);
+}
+
+TEST_F(WidgetsTest, ScrollViewClipsClicks)
+{
+    int clicks{};
+    Show(kxui::scroll_view(kxui::column()
+            .Child(kxui::button("Visible").OnClick([&] { ++clicks; }))
+            .Child(kxui::button("Hidden").OnClick([&] { clicks += 100; })))
+        .Height(30.f)
+        .Build());
+    Drag({10.f, 45.f}, {10.f, 45.f});
+    EXPECT_EQ(clicks, 0);
+    Drag({10.f, 10.f}, {10.f, 10.f});
+    EXPECT_EQ(clicks, 1);
+}

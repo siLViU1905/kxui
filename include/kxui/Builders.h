@@ -10,11 +10,18 @@
 #include "kxui/widgets/Image.h"
 #include "kxui/widgets/Label.h"
 #include "kxui/widgets/LinearLayout.h"
+#include "kxui/widgets/ScrollView.h"
 #include "kxui/widgets/Slider.h"
 #include "kxui/widgets/TextInput.h"
 
 namespace kxui
 {
+    template<typename T>
+    concept BuildsWidget = requires(T builder)
+    {
+        { builder.Build() } -> std::convertible_to<std::unique_ptr<Widget>>;
+    };
+
     template<std::derived_from<Widget> T>
     class WidgetBuilder
     {
@@ -203,6 +210,19 @@ namespace kxui
         }
     };
 
+    class ScrollViewBuilder : public WidgetBuilder<ScrollView>
+    {
+    public:
+        using WidgetBuilder::WidgetBuilder;
+
+        template<typename Self>
+        Self&& Height(this Self&& self, float height)
+        {
+            self.mWidget->SetHeight(height);
+            return std::forward<Self>(self);
+        }
+    };
+
     template<std::derived_from<LinearLayout> T>
     class LinearLayoutBuilder : public WidgetBuilder<T>
     {
@@ -264,8 +284,7 @@ namespace kxui
             return std::forward<Self>(self);
         }
 
-        template<typename Self, typename Builder>
-            requires requires(Builder builder) { { builder.Build() } -> std::convertible_to<std::unique_ptr<Widget>>; }
+        template<typename Self, BuildsWidget Builder>
         Self&& Child(this Self&& self, Builder child)
         {
             return std::forward<Self>(self).Child(std::unique_ptr<Widget>{child.Build()});
@@ -300,6 +319,12 @@ namespace kxui
     inline ColorPickerBuilder color_picker(Color color)
     {
         return ColorPickerBuilder{std::in_place, color};
+    }
+
+    template<BuildsWidget Builder>
+    ScrollViewBuilder scroll_view(Builder content)
+    {
+        return ScrollViewBuilder{std::in_place, content.Build()};
     }
 
     inline LinearLayoutBuilder<Row> row()

@@ -7,12 +7,12 @@ namespace kxui
 {
     namespace details
     {
-        void collect_interactive(Widget& widget, std::vector<Widget*>& result)
+        void collect_focusable(Widget& widget, std::vector<Widget*>& result)
         {
-            if (widget.IsInteractive())
+            if (widget.IsFocusable())
                 result.push_back(&widget);
             for (const auto& child : widget.GetChildren())
-                collect_interactive(*child, result);
+                collect_focusable(*child, result);
         }
 
         template<typename... Overloads>
@@ -218,6 +218,7 @@ namespace kxui
                        },
                        [this](const MousePressed& pressed) { HandleMousePressed(pressed.button); },
                        [this](const MouseReleased& released) { HandleMouseReleased(released.button); },
+                       [this](const MouseScrolled& scrolled) { HandleMouseScrolled(scrolled.lines); },
                        [this](const KeyPressed& pressed) { HandleKeyPressed(pressed); },
                        [this](const TextEntered& entered)
                        {
@@ -234,7 +235,8 @@ namespace kxui
             return;
 
         SetInteraction(mPressed, mHovered && mHovered->IsInteractive() ? mHovered : nullptr);
-        SetFocus(mPressed, false);
+        if (!mPressed || mPressed->IsFocusable())
+            SetFocus(mPressed, false);
         if (mPressed && mMousePosition)
             mPressed->HandlePress(*mMousePosition);
     }
@@ -248,6 +250,14 @@ namespace kxui
         SetInteraction(mPressed, nullptr);
         if (pressed == mHovered)
             pressed->Activate();
+    }
+
+    void Context::HandleMouseScrolled(Vec2 lines)
+    {
+        for (auto* widget{mHovered}; widget; widget = widget->GetParent())
+            if (widget->HandleScroll(lines))
+                break;
+        RefreshHover();
     }
 
     void Context::HandleKeyPressed(const KeyPressed& event)
@@ -283,7 +293,7 @@ namespace kxui
     {
         std::vector<Widget*> candidates;
         if (mRoot)
-            details::collect_interactive(*mRoot, candidates);
+            details::collect_focusable(*mRoot, candidates);
         if (candidates.empty())
             return;
 
@@ -296,6 +306,8 @@ namespace kxui
             next = (index + (backwards ? count - 1 : 1)) % count;
         }
         SetFocus(candidates[next], true);
+        for (auto* ancestor{candidates[next]->GetParent()}; ancestor; ancestor = ancestor->GetParent())
+            ancestor->Reveal(candidates[next]->GetBounds());
     }
 
     void Context::Retire(std::unique_ptr<Widget> widget)

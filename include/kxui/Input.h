@@ -60,6 +60,12 @@ namespace kxui
         MouseButton button{};
     };
 
+    struct MouseScrolled
+    {
+        // Wheel steps. Positive is up and left, and touchpads report fractions.
+        Vec2 lines;
+    };
+
     struct KeyPressed
     {
         Key  key{};
@@ -77,6 +83,6 @@ namespace kxui
     {
     };
 
-    using InputEvent = std::variant<MouseMoved, MouseLeftWindow, MousePressed, MouseReleased, KeyPressed,
-                                    TextEntered, WindowFocusLost>;
+    using InputEvent = std::variant<MouseMoved, MouseLeftWindow, MousePressed, MouseReleased,
+                                    MouseScrolled, KeyPressed, TextEntered, WindowFocusLost>;
 }

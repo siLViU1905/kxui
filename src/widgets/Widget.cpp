@@ -46,6 +46,11 @@ namespace kxui
         return false;
     }
 
+    bool Widget::IsFocusable() const
+    {
+        return IsInteractive();
+    }
+
     bool Widget::IsOpaque() const
     {
         return IsInteractive();
@@ -165,6 +170,15 @@ namespace kxui
     }
 
     void Widget::HandleText(char32_t codepoint)
+    {
+    }
+
+    bool Widget::HandleScroll(Vec2 lines)
+    {
+        return false;
+    }
+
+    void Widget::Reveal(const Rect& area)
     {
     }
 

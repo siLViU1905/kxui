@@ -45,6 +45,8 @@ add_library(kxui_core STATIC
         src/widgets/Image.cpp
         src/widgets/Label.cpp
         src/widgets/LinearLayout.cpp
+        src/widgets/ScrollBar.cpp
+        src/widgets/ScrollView.cpp
         src/widgets/Slider.cpp
         src/widgets/TextInput.cpp
         src/widgets/Widget.cpp
