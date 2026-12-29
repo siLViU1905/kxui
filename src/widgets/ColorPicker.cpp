@@ -103,8 +103,8 @@ namespace kxui
 
     void ColorPicker::HandleDrag(Vec2 position)
     {
-        auto       hsv{mHsv};
-        const Rect area{mDraggingHue ? GetHueBounds() : GetFieldBounds()};
+        auto        hsv{mHsv};
+        const Rect  area{mDraggingHue ? GetHueBounds() : GetFieldBounds()};
         const float vertical{details::to_progress(position.y, area.y, area.height)};
         if (mDraggingHue)
             hsv.hue = vertical;
@@ -118,13 +118,20 @@ namespace kxui
 
     bool ColorPicker::HandleKey(const KeyPressed& event)
     {
-        auto hsv{mHsv};
+        auto        hsv{mHsv};
+        const float up{event.key == Key::Up ? details::kKeyboardStep : -details::kKeyboardStep};
         switch (event.key)
         {
             case Key::Left: hsv.saturation -= details::kKeyboardStep; break;
             case Key::Right: hsv.saturation += details::kKeyboardStep; break;
-            case Key::Up: (event.shift ? hsv.hue : hsv.value) += event.shift ? -details::kKeyboardStep : details::kKeyboardStep; break;
-            case Key::Down: (event.shift ? hsv.hue : hsv.value) += event.shift ? details::kKeyboardStep : -details::kKeyboardStep; break;
+            case Key::Up:
+            case Key::Down:
+                // The hue bar starts at the top while the value starts at the bottom.
+                if (event.shift)
+                    hsv.hue -= up;
+                else
+                    hsv.value += up;
+                break;
             default: return false;
         }
         Pick({std::clamp(hsv.hue, 0.f, 1.f), std::clamp(hsv.saturation, 0.f, 1.f), std::clamp(hsv.value, 0.f, 1.f)});
