@@ -17,7 +17,16 @@ namespace sdl3_demo
 {
     struct SdlSession
     {
-        SdlSession() : initialized(SDL_Init(SDL_INIT_VIDEO)) {}
+        SdlSession()
+        {
+#ifdef SDL_PLATFORM_LINUX
+            // With Wayland, GNOME shows no title bar and floating windows cannot leave the main one. The environment
+            // variable SDL_VIDEO_DRIVER still overrides this.
+            SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "x11,wayland");
+#endif
+            initialized = SDL_Init(SDL_INIT_VIDEO);
+        }
+
         ~SdlSession() { SDL_Quit(); }
 
         SdlSession(const SdlSession&) = delete;

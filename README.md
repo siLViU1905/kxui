@@ -71,8 +71,12 @@ for (SDL_Event event; SDL_PollEvent(&event);)
 (*platform)->NewFrame();
 ```
 
-SDL3 can choose Wayland by itself. Start the application with `SDL_VIDEO_DRIVER=x11`, or set `SDL_HINT_VIDEO_DRIVER` before
-`SDL_Init`, if floating windows should be able to leave the main window there.
+On Linux, SDL3 can choose Wayland by itself. Floating windows then stay inside the main window, and on GNOME the main window
+has no title bar unless SDL was built with `libdecor`. To prefer X11, call this before `SDL_Init`:
+
+```cpp
+SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "x11,wayland");
+```
 
 SDL2 does not report the display scaling of Windows and X11. Set `Sdl2PlatformOptions::scale` there if you support it.
 
