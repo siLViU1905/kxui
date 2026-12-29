@@ -436,6 +436,17 @@ namespace kxui
 
     void GlfwPlatform::HandleScroll(double x, double y)
     {
+        // Only the window with the focus knows which keys are down.
+        const auto holdsShift{[](void* window)
+        {
+            auto* handle{static_cast<GLFWwindow*>(window)};
+            return glfwGetKey(handle, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS ||
+                   glfwGetKey(handle, GLFW_KEY_RIGHT_SHIFT) == GLFW_PRESS;
+        }};
+        const bool shift{holdsShift(mWindow) || (mWindows && std::ranges::any_of(mWindows->list.GetWindows(), holdsShift))};
+        // Some systems already turn the wheel sideways while Shift is held.
+        if (shift && x == 0.0)
+            std::swap(x, y);
         mContext.PushEvent(MouseScrolled{{static_cast<float>(x), static_cast<float>(y)}});
     }
 

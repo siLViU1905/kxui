@@ -395,6 +395,14 @@ namespace kxui
             self.mWidget->SetMaxHeight(height);
             return std::forward<Self>(self);
         }
+
+        // See ScrollView::SetHorizontalScrolling.
+        template<typename Self>
+        Self&& Horizontal(this Self&& self, bool enabled = true)
+        {
+            self.mWidget->SetHorizontalScrolling(enabled);
+            return std::forward<Self>(self);
+        }
     };
 
     template<std::derived_from<LinearLayout> T>

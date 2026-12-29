@@ -1111,3 +1111,51 @@ TEST_F(WidgetsTest, StyledTextFieldsPlaceTheCaretWhereTheTextIs)
     mContext->Update();
     EXPECT_EQ(input->GetText(), "wide Xtext");
 }
+
+TEST_F(WidgetsTest, ScrollViewsCanScrollHorizontally)
+{
+    kxui::ScrollView* view{};
+    kxui::Button*     last{};
+    auto              wide{kxui::row()};
+    for (int i{}; i < 10; ++i)
+        wide.Child(kxui::button("Button").Bind(last));
+    Show(kxui::scroll_view(std::move(wide)).Bind(view).MaxHeight(200.f).Horizontal().Build());
+
+    // The view stays inside of the window and only makes room for the one bar it needs.
+    EXPECT_LE(view->GetBounds().width, 400.f);
+    EXPECT_FLOAT_EQ(view->GetMaxScroll(), 0.f);
+    ASSERT_GT(view->GetMaxHorizontalScroll(), 100.f);
+    EXPECT_GT(last->GetBounds().x, 400.f);
+
+    mContext->PushEvent(kxui::MouseMoved{{50.f, 10.f}});
+    mContext->PushEvent(kxui::MouseScrolled{{-1.f, 0.f}});
+    mContext->Update();
+    mContext->AdvanceTime(1.f);
+    mContext->Update();
+    EXPECT_FLOAT_EQ(view->GetHorizontalScroll(), 56.f);
+
+    const auto& bounds{view->GetBounds()};
+    const float bar{bounds.y + bounds.height - 4.f};
+    Drag({bounds.x + 2.f, bar}, {bounds.x + bounds.width, bar});
+    EXPECT_FLOAT_EQ(view->GetHorizontalScroll(), view->GetMaxHorizontalScroll());
+    EXPECT_LE(last->GetBounds().x + last->GetBounds().width, bounds.x + bounds.width);
+
+    // Tab goes back to the first button and brings it into view.
+    Press(kxui::Key::Tab);
+    mContext->AdvanceTime(1.f);
+    mContext->Update();
+    EXPECT_FLOAT_EQ(view->GetHorizontalScroll(), 0.f);
+}
+
+TEST_F(WidgetsTest, ScrollBarsMakeRoomForEachOther)
+{
+    kxui::ScrollView* view{};
+    Show(kxui::scroll_view(kxui::image(kxui::TextureId{7}, {300.f, 95.f})).Bind(view).Height(100.f).Horizontal().Build());
+    EXPECT_FLOAT_EQ(view->GetMaxScroll(), 0.f);
+    EXPECT_FLOAT_EQ(view->GetMaxHorizontalScroll(), 0.f);
+
+    // Too wide, and the bar below then hides a part of the height.
+    Show(kxui::scroll_view(kxui::image(kxui::TextureId{7}, {500.f, 95.f})).Bind(view).Height(100.f).Horizontal().Build());
+    EXPECT_FLOAT_EQ(view->GetMaxScroll(), 7.f);
+    EXPECT_FLOAT_EQ(view->GetMaxHorizontalScroll(), 500.f - (view->GetBounds().width - 12.f));
+}

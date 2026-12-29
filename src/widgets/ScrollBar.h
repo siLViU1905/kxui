@@ -11,9 +11,15 @@ namespace kxui::details
     public:
         static constexpr float kWidth{12.f};
 
+        enum class Direction : uint8_t
+        {
+            Horizontal,
+            Vertical
+        };
+
         using OnScroll = std::function<void(float)>;
 
-        explicit ScrollBar(OnScroll onScroll);
+        ScrollBar(Direction direction, OnScroll onScroll);
 
         CursorShape GetCursorShape() const override;
         bool        IsFocusable() const override;
@@ -30,12 +36,15 @@ namespace kxui::details
     private:
         Rect  GetThumbBounds() const;
         float GetMaxOffset() const;
+        // The part of a position or size along the bar.
+        float Along(Vec2 value) const;
 
-        OnScroll mOnScroll;
-        float    mViewport;
-        float    mContent;
-        float    mOffset;
-        // Distance from the top of the thumb to the pointer.
-        float    mGrab;
+        Direction mDirection;
+        OnScroll  mOnScroll;
+        float     mViewport;
+        float     mContent;
+        float     mOffset;
+        // Distance from the start of the thumb to the pointer.
+        float     mGrab;
     };
 }

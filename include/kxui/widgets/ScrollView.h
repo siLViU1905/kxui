@@ -11,7 +11,8 @@ namespace kxui
         class ScrollBar;
     }
 
-    // Scrolls its content vertically. The content is as wide as the view and at least as tall.
+    // Scrolls its content vertically. The content is as wide as the view and at least as tall, unless horizontal
+    // scrolling is enabled.
     class ScrollView : public Widget
     {
     public:
@@ -27,10 +28,18 @@ namespace kxui
         // Asks for the height of the content, up to a limit.
         void SetMaxHeight(float height);
 
+        // Lets the content be wider than the view. Text in it does not wrap by itself anymore, because there is no width
+        // to wrap at.
+        void SetHorizontalScrolling(bool enabled);
+
         float GetScroll() const;
         float GetMaxScroll() const;
         // Clamped to the content.
         void  ScrollTo(float offset, const Transition& transition = kInstant);
+
+        float GetHorizontalScroll() const;
+        float GetMaxHorizontalScroll() const;
+        void  ScrollHorizontallyTo(float offset, const Transition& transition = kInstant);
 
     protected:
         Vec2 MeasureContent(const LayoutContext& layout, float maxWidth) override;
@@ -41,11 +50,18 @@ namespace kxui
         void Reveal(const Rect& area, const Transition& transition) override;
 
     private:
-        // The content, then the scroll bar above it.
+        // The size of the view without the scroll bars.
+        Vec2 GetViewSize() const;
+        void Scroll(Animated<float>& scroll, float target, const Transition& transition);
+
+        // The content, then the scroll bars above it.
         std::vector<std::unique_ptr<Widget>> mChildren;
         details::ScrollBar*                  mBar;
+        details::ScrollBar*                  mHorizontalBar;
         Animated<float>                      mScroll;
+        Animated<float>                      mHorizontalScroll;
         float                                mHeight;
         bool                                 mFitContent;
+        bool                                 mHorizontal;
     };
 }

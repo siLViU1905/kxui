@@ -254,9 +254,15 @@ namespace kxui
                 }
                 break;
             case SDL_EVENT_MOUSE_WHEEL:
+            {
                 // SDL counts to the right.
-                mContext.PushEvent(MouseScrolled{{-event.wheel.x, event.wheel.y}});
+                Vec2 lines{-event.wheel.x, event.wheel.y};
+                // Some systems already turn the wheel sideways while Shift is held.
+                if ((SDL_GetModState() & SDL_KMOD_SHIFT) != 0 && lines.x == 0.f)
+                    std::swap(lines.x, lines.y);
+                mContext.PushEvent(MouseScrolled{lines});
                 break;
+            }
             case SDL_EVENT_KEY_DOWN:
             {
 #ifdef __APPLE__
