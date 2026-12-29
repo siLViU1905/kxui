@@ -1,0 +1,4 @@
+add_executable(kxui_glfw_vulkan src/Main.cpp)
+kxui_configure_target(kxui_glfw_vulkan)
+target_link_libraries(kxui_glfw_vulkan PRIVATE kxui_demo_ui kxui::glfw kxui_vulkan_support)
+kxui_copy_demo_assets(kxui_glfw_vulkan)

@@ -6,12 +6,7 @@
 #include <print>
 #include <vector>
 
-#define GLFW_INCLUDE_NONE
-#include <GLFW/glfw3.h>
-
-#include "Window.h"
-
-namespace vulkan_demo
+namespace vulkan_support
 {
     namespace details
     {
@@ -53,11 +48,11 @@ namespace vulkan_demo
         });
     }
 
-    kxui::Result<std::unique_ptr<VulkanContext>> VulkanContext::create(const Window& window)
+    kxui::Result<std::unique_ptr<VulkanContext>> VulkanContext::create(const WindowHooks& window)
     {
         std::unique_ptr<VulkanContext> context{new VulkanContext()};
 
-        return context->CreateInstance()
+        return context->CreateInstance(window)
             .and_then([&] { return context->CreateSurface(window); })
             .and_then([&] { return context->PickPhysicalDevice(); })
             .and_then([&] { return context->CreateLogicalDevice(); })
@@ -94,14 +89,9 @@ namespace vulkan_demo
         return mQueueFamily;
     }
 
-    kxui::Result<void> VulkanContext::CreateInstance()
+    kxui::Result<void> VulkanContext::CreateInstance(const WindowHooks& window)
     {
-        uint32_t     glfwExtensionCount{};
-        const char** glfwExtensions{glfwGetRequiredInstanceExtensions(&glfwExtensionCount)};
-        if (!glfwExtensions)
-            return std::unexpected(kxui::Error{kxui::ErrorCode::PlatformFailure, "GLFW found no Vulkan support"});
-
-        std::vector<const char*> extensions(glfwExtensions, glfwExtensions + glfwExtensionCount);
+        auto                     extensions{window.instanceExtensions};
         std::vector<const char*> layers;
         vk::InstanceCreateFlags  flags;
 
@@ -160,15 +150,12 @@ namespace vulkan_demo
         return {};
     }
 
-    kxui::Result<void> VulkanContext::CreateSurface(const Window& window)
+    kxui::Result<void> VulkanContext::CreateSurface(const WindowHooks& window)
     {
-        VkSurfaceKHR surface{};
-        const auto   result{glfwCreateWindowSurface(*mInstance, window.GetGlfwWindow(), nullptr, &surface)};
-        if (result != VK_SUCCESS)
-            return make_error("glfwCreateWindowSurface", static_cast<vk::Result>(result));
-
-        mSurface = vk::raii::SurfaceKHR{mInstance, surface};
-        return {};
+        return window.createSurface(*mInstance).transform([this](VkSurfaceKHR surface)
+        {
+            mSurface = vk::raii::SurfaceKHR{mInstance, surface};
+        });
     }
 
     kxui::Result<void> VulkanContext::PickPhysicalDevice()

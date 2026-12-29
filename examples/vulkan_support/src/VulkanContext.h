@@ -8,10 +8,10 @@
 
 #include <kxui/Core.h>
 
-namespace vulkan_demo
-{
-    class Window;
+#include "WindowHooks.h"
 
+namespace vulkan_support
+{
     std::unexpected<kxui::Error> make_error(std::string_view operation, vk::Result result);
 
     class VulkanContext
@@ -19,7 +19,7 @@ namespace vulkan_demo
     public:
         KXUI_DECLARE_NON_COPYABLE_NON_MOVABLE(VulkanContext)
 
-        static kxui::Result<std::unique_ptr<VulkanContext>> create(const Window& window);
+        static kxui::Result<std::unique_ptr<VulkanContext>> create(const WindowHooks& window);
 
         const vk::raii::Instance&       GetInstance() const;
         const vk::raii::PhysicalDevice& GetPhysicalDevice() const;
@@ -31,8 +31,8 @@ namespace vulkan_demo
     private:
         VulkanContext() = default;
 
-        kxui::Result<void> CreateInstance();
-        kxui::Result<void> CreateSurface(const Window& window);
+        kxui::Result<void> CreateInstance(const WindowHooks& window);
+        kxui::Result<void> CreateSurface(const WindowHooks& window);
         kxui::Result<void> PickPhysicalDevice();
         kxui::Result<void> CreateLogicalDevice();
 

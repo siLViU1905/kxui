@@ -3,12 +3,7 @@
 #include <algorithm>
 #include <limits>
 
-#define GLFW_INCLUDE_NONE
-#include <GLFW/glfw3.h>
-
-#include "Window.h"
-
-namespace vulkan_demo
+namespace vulkan_support
 {
     namespace details
     {
@@ -16,7 +11,7 @@ namespace vulkan_demo
         constexpr vk::ImageSubresourceRange kColorRange{vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1};
     }
 
-    Swapchain::Swapchain(const Window& window, const VulkanContext& context) : mWindow(window), mContext(context)
+    Swapchain::Swapchain(const WindowHooks& window, const VulkanContext& context) : mWindow(window), mContext(context)
     {
     }
 
@@ -26,7 +21,7 @@ namespace vulkan_demo
             static_cast<void>(mContext.GetDevice().waitIdle());
     }
 
-    kxui::Result<std::unique_ptr<Swapchain>> Swapchain::create(const Window& window, const VulkanContext& context)
+    kxui::Result<std::unique_ptr<Swapchain>> Swapchain::create(const WindowHooks& window, const VulkanContext& context)
     {
         std::unique_ptr<Swapchain> swapchain{new Swapchain(window, context)};
 
@@ -244,10 +239,20 @@ namespace vulkan_demo
 
     vk::Extent2D Swapchain::GetFramebufferExtent() const
     {
-        int width{};
-        int height{};
-        glfwGetFramebufferSize(mWindow.GetGlfwWindow(), &width, &height);
-        return {static_cast<uint32_t>(width), static_cast<uint32_t>(height)};
+        return mWindow.getFramebufferSize();
+    }
+
+    kxui::VulkanRendererInfo Swapchain::MakeRendererInfo() const
+    {
+        kxui::VulkanRendererInfo info;
+        info.instance = *mContext.GetInstance();
+        info.physicalDevice = *mContext.GetPhysicalDevice();
+        info.device = *mContext.GetDevice();
+        info.queueFamily = mContext.GetQueueFamily();
+        info.queue = *mContext.GetQueue();
+        info.framesInFlight = kFramesInFlight;
+        info.colorFormat = static_cast<VkFormat>(GetFormat());
+        return info;
     }
 
     vk::SurfaceFormatKHR Swapchain::choose_surface_format(const std::vector<vk::SurfaceFormatKHR>& available)

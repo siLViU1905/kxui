@@ -5,9 +5,11 @@
 #include <memory>
 #include <vector>
 
+#include <kxui/backends/VulkanRenderer.h>
+
 #include "VulkanContext.h"
 
-namespace vulkan_demo
+namespace vulkan_support
 {
     class Swapchain
     {
@@ -19,11 +21,14 @@ namespace vulkan_demo
         KXUI_DECLARE_NON_COPYABLE_NON_MOVABLE(Swapchain)
         ~Swapchain();
 
-        static kxui::Result<std::unique_ptr<Swapchain>> create(const Window& window, const VulkanContext& context);
+        static kxui::Result<std::unique_ptr<Swapchain>> create(const WindowHooks& window, const VulkanContext& context);
 
         vk::Format GetFormat() const;
         // True when the swapchain no longer matches the window and the frame has to be drawn again.
         bool       NeedsRedraw() const;
+
+        // Describes how to draw into this swapchain.
+        kxui::VulkanRendererInfo MakeRendererInfo() const;
 
         // Clears the image, calls record inside dynamic rendering and presents.
         kxui::Result<void> DrawFrame(const RecordFrame& record);
@@ -37,7 +42,7 @@ namespace vulkan_demo
             vk::raii::Fence         finished{nullptr};
         };
 
-        Swapchain(const Window& window, const VulkanContext& context);
+        Swapchain(const WindowHooks& window, const VulkanContext& context);
 
         kxui::Result<void> CreateFrames();
         kxui::Result<void> Recreate();
@@ -46,7 +51,7 @@ namespace vulkan_demo
 
         static vk::SurfaceFormatKHR choose_surface_format(const std::vector<vk::SurfaceFormatKHR>& available);
 
-        const Window&        mWindow;
+        const WindowHooks&   mWindow;
         const VulkanContext& mContext;
 
         vk::raii::SwapchainKHR             mSwapchain{nullptr};

@@ -4,26 +4,29 @@
 #include <print>
 #include <type_traits>
 
-// The demo has its own main function, which SDL would replace on some platforms.
-#define SDL_MAIN_HANDLED
-#include <SDL.h>
-#include <SDL_opengl.h>
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_opengl.h>
 
 #include <kxui/kxui.h>
 #include <kxui/backends/OpenGlRenderer.h>
-#include <kxui/backends/Sdl2Platform.h>
+#include <kxui/backends/Sdl3Platform.h>
 
 #include "DemoUi.h"
 
-namespace sdl2_demo
+namespace sdl3_opengl
 {
     struct SdlSession
     {
         SdlSession()
         {
-            SDL_SetMainReady();
-            initialized = SDL_Init(SDL_INIT_VIDEO) == 0;
+#ifdef SDL_PLATFORM_LINUX
+            // With Wayland, GNOME shows no title bar and floating windows cannot leave the main one. The environment
+            // variable SDL_VIDEO_DRIVER still overrides this.
+            SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "x11,wayland");
+#endif
+            initialized = SDL_Init(SDL_INIT_VIDEO);
         }
+
         ~SdlSession() { SDL_Quit(); }
 
         SdlSession(const SdlSession&) = delete;
@@ -39,7 +42,7 @@ namespace sdl2_demo
 
     struct ContextDeleter
     {
-        void operator()(SDL_GLContext context) const { SDL_GL_DeleteContext(context); }
+        void operator()(SDL_GLContext context) const { SDL_GL_DestroyContext(context); }
     };
 
     using WindowPointer = std::unique_ptr<SDL_Window, WindowDeleter>;
@@ -60,8 +63,7 @@ namespace sdl2_demo
         // Required on macOS.
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
         return WindowPointer{
-            SDL_CreateWindow("kxui demo (SDL2)", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1100, 760,
-                             SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI)
+            SDL_CreateWindow("kxui demo (SDL3, OpenGL)", 1100, 760, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY)
         };
     }
 
@@ -82,7 +84,7 @@ namespace sdl2_demo
         if (context.IsAnimating())
             return;
         if (const auto timeout{context.GetWaitTimeout()})
-            SDL_WaitEventTimeout(nullptr, static_cast<int>(*timeout * 1000.f) + 1);
+            SDL_WaitEventTimeout(nullptr, static_cast<Sint32>(*timeout * 1000.f) + 1);
         else
             SDL_WaitEvent(nullptr);
     }
@@ -104,15 +106,12 @@ namespace sdl2_demo
         if (!context)
             return std::unexpected(context.error());
 
-        const auto platform{kxui::Sdl2Platform::create(**context, window.get())};
+        const auto platform{kxui::Sdl3Platform::create(**context, window.get())};
         if (!platform)
             return std::unexpected(platform.error());
 
         kxui::OpenGlRendererInfo info;
-        info.getProcAddress = [](const char* name)
-        {
-            return reinterpret_cast<kxui::GlFunction>(SDL_GL_GetProcAddress(name));
-        };
+        info.getProcAddress = SDL_GL_GetProcAddress;
         // SDL can use one context for every window. Only the main one waits for the display.
         info.makeCurrent = [&platform, &glContext](kxui::ViewportId id)
         {
@@ -138,12 +137,10 @@ namespace sdl2_demo
             for (SDL_Event event; SDL_PollEvent(&event);)
             {
                 (*platform)->ProcessEvent(event);
-                const bool isMain{
-                    event.type == SDL_WINDOWEVENT && event.window.windowID == SDL_GetWindowID(window.get())
-                };
-                if (event.type == SDL_QUIT || (isMain && event.window.event == SDL_WINDOWEVENT_CLOSE))
+                const bool isMain{SDL_GetWindowFromEvent(&event) == window.get()};
+                if (event.type == SDL_EVENT_QUIT || (isMain && event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED))
                     return {};
-                exposed |= isMain && event.window.event == SDL_WINDOWEVENT_EXPOSED;
+                exposed |= isMain && event.type == SDL_EVENT_WINDOW_EXPOSED;
             }
 
             (*platform)->NewFrame();
@@ -160,7 +157,7 @@ namespace sdl2_demo
 int main(int argc, char** argv)
 {
     const auto executable{std::filesystem::path{argc > 0 ? argv[0] : ""}};
-    const auto result{sdl2_demo::run(executable.parent_path() / "assets")};
+    const auto result{sdl3_opengl::run(executable.parent_path() / "assets")};
     if (!result)
     {
         std::println(stderr, "{}", result.error().message);

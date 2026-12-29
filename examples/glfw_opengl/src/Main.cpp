@@ -11,7 +11,7 @@
 
 #include "DemoUi.h"
 
-namespace opengl_demo
+namespace glfw_opengl
 {
     struct GlfwSession
     {
@@ -39,7 +39,7 @@ namespace opengl_demo
         // Required on macOS.
         glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE);
         glfwWindowHint(GLFW_SCALE_TO_MONITOR, GLFW_TRUE);
-        return WindowPointer{glfwCreateWindow(1100, 760, "kxui demo (OpenGL)", nullptr, nullptr)};
+        return WindowPointer{glfwCreateWindow(1100, 760, "kxui demo (GLFW, OpenGL)", nullptr, nullptr)};
     }
 
     void draw_frame(GLFWwindow* window, kxui::OpenGlRenderer& renderer, const kxui::DrawData& drawData)
@@ -118,7 +118,7 @@ namespace opengl_demo
 int main(int argc, char** argv)
 {
     const auto executable{std::filesystem::path{argc > 0 ? argv[0] : ""}};
-    const auto result{opengl_demo::run(executable.parent_path() / "assets")};
+    const auto result{glfw_opengl::run(executable.parent_path() / "assets")};
     if (!result)
     {
         std::println(stderr, "{}", result.error().message);

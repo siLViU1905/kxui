@@ -31,8 +31,7 @@ conan install . -s build_type=Debug -s compiler.cppstd=23 -c tools.cmake.cmaketo
 cmake --preset conan-debug
 cmake --build --preset conan-debug
 ctest --preset conan-debug
-./build/Debug/examples/vulkan/kxui_vulkan_demo
-./build/Debug/examples/opengl/kxui_opengl_demo
+./build/Debug/examples/glfw_vulkan/kxui_glfw_vulkan
 ```
 
 ## Usage
@@ -106,5 +105,16 @@ does not let applications position their windows. Everything then stays inside t
 
 `DockArea::SaveLayout` and `DockArea::LoadLayout` convert the arrangement of the panels to text and back.
 
-The examples show the same demo of every widget and layout feature, similar to the Dear ImGui demo
-window. Its code is in `examples/demo_ui`.
+## Examples
+
+There is one for every combination of window library and renderer. The program has the name of its folder with `kxui_` in
+front.
+
+| | Vulkan | OpenGL |
+|---|---|---|
+| GLFW | `examples/glfw_vulkan` | `examples/glfw_opengl` |
+| SDL2, with `-o sdl=2` | `examples/sdl2_vulkan` | `examples/sdl2_opengl` |
+| SDL3, with `-o sdl=3` | `examples/sdl3_vulkan` | `examples/sdl3_opengl` |
+
+They all show the same demo of every widget and layout feature, similar to the Dear ImGui demo window. Its code is in
+`examples/demo_ui`. The Vulkan examples share their device and swapchain setup in `examples/vulkan_support`.

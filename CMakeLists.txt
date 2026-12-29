@@ -149,21 +149,23 @@ endif()
 
 if(KXUI_BUILD_EXAMPLES)
     add_subdirectory(examples/demo_ui)
-    if(KXUI_BUILD_GLFW AND KXUI_BUILD_VULKAN)
-        add_subdirectory(examples/vulkan)
+    if(KXUI_BUILD_VULKAN)
+        add_subdirectory(examples/vulkan_support)
     endif()
     if(KXUI_BUILD_OPENGL)
-        # The demos call a few OpenGL functions themselves. The backend does not need the library.
+        # The examples call a few OpenGL functions themselves. The backend does not need the library.
         find_package(OpenGL REQUIRED)
-        if(KXUI_BUILD_GLFW)
-            add_subdirectory(examples/opengl)
-        endif()
-        foreach(version 2 3)
-            if(KXUI_BUILD_SDL${version})
-                add_subdirectory(examples/sdl${version})
+    endif()
+
+    # One example for every combination of the enabled backends.
+    foreach(platform GLFW SDL2 SDL3)
+        foreach(renderer VULKAN OPENGL)
+            if(KXUI_BUILD_${platform} AND KXUI_BUILD_${renderer})
+                string(TOLOWER "${platform}_${renderer}" example)
+                add_subdirectory(examples/${example})
             endif()
         endforeach()
-    endif()
+    endforeach()
 endif()
 
 if(KXUI_BUILD_TESTS)

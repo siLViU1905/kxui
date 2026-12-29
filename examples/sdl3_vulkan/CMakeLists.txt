@@ -1,0 +1,4 @@
+add_executable(kxui_sdl3_vulkan src/Main.cpp)
+kxui_configure_target(kxui_sdl3_vulkan)
+target_link_libraries(kxui_sdl3_vulkan PRIVATE kxui_demo_ui kxui::sdl3 kxui_vulkan_support)
+kxui_copy_demo_assets(kxui_sdl3_vulkan)
