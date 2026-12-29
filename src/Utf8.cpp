@@ -52,4 +52,19 @@ namespace kxui::details
 
         return codepoint;
     }
+
+    std::string encode(char32_t codepoint)
+    {
+        if (codepoint > 0x10FFFF || (codepoint >= 0xD800 && codepoint <= 0xDFFF))
+            codepoint = 0xFFFD;
+
+        const auto continuation{[codepoint](int shift) { return static_cast<char>(0x80 | ((codepoint >> shift) & 0x3F)); }};
+        if (codepoint < 0x80)
+            return {static_cast<char>(codepoint)};
+        if (codepoint < 0x800)
+            return {static_cast<char>(0xC0 | (codepoint >> 6)), continuation(0)};
+        if (codepoint < 0x10000)
+            return {static_cast<char>(0xE0 | (codepoint >> 12)), continuation(6), continuation(0)};
+        return {static_cast<char>(0xF0 | (codepoint >> 18)), continuation(12), continuation(6), continuation(0)};
+    }
 }

@@ -73,3 +73,57 @@ TEST_F(WidgetsTest, SliderFollowsDraggingAndKeys)
     Press(kxui::Key::Home);
     EXPECT_FLOAT_EQ(reported, 0.f);
 }
+
+TEST_F(WidgetsTest, TextInputEditsUtf8)
+{
+    kxui::TextInput* input{};
+    std::string      changed;
+    std::string      submitted;
+    Show(kxui::text_input()
+        .Bind(input)
+        .OnChange([&](const std::string& text) { changed = text; })
+        .OnSubmit([&](const std::string& text) { submitted = text; })
+        .Build());
+    Press(kxui::Key::Tab);
+    for (const char32_t codepoint : {U'a', char32_t{0x219}, U' ', U'b'})
+        mContext->PushEvent(kxui::TextEntered{codepoint});
+    mContext->Update();
+    EXPECT_EQ(changed, "a\xC8\x99 b");
+
+    Press(kxui::Key::Left);
+    Press(kxui::Key::Left);
+    Press(kxui::Key::Backspace);
+    EXPECT_EQ(changed, "a b");
+    Press(kxui::Key::Delete);
+    EXPECT_EQ(changed, "ab");
+
+    Press(kxui::Key::Enter);
+    EXPECT_EQ(submitted, "ab");
+}
+
+TEST_F(WidgetsTest, TextInputUsesTheClipboard)
+{
+    kxui::TextInput* input{};
+    Show(kxui::text_input("one two").Bind(input).Build());
+    Press(kxui::Key::Tab);
+    for (int i{}; i < 3; ++i)
+        Press(kxui::Key::Left, true);
+    Press(kxui::Key::X, false, true);
+    EXPECT_EQ(input->GetText(), "one ");
+    EXPECT_EQ(mContext->ReadClipboard(), "two");
+
+    mContext->WriteClipboard("a\r\nb");
+    Press(kxui::Key::A, false, true);
+    Press(kxui::Key::V, false, true);
+    EXPECT_EQ(input->GetText(), "a b");
+}
+
+TEST_F(WidgetsTest, TextInputSelectsByDragging)
+{
+    kxui::TextInput* input{};
+    Show(kxui::text_input("replace me").Bind(input).Build());
+    Drag({1.f, 15.f}, {399.f, 15.f});
+    mContext->PushEvent(kxui::TextEntered{U'x'});
+    mContext->Update();
+    EXPECT_EQ(input->GetText(), "x");
+}

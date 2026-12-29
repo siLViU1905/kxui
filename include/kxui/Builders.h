@@ -10,6 +10,7 @@
 #include "kxui/widgets/Label.h"
 #include "kxui/widgets/LinearLayout.h"
 #include "kxui/widgets/Slider.h"
+#include "kxui/widgets/TextInput.h"
 
 namespace kxui
 {
@@ -147,6 +148,40 @@ namespace kxui
         }
     };
 
+    class TextInputBuilder : public WidgetBuilder<TextInput>
+    {
+    public:
+        using WidgetBuilder::WidgetBuilder;
+
+        template<typename Self>
+        Self&& Placeholder(this Self&& self, std::string placeholder)
+        {
+            self.mWidget->SetPlaceholder(std::move(placeholder));
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& Width(this Self&& self, float width)
+        {
+            self.mWidget->SetWidth(width);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& OnChange(this Self&& self, TextInput::OnChange onChange)
+        {
+            self.mWidget->SetOnChange(std::move(onChange));
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& OnSubmit(this Self&& self, TextInput::OnSubmit onSubmit)
+        {
+            self.mWidget->SetOnSubmit(std::move(onSubmit));
+            return std::forward<Self>(self);
+        }
+    };
+
     template<std::derived_from<LinearLayout> T>
     class LinearLayoutBuilder : public WidgetBuilder<T>
     {
@@ -234,6 +269,11 @@ namespace kxui
     inline SliderBuilder slider(float min, float max)
     {
         return SliderBuilder{std::in_place, min, max};
+    }
+
+    inline TextInputBuilder text_input(std::string text = {})
+    {
+        return TextInputBuilder{std::in_place, std::move(text)};
     }
 
     inline LinearLayoutBuilder<Row> row()

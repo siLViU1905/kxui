@@ -44,6 +44,7 @@ add_library(kxui_core STATIC
         src/widgets/Label.cpp
         src/widgets/LinearLayout.cpp
         src/widgets/Slider.cpp
+        src/widgets/TextInput.cpp
         src/widgets/Widget.cpp
 )
 add_library(kxui::core ALIAS kxui_core)

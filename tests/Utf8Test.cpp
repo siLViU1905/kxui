@@ -28,3 +28,9 @@ TEST(Utf8, ReplacesMalformedInput)
     EXPECT_EQ(details::decode("\xE2\x82"), (std::vector<char32_t>{0xFFFD}));
     EXPECT_EQ(details::decode("\xC0\x80"), (std::vector<char32_t>{0xFFFD}));
 }
+
+TEST(Utf8, EncodesWhatItDecodes)
+{
+    for (const char32_t codepoint : {U'a', char32_t{0x219}, char32_t{0x20AC}, char32_t{0x1F600}})
+        EXPECT_EQ(details::decode(kxui::details::encode(codepoint)), std::vector<char32_t>{codepoint});
+}
