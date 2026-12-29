@@ -1,0 +1,63 @@
+#pragma once
+
+#include <cstdint>
+
+namespace kxui
+{
+    struct Vec2
+    {
+        float x{};
+        float y{};
+
+        constexpr Vec2 operator+(Vec2 other) const { return {x + other.x, y + other.y}; }
+        constexpr Vec2 operator-(Vec2 other) const { return {x - other.x, y - other.y}; }
+        constexpr Vec2 operator*(float factor) const { return {x * factor, y * factor}; }
+        constexpr bool operator==(const Vec2&) const = default;
+    };
+
+    struct Edges
+    {
+        float left{};
+        float top{};
+        float right{};
+        float bottom{};
+
+        static constexpr Edges all(float value) { return {value, value, value, value}; }
+        static constexpr Edges symmetric(float horizontal, float vertical)
+        {
+            return {horizontal, vertical, horizontal, vertical};
+        }
+
+        constexpr Vec2 Size() const { return {left + right, top + bottom}; }
+    };
+
+    struct Rect
+    {
+        float x{};
+        float y{};
+        float width{};
+        float height{};
+
+        constexpr Vec2 Position() const { return {x, y}; }
+        constexpr Vec2 Size() const { return {width, height}; }
+        constexpr bool Contains(Vec2 point) const
+        {
+            return point.x >= x && point.y >= y && point.x < x + width && point.y < y + height;
+        }
+        constexpr Rect Inset(const Edges& edges) const
+        {
+            return {x + edges.left, y + edges.top, width - edges.left - edges.right, height - edges.top - edges.bottom};
+        }
+        constexpr bool operator==(const Rect&) const = default;
+    };
+
+    struct Color
+    {
+        uint8_t r{};
+        uint8_t g{};
+        uint8_t b{};
+        uint8_t a{255};
+
+        constexpr bool operator==(const Color&) const = default;
+    };
+}

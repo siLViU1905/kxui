@@ -27,3 +27,19 @@ function(kxui_configure_target target)
         )
     endif()
 endfunction()
+
+find_package(freetype REQUIRED CONFIG)
+
+add_library(kxui_core STATIC
+        src/FontAtlas.cpp
+        src/Utf8.cpp
+)
+add_library(kxui::core ALIAS kxui_core)
+kxui_configure_target(kxui_core)
+target_include_directories(kxui_core PUBLIC include PRIVATE src)
+target_link_libraries(kxui_core PRIVATE Freetype::Freetype)
+
+if(KXUI_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()
