@@ -5,9 +5,11 @@ its window, Vulkan device and main loop.
 
 | Target | Contents |
 |---|---|
-| `kxui::core` | Widgets, layout, input, font atlas. No GLFW or Vulkan. |
+| `kxui::core` | Widgets, layout, animations, input, font atlas. No GLFW or Vulkan. |
 | `kxui::glfw` | `GlfwPlatform` |
 | `kxui::vulkan` | `VulkanRenderer`, for a render pass or dynamic rendering |
+
+Widgets: `Label`, `Button`, `TextInput`, `Slider`, `ColorPicker`, `Image`, `Row` and `Column`.
 
 Nothing throws. Functions that can fail return `kxui::Result<T>`, an alias for `std::expected<T, kxui::Error>`.
 

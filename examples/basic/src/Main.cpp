@@ -51,7 +51,13 @@ namespace basic
             return std::unexpected(created.error());
         renderer = std::move(*created);
 
-        const DemoUi demo{**context};
+        const auto image{
+            renderer->CreateTexture(DemoUi::make_image_pixels(), DemoUi::kImageWidth, DemoUi::kImageHeight)
+        };
+        if (!image)
+            return std::unexpected(image.error());
+
+        const DemoUi demo{**context, *image};
 
         while ((*window)->IsOpen())
         {

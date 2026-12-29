@@ -1,6 +1,7 @@
 #include "DemoUi.h"
 
 #include <algorithm>
+#include <cmath>
 #include <format>
 #include <string_view>
 #include <utility>
@@ -34,6 +35,9 @@ namespace basic
             theme.buttonHovered = {190, 199, 220};
             theme.buttonPressed = {172, 182, 208};
             theme.focusRing = kAccent;
+            theme.thumb = {255, 255, 255};
+            theme.field = {255, 255, 255};
+            theme.fieldBorder = {190, 197, 214};
             return theme;
         }
 
@@ -82,7 +86,7 @@ namespace basic
         }
     }
 
-    DemoUi::DemoUi(kxui::Context& context) : mContext(context)
+    DemoUi::DemoUi(kxui::Context& context, kxui::TextureId image) : mContext(context), mImage(image)
     {
         BuildShell();
         ApplyPanelColors();
@@ -94,6 +98,10 @@ namespace basic
         const std::pair<const char*, PageBuilder> pages[]{
             {"Text", &DemoUi::BuildTextPage},
             {"Buttons", &DemoUi::BuildButtonsPage},
+            {"Inputs", &DemoUi::BuildInputsPage},
+            {"Sliders", &DemoUi::BuildSlidersPage},
+            {"Colors", &DemoUi::BuildColorsPage},
+            {"Images", &DemoUi::BuildImagesPage},
             {"Layout", &DemoUi::BuildLayoutPage},
             {"Dynamic widgets", &DemoUi::BuildDynamicPage},
             {"Animation", &DemoUi::BuildAnimationPage},
@@ -220,6 +228,172 @@ namespace basic
                                  "Release outside of it to cancel the click.\n"
                                  "Press Tab or Shift+Tab to move the focus ring, then Enter or Space to click."))
             .Build();
+    }
+
+    std::unique_ptr<kxui::Widget> DemoUi::BuildInputsPage()
+    {
+        kxui::Label*     greeting{};
+        kxui::Label*     length{};
+        kxui::Label*     submitted{};
+        kxui::TextInput* message{};
+
+        auto greetingLabel{kxui::label("Hello, stranger!").Bind(greeting)};
+        auto lengthLabel{details::hint("0 bytes").Bind(length)};
+        auto submittedLabel{kxui::label("Nothing sent yet").Bind(submitted)};
+        auto messageInput{kxui::text_input().Bind(message).Placeholder("Type and press Enter").Width(320.f)};
+
+        const auto send{[submitted, message](const std::string& text)
+        {
+            submitted->SetText(text.empty() ? "Nothing to send" : std::format("Sent: {}", text));
+            message->SetText({});
+        }};
+        messageInput.OnSubmit(send);
+
+        return kxui::column()
+            .Spacing(12.f)
+            .Child(details::heading("OnChange"))
+            .Child(kxui::text_input().Placeholder("Your name").OnChange([greeting, length](const std::string& text)
+            {
+                greeting->SetText(std::format("Hello, {}!", text.empty() ? "stranger" : text));
+                length->SetText(std::format("{} bytes", text.size()));
+            }))
+            .Child(std::move(greetingLabel))
+            .Child(std::move(lengthLabel))
+            .Child(details::heading("OnSubmit"))
+            .Child(kxui::row()
+                .Spacing(8.f)
+                .Child(std::move(messageInput))
+                .Child(kxui::button("Send").OnClick([send, message] { send(std::string{message->GetText()}); })))
+            .Child(std::move(submittedLabel))
+            .Child(details::heading("Long text scrolls"))
+            .Child(kxui::text_input("This text is longer than the field, so it scrolls to keep the caret visible")
+                .Width(320.f))
+            .Child(details::hint("Drag or hold Shift with the arrows to select. Ctrl+A, C, X and V work as usual."))
+            .Build();
+    }
+
+    std::unique_ptr<kxui::Widget> DemoUi::BuildSlidersPage()
+    {
+        const auto labeled{[](kxui::SliderBuilder slider, float initial, auto describe)
+        {
+            kxui::Label* value{};
+            auto         label{kxui::label(describe(initial)).Bind(value)};
+            slider.Value(initial).OnChange([value, describe](float current) { value->SetText(describe(current)); });
+            return kxui::row()
+                .Spacing(16.f)
+                .AlignItems(kxui::Align::Center)
+                .Child(std::move(slider))
+                .Child(std::move(label));
+        }};
+
+        kxui::Label* preview{};
+        auto         sample{kxui::label("Resize me").FontSize(24.f).Bind(preview)};
+
+        return kxui::column()
+            .Spacing(12.f)
+            .Child(details::heading("Continuous"))
+            .Child(labeled(kxui::slider(0.f, 1.f), 0.5f, [](float value) { return std::format("{:.3f}", value); }))
+            .Child(details::heading("Steps of 5"))
+            .Child(labeled(kxui::slider(-50.f, 50.f).Step(5.f), 0.f, [](float value) { return std::format("{:.0f}", value); }))
+            .Child(details::heading("Wide"))
+            .Child(labeled(kxui::slider(0.f, 100.f).Width(420.f), 25.f, [](float value) { return std::format("{:.0f} %", value); }))
+            .Child(details::heading("Live font size"))
+            .Child(kxui::slider(12.f, 64.f).Step(1.f).Value(24.f).OnChange([preview](float size) { preview->SetFontSize(size); }))
+            .Child(std::move(sample))
+            .Child(details::hint("The arrow keys, Home and End move a focused slider."))
+            .Build();
+    }
+
+    std::unique_ptr<kxui::Widget> DemoUi::BuildColorsPage()
+    {
+        const auto describe{[](kxui::Color color)
+        {
+            return std::format("#{:02X}{:02X}{:02X}\nRGB {}, {}, {}", color.r, color.g, color.b, color.r, color.g, color.b);
+        }};
+
+        kxui::Column* swatch{};
+        kxui::Label*  code{};
+        auto          info{
+            kxui::column()
+            .Spacing(12.f)
+            .Child(kxui::column().Bind(swatch).Padding(48.f).Background(mPickedColor, 8.f))
+            .Child(kxui::label(describe(mPickedColor)).Bind(code))
+            .Child(kxui::button("Use as accent color").OnClick([this]
+            {
+                auto theme{mContext.GetTheme()};
+                theme.accent = mPickedColor;
+                theme.focusRing = mPickedColor;
+                ApplyTheme(theme);
+            }))
+            .Child(kxui::slider(0.f, 1.f).Value(0.6f).Width(160.f))
+        };
+
+        return kxui::column()
+            .Spacing(16.f)
+            .Child(details::hint("Drag in the field or the bar. With the keyboard, use the arrows, and Shift for the hue."))
+            .Child(kxui::row()
+                .Spacing(24.f)
+                .Child(kxui::color_picker(mPickedColor)
+                    .Size({320.f, 260.f})
+                    .OnChange([this, swatch, code, describe](kxui::Color color)
+                    {
+                        mPickedColor = color;
+                        swatch->SetBackground(color, 8.f);
+                        code->SetText(describe(color));
+                    }))
+                .Child(std::move(info)))
+            .Build();
+    }
+
+    std::unique_ptr<kxui::Widget> DemoUi::BuildImagesPage()
+    {
+        constexpr kxui::Vec2 size{static_cast<float>(kImageWidth), static_cast<float>(kImageHeight)};
+
+        kxui::Image* picture{};
+        auto         resizable{kxui::image(mImage, size).Bind(picture)};
+        return kxui::column()
+            .Spacing(12.f)
+            .Child(details::heading("Tint"))
+            .Child(kxui::row()
+                .Spacing(12.f)
+                .Child(kxui::image(mImage, size * 0.75f))
+                .Child(kxui::image(mImage, size * 0.75f).Tint({255, 150, 150}))
+                .Child(kxui::image(mImage, size * 0.75f).Tint({255, 255, 255, 110})))
+            .Child(details::heading("Size and opacity"))
+            .Child(kxui::row()
+                .Spacing(16.f)
+                .Child(kxui::slider(0.25f, 2.f).Value(1.f).OnChange([picture, size](float scale)
+                {
+                    picture->SetSize(size * scale);
+                }))
+                .Child(kxui::slider(0.f, 1.f).Value(1.f).OnChange([picture](float opacity) { picture->SetOpacity(opacity); })))
+            .Child(std::move(resizable))
+            .Build();
+    }
+
+    std::vector<uint8_t> DemoUi::make_image_pixels()
+    {
+        constexpr kxui::Color skyTop{52, 58, 132};
+        constexpr kxui::Color skyBottom{250, 150, 110};
+        constexpr kxui::Color sun{255, 226, 150};
+        constexpr kxui::Color hills{38, 44, 78};
+
+        std::vector<uint8_t> pixels;
+        pixels.reserve(size_t{kImageWidth} * kImageHeight * 4);
+        for (uint32_t y{}; y < kImageHeight; ++y)
+            for (uint32_t x{}; x < kImageWidth; ++x)
+            {
+                const auto  px{static_cast<float>(x)};
+                const auto  py{static_cast<float>(y)};
+                const float sunDistance{std::hypot(px - 130.f, py - 72.f)};
+                const float hillTop{96.f + 12.f * std::sin(px * 0.045f) + 5.f * std::sin(px * 0.11f)};
+
+                auto color{kxui::mix(skyTop, skyBottom, py / static_cast<float>(kImageHeight))};
+                color = kxui::mix(color, sun, std::clamp(24.f - sunDistance, 0.f, 1.f));
+                color = kxui::mix(color, hills, std::clamp(py - hillTop, 0.f, 1.f));
+                pixels.insert(pixels.end(), {color.r, color.g, color.b, color.a});
+            }
+        return pixels;
     }
 
     std::unique_ptr<kxui::Widget> DemoUi::BuildLayoutPage()

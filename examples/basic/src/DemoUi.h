@@ -14,7 +14,13 @@ namespace basic
     public:
         KXUI_DECLARE_NON_COPYABLE_NON_MOVABLE(DemoUi)
 
-        explicit DemoUi(kxui::Context& context);
+        static constexpr uint32_t kImageWidth{192};
+        static constexpr uint32_t kImageHeight{128};
+
+        // The texture holds the pixels from make_image_pixels.
+        DemoUi(kxui::Context& context, kxui::TextureId image);
+
+        static std::vector<uint8_t> make_image_pixels();
 
     private:
         struct LayoutOptions
@@ -34,6 +40,10 @@ namespace basic
 
         std::unique_ptr<kxui::Widget> BuildTextPage();
         std::unique_ptr<kxui::Widget> BuildButtonsPage();
+        std::unique_ptr<kxui::Widget> BuildInputsPage();
+        std::unique_ptr<kxui::Widget> BuildSlidersPage();
+        std::unique_ptr<kxui::Widget> BuildColorsPage();
+        std::unique_ptr<kxui::Widget> BuildImagesPage();
         std::unique_ptr<kxui::Widget> BuildLayoutPage();
         std::unique_ptr<kxui::Widget> BuildDynamicPage();
         std::unique_ptr<kxui::Widget> BuildAnimationPage();
@@ -52,7 +62,8 @@ namespace basic
         void ApplyPanelColors();
         void RefreshStats();
 
-        kxui::Context& mContext;
+        kxui::Context&  mContext;
+        kxui::TextureId mImage;
 
         kxui::Row*    mShell{};
         kxui::Column* mSidebar{};
@@ -69,6 +80,7 @@ namespace basic
         kxui::Label*        mStats{};
 
         LayoutOptions mLayoutOptions;
+        kxui::Color   mPickedColor{92, 140, 245};
         int           mClickCount{};
         int           mNextItem{1};
         bool          mLightTheme{};
