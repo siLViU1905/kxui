@@ -18,6 +18,7 @@
 #include "kxui/widgets/LinearLayout.h"
 #include "kxui/widgets/MenuBar.h"
 #include "kxui/widgets/NumberInput.h"
+#include "kxui/widgets/ProgressBar.h"
 #include "kxui/widgets/ScrollView.h"
 #include "kxui/widgets/Slider.h"
 #include "kxui/widgets/TextArea.h"
@@ -515,6 +516,24 @@ namespace kxui
     inline ColorEditBuilder color_edit(Color color)
     {
         return ColorEditBuilder{std::in_place, color};
+    }
+
+    class ProgressBarBuilder : public WidgetBuilder<ProgressBar>
+    {
+    public:
+        using WidgetBuilder::WidgetBuilder;
+
+        template<typename Self>
+        Self&& Width(this Self&& self, float width)
+        {
+            self.mWidget->SetWidth(width);
+            return std::forward<Self>(self);
+        }
+    };
+
+    inline ProgressBarBuilder progress_bar(float value)
+    {
+        return ProgressBarBuilder{std::in_place, value};
     }
 
     class IconBuilder : public WidgetBuilder<Icon>
