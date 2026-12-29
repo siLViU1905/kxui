@@ -2,13 +2,13 @@
 
 #include <functional>
 #include <string>
-#include <string_view>
 
+#include "kxui/TextEditor.h"
 #include "kxui/widgets/Control.h"
 
 namespace kxui
 {
-    // A single line of editable UTF-8 text.
+    // A single line of editable text.
     class TextInput : public Control
     {
     public:
@@ -22,6 +22,7 @@ namespace kxui
         const std::string& GetText() const;
         // Moves the caret to the end. Does not call OnChange.
         void               SetText(std::string text);
+        void               SelectAll();
         void               SetPlaceholder(std::string placeholder);
         void               SetWidth(float width);
         // Called after every edit made by the user.
@@ -39,30 +40,16 @@ namespace kxui
         void HandleText(char32_t codepoint) override;
         bool ShowsFocus() const override;
 
+        void PaintField(Painter& painter) const;
+
     private:
-        bool             HasSelection() const;
-        size_t           GetSelectionStart() const;
-        size_t           GetSelectionEnd() const;
-        std::string_view GetSelectedText() const;
-        size_t           GetPreviousPosition(size_t position) const;
-        size_t           GetNextPosition(size_t position) const;
-        size_t           GetPositionAt(float x) const;
-        float            GetOffsetOf(size_t position) const;
+        size_t GetPositionAt(float x) const;
+        float  GetOffsetOf(size_t position) const;
+        void   RevealCaret();
+        void   Apply(TextEditor::Result result);
 
-        void MoveCaret(size_t position, bool keepAnchor);
-        void HandleArrow(bool forward, bool extendSelection);
-        void Erase(bool forward);
-        void Insert(std::string_view text);
-        void ReplaceSelection(std::string_view text);
-        void HandleShortcut(Key key);
-        void RevealCaret();
-        void Submit();
-
-        std::string mText;
+        TextEditor  mEditor;
         std::string mPlaceholder;
-        // Byte offsets on codepoint boundaries. The selection lies between them.
-        size_t      mCaret;
-        size_t      mAnchor;
         float       mScroll;
         float       mWidth;
         OnChange    mOnChange;

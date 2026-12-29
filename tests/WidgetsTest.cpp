@@ -1,5 +1,6 @@
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -302,4 +303,52 @@ TEST_F(WidgetsTest, LoadsMoreFonts)
     kxui::Label* label{};
     Show(kxui::label("Text").Font(*font).Bind(label).Build());
     EXPECT_GT(label->GetBounds().width, 0.f);
+}
+
+class TextEditorTest : public WidgetsTest
+{
+protected:
+    void Type(std::u32string_view text)
+    {
+        for (const auto codepoint : text)
+            mEditor.HandleText(codepoint);
+    }
+
+    void PressKey(kxui::Key key, bool shift = false, bool shortcut = false)
+    {
+        mEditor.HandleKey({key, shift, shortcut}, *mContext);
+    }
+
+    kxui::TextEditor mEditor{"", kxui::TextEditor::Mode::SingleLine};
+};
+
+TEST_F(TextEditorTest, UndoesTypingWordByWord)
+{
+    Type(U"one two");
+    PressKey(kxui::Key::Backspace);
+    PressKey(kxui::Key::Backspace);
+    EXPECT_EQ(mEditor.GetText(), "one t");
+    PressKey(kxui::Key::Z, false, true);
+    EXPECT_EQ(mEditor.GetText(), "one two");
+    EXPECT_FALSE(mEditor.HasSelection());
+    PressKey(kxui::Key::Z, false, true);
+    EXPECT_EQ(mEditor.GetText(), "one");
+    PressKey(kxui::Key::Z, true, true);
+    PressKey(kxui::Key::Y, false, true);
+    EXPECT_EQ(mEditor.GetText(), "one t");
+    Type(U"!");
+    PressKey(kxui::Key::Y, false, true);
+    EXPECT_EQ(mEditor.GetText(), "one t!");
+}
+
+TEST_F(TextEditorTest, WorksOnWholeWords)
+{
+    Type(U"first, second");
+    mEditor.SelectWord(9);
+    EXPECT_EQ(mEditor.GetSelectedText(), "second");
+    mEditor.MoveTo(mEditor.GetText().size(), false);
+    PressKey(kxui::Key::Backspace, false, true);
+    EXPECT_EQ(mEditor.GetText(), "first, ");
+    PressKey(kxui::Key::Left, false, true);
+    EXPECT_EQ(mEditor.GetCaret(), 5);
 }

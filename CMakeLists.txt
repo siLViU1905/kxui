@@ -38,6 +38,7 @@ add_library(kxui_core STATIC
         src/LayoutContext.cpp
         src/Menu.cpp
         src/Painter.cpp
+        src/TextEditor.cpp
         src/Utf8.cpp
         src/widgets/Button.cpp
         src/widgets/Checkbox.cpp
@@ -57,6 +58,7 @@ add_library(kxui_core STATIC
         src/widgets/ScrollView.cpp
         src/widgets/Slider.cpp
         src/widgets/TextInput.cpp
+        src/widgets/TextPosition.cpp
         src/widgets/Widget.cpp
 )
 add_library(kxui::core ALIAS kxui_core)
