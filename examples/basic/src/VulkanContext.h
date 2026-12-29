@@ -21,6 +21,7 @@ namespace basic
 
         static kxui::Result<std::unique_ptr<VulkanContext>> create(const Window& window);
 
+        const vk::raii::Instance&       GetInstance() const;
         const vk::raii::PhysicalDevice& GetPhysicalDevice() const;
         const vk::raii::Device&         GetDevice() const;
         const vk::raii::SurfaceKHR&     GetSurface() const;

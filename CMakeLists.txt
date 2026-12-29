@@ -110,7 +110,11 @@ if(KXUI_BUILD_VULKAN)
         list(APPEND KXUI_SHADER_OUTPUTS "${output}")
     endforeach()
 
-    add_library(kxui_vulkan STATIC src/backends/VulkanRenderer.cpp ${KXUI_SHADER_OUTPUTS})
+    add_library(kxui_vulkan STATIC
+            src/backends/VulkanRenderer.cpp
+            src/backends/VulkanSwapchain.cpp
+            ${KXUI_SHADER_OUTPUTS}
+    )
     add_library(kxui::vulkan ALIAS kxui_vulkan)
     kxui_configure_target(kxui_vulkan)
     target_include_directories(kxui_vulkan PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/shaders")

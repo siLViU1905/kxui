@@ -7,6 +7,10 @@
 #include <kxui/backends/GlfwPlatform.h>
 #include <kxui/backends/VulkanRenderer.h>
 
+// Declares its Vulkan functions only when the Vulkan headers come first.
+#define GLFW_INCLUDE_NONE
+#include <GLFW/glfw3.h>
+
 #include "DemoUi.h"
 #include "Swapchain.h"
 #include "VulkanContext.h"
@@ -46,6 +50,15 @@ namespace basic
         info.queue = *(*vulkan)->GetQueue();
         info.framesInFlight = Swapchain::kFramesInFlight;
         info.colorFormat = static_cast<VkFormat>((*swapchain)->GetFormat());
+        info.instance = *(*vulkan)->GetInstance();
+        info.createSurface = [&platform, &info](kxui::ViewportId viewport) -> kxui::Result<VkSurfaceKHR>
+        {
+            VkSurfaceKHR surface{};
+            const auto   result{glfwCreateWindowSurface(info.instance, (*platform)->GetWindow(viewport), nullptr, &surface)};
+            if (result != VK_SUCCESS)
+                return make_error("glfwCreateWindowSurface", static_cast<vk::Result>(result));
+            return surface;
+        };
         auto created{kxui::VulkanRenderer::create(info)};
         if (!created)
             return std::unexpected(created.error());
@@ -76,7 +89,11 @@ namespace basic
                     return drawn;
             }
 
-            if ((*context)->IsAnimating())
+            (*platform)->UpdateViewports();
+            if (const auto drawn{renderer->RenderViewports((*context)->GetViewports())}; !drawn)
+                return drawn;
+
+            if ((*context)->IsAnimating() || renderer->NeedsViewportRedraw())
                 (*window)->PollEvents();
             else
                 (*window)->WaitForEvents((*context)->GetWaitTimeout());

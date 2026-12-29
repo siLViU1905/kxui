@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <memory>
 #include <span>
 
@@ -31,6 +32,11 @@ namespace kxui
         VkSampleCountFlagBits        sampleCount{VK_SAMPLE_COUNT_1_BIT};
         VkPipelineCache              pipelineCache{VK_NULL_HANDLE};
         const VkAllocationCallbacks* allocator{};
+
+        // Only needed for RenderViewports. The function creates a surface for the window of a viewport, and the
+        // device needs the swapchain extension.
+        VkInstance                                      instance{VK_NULL_HANDLE};
+        std::function<Result<VkSurfaceKHR>(ViewportId)> createSurface;
     };
 
     // The device must be idle when the renderer is destroyed.
@@ -52,6 +58,12 @@ namespace kxui
         // Records into a command buffer that is inside a render pass or dynamic rendering. Call once per frame.
         // Submits to the queue and waits when the font texture changed.
         Result<void> RenderDrawData(const DrawData& drawData, VkCommandBuffer commandBuffer);
+
+        // Draws and presents everything outside of the main window. Call it after the main frame was submitted, in
+        // every iteration of the main loop, so that closed viewports release their windows.
+        Result<void> RenderViewports(std::span<const Viewport> viewports);
+        // True when a window was not ready, so RenderViewports should run again soon.
+        bool         NeedsViewportRedraw() const;
 
     private:
         class Impl;

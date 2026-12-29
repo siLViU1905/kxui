@@ -64,6 +64,11 @@ namespace basic
             .transform([&] { return std::move(context); });
     }
 
+    const vk::raii::Instance& VulkanContext::GetInstance() const
+    {
+        return mInstance;
+    }
+
     const vk::raii::PhysicalDevice& VulkanContext::GetPhysicalDevice() const
     {
         return mPhysicalDevice;

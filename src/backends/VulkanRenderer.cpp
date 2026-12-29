@@ -4,14 +4,16 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <iterator>
 #include <cstring>
-#include <format>
 #include <optional>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
 
 #include "VulkanHandle.h"
+#include "VulkanResult.h"
+#include "VulkanSwapchain.h"
 
 namespace kxui
 {
@@ -26,15 +28,6 @@ namespace kxui
         };
 
         constexpr VkDeviceSize kMinBufferSize{16 * 1024};
-
-        Result<void> check(VkResult result, std::string_view operation)
-        {
-            if (result == VK_SUCCESS)
-                return {};
-            return std::unexpected(Error{
-                ErrorCode::RendererFailure, std::format("{} failed with VkResult {}", operation, static_cast<int>(result))
-            });
-        }
 
         // Memory is declared first so that it outlives the object bound to it.
         struct Buffer
@@ -67,6 +60,26 @@ namespace kxui
             Buffer   indices;
             uint64_t version{};
         };
+
+        // What a pipeline renders into. Without a render pass it uses dynamic rendering.
+        struct PipelineTarget
+        {
+            VkRenderPass          renderPass{VK_NULL_HANDLE};
+            uint32_t              subpass{};
+            VkFormat              colorFormat{VK_FORMAT_UNDEFINED};
+            VkFormat              depthFormat{VK_FORMAT_UNDEFINED};
+            VkFormat              stencilFormat{VK_FORMAT_UNDEFINED};
+            VkSampleCountFlagBits sampleCount{VK_SAMPLE_COUNT_1_BIT};
+        };
+
+        struct ViewportOutput
+        {
+            ViewportId                       id{};
+            std::unique_ptr<VulkanSwapchain> swapchain;
+            std::vector<Frame>               frames;
+            uint64_t                         version{};
+            bool                             pending{true};
+        };
     }
 
     class VulkanRenderer::Impl
@@ -87,9 +100,17 @@ namespace kxui
         Result<TextureId> AddTexture(VkImageView view, VkImageLayout layout);
         Result<void>      RemoveTexture(TextureId texture);
 
+        Result<void> RenderViewports(std::span<const Viewport> viewports);
+        bool         NeedsViewportRedraw() const;
+
     private:
         Result<void> CreateDescriptors();
-        Result<void> CreatePipeline();
+        Result<void> CreatePipelineLayout();
+        Result<void> CreatePipeline(const details::PipelineTarget& target, details::VulkanHandle<vkDestroyPipeline>& pipeline) const;
+        Result<void> RenderViewport(const Viewport& viewport);
+        // Without a limit, the target is assumed to cover the whole display.
+        Result<void> Record(const DrawData& drawData, VkCommandBuffer commandBuffer, VkPipeline pipeline,
+                            details::Frame& frame, std::optional<VkExtent2D> limit);
         Result<void> CreateUploadObjects();
 
         // Wraps a vkCreate function: Create(vkCreateSampler, createInfo, mSampler, "vkCreateSampler").
@@ -98,9 +119,7 @@ namespace kxui
         Result<void> Create(CreateFunction create, const CreateInfo& createInfo,
                             details::VulkanHandle<Destroy>& target, std::string_view operation) const
         {
-            T handle{VK_NULL_HANDLE};
-            return details::check(create(mInfo.device, &createInfo, mInfo.allocator, &handle), operation)
-                .transform([&] { target = {mInfo.device, handle, mInfo.allocator}; });
+            return details::create_handle(mInfo, create, createInfo, target, operation);
         }
 
         std::optional<uint32_t> FindMemoryType(uint32_t typeBits, VkMemoryPropertyFlags properties) const;
@@ -133,12 +152,22 @@ namespace kxui
         uint64_t                                           mNextTexture;
         std::vector<details::Frame>                        mFrames;
         size_t                                             mFrameIndex;
+
+        std::vector<details::ViewportOutput>                                   mViewports;
+        // One for each surface format, which usually means one.
+        std::unordered_map<VkFormat, details::VulkanHandle<vkDestroyPipeline>> mViewportPipelines;
     };
 
     Result<void> VulkanRenderer::Impl::Initialize()
     {
         return CreateDescriptors()
-            .and_then([this] { return CreatePipeline(); })
+            .and_then([this] { return CreatePipelineLayout(); })
+            .and_then([this]
+            {
+                return CreatePipeline({
+                    mInfo.renderPass, mInfo.subpass, mInfo.colorFormat, mInfo.depthFormat, mInfo.stencilFormat, mInfo.sampleCount
+                }, mPipeline);
+            })
             .and_then([this] { return CreateUploadObjects(); });
     }
 
@@ -202,7 +231,7 @@ namespace kxui
         vkUpdateDescriptorSets(mInfo.device, 1, &write, 0, nullptr);
     }
 
-    Result<void> VulkanRenderer::Impl::CreatePipeline()
+    Result<void> VulkanRenderer::Impl::CreatePipelineLayout()
     {
         const VkDescriptorSetLayout setLayout{mDescriptorSetLayout.Get()};
         const VkPushConstantRange   pushConstants{VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(Vec2)};
@@ -211,9 +240,12 @@ namespace kxui
         layoutInfo.pSetLayouts = &setLayout;
         layoutInfo.pushConstantRangeCount = 1;
         layoutInfo.pPushConstantRanges = &pushConstants;
-        if (auto result{Create(vkCreatePipelineLayout, layoutInfo, mPipelineLayout, "vkCreatePipelineLayout")}; !result)
-            return result;
+        return Create(vkCreatePipelineLayout, layoutInfo, mPipelineLayout, "vkCreatePipelineLayout");
+    }
 
+    Result<void> VulkanRenderer::Impl::CreatePipeline(const details::PipelineTarget& target,
+                                                      details::VulkanHandle<vkDestroyPipeline>& pipeline) const
+    {
         details::VulkanHandle<vkDestroyShaderModule> vertexShader;
         details::VulkanHandle<vkDestroyShaderModule> fragmentShader;
 
@@ -270,7 +302,7 @@ namespace kxui
         VkPipelineMultisampleStateCreateInfo multisample{
             .sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO
         };
-        multisample.rasterizationSamples = mInfo.sampleCount;
+        multisample.rasterizationSamples = target.sampleCount;
 
         // Needed when the host renders with a depth attachment.
         const VkPipelineDepthStencilStateCreateInfo depthStencil{
@@ -298,12 +330,12 @@ namespace kxui
 
         VkPipelineRenderingCreateInfo renderingInfo{.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO};
         renderingInfo.colorAttachmentCount = 1;
-        renderingInfo.pColorAttachmentFormats = &mInfo.colorFormat;
-        renderingInfo.depthAttachmentFormat = mInfo.depthFormat;
-        renderingInfo.stencilAttachmentFormat = mInfo.stencilFormat;
+        renderingInfo.pColorAttachmentFormats = &target.colorFormat;
+        renderingInfo.depthAttachmentFormat = target.depthFormat;
+        renderingInfo.stencilAttachmentFormat = target.stencilFormat;
 
         VkGraphicsPipelineCreateInfo pipelineInfo{.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
-        pipelineInfo.pNext = mInfo.renderPass == VK_NULL_HANDLE ? &renderingInfo : nullptr;
+        pipelineInfo.pNext = target.renderPass == VK_NULL_HANDLE ? &renderingInfo : nullptr;
         pipelineInfo.stageCount = static_cast<uint32_t>(stages.size());
         pipelineInfo.pStages = stages.data();
         pipelineInfo.pVertexInputState = &vertexInput;
@@ -315,13 +347,13 @@ namespace kxui
         pipelineInfo.pColorBlendState = &blend;
         pipelineInfo.pDynamicState = &dynamicState;
         pipelineInfo.layout = mPipelineLayout.Get();
-        pipelineInfo.renderPass = mInfo.renderPass;
-        pipelineInfo.subpass = mInfo.subpass;
+        pipelineInfo.renderPass = target.renderPass;
+        pipelineInfo.subpass = target.subpass;
 
-        VkPipeline pipeline{VK_NULL_HANDLE};
+        VkPipeline handle{VK_NULL_HANDLE};
         return details::check(vkCreateGraphicsPipelines(mInfo.device, mInfo.pipelineCache, 1, &pipelineInfo,
-                                                        mInfo.allocator, &pipeline), "vkCreateGraphicsPipelines")
-            .transform([&] { mPipeline = {mInfo.device, pipeline, mInfo.allocator}; });
+                                                        mInfo.allocator, &handle), "vkCreateGraphicsPipelines")
+            .transform([&] { pipeline = {mInfo.device, handle, mInfo.allocator}; });
     }
 
     Result<void> VulkanRenderer::Impl::CreateUploadObjects()
@@ -597,6 +629,84 @@ namespace kxui
 
     Result<void> VulkanRenderer::Impl::Render(const DrawData& drawData, VkCommandBuffer commandBuffer)
     {
+        mFrameIndex = (mFrameIndex + 1) % mFrames.size();
+        return Record(drawData, commandBuffer, mPipeline.Get(), mFrames[mFrameIndex], std::nullopt);
+    }
+
+    Result<void> VulkanRenderer::Impl::RenderViewports(std::span<const Viewport> viewports)
+    {
+        if (!mInfo.createSurface || !mInfo.instance)
+            return {};
+
+        const auto isClosed{[viewports](const details::ViewportOutput& output)
+        {
+            return !std::ranges::contains(viewports, output.id, &Viewport::id);
+        }};
+        if (std::ranges::any_of(mViewports, isClosed))
+        {
+            if (auto result{details::check(vkQueueWaitIdle(mInfo.queue), "vkQueueWaitIdle")}; !result)
+                return result;
+            std::erase_if(mViewports, isClosed);
+        }
+
+        for (const auto& viewport : viewports)
+            if (auto result{RenderViewport(viewport)}; !result)
+                return result;
+        return {};
+    }
+
+    Result<void> VulkanRenderer::Impl::RenderViewport(const Viewport& viewport)
+    {
+        auto output{std::ranges::find(mViewports, viewport.id, &details::ViewportOutput::id)};
+        if (output == mViewports.end())
+        {
+            auto swapchain{
+                mInfo.createSurface(viewport.id).and_then([this](VkSurfaceKHR surface)
+                {
+                    return details::VulkanSwapchain::create(mInfo, surface);
+                })
+            };
+            if (!swapchain)
+                return std::unexpected(std::move(swapchain.error()));
+
+            details::ViewportOutput created;
+            created.id = viewport.id;
+            created.swapchain = std::move(*swapchain);
+            created.frames.resize(mInfo.framesInFlight);
+            mViewports.push_back(std::move(created));
+            output = std::prev(mViewports.end());
+        }
+
+        const auto& drawData{viewport.drawData};
+        if (!output->pending && output->version == drawData.version)
+            return {};
+
+        auto& pipeline{mViewportPipelines[output->swapchain->GetFormat()]};
+        if (!pipeline.Get())
+            if (auto result{CreatePipeline({.renderPass = output->swapchain->GetRenderPass()}, pipeline)}; !result)
+                return result;
+
+        const Vec2 size{drawData.displaySize * drawData.scale};
+        const VkExtent2D extent{static_cast<uint32_t>(std::lround(size.x)), static_cast<uint32_t>(std::lround(size.y))};
+        return output->swapchain->Draw(extent, viewport.background, [&](VkCommandBuffer commands, VkExtent2D actual, size_t frame)
+        {
+            return Record(drawData, commands, pipeline.Get(), output->frames[frame], actual);
+        })
+        .transform([&](details::VulkanSwapchain::Status status)
+        {
+            output->pending = status == details::VulkanSwapchain::Status::Retry;
+            output->version = drawData.version;
+        });
+    }
+
+    bool VulkanRenderer::Impl::NeedsViewportRedraw() const
+    {
+        return std::ranges::any_of(mViewports, &details::ViewportOutput::pending);
+    }
+
+    Result<void> VulkanRenderer::Impl::Record(const DrawData& drawData, VkCommandBuffer commandBuffer, VkPipeline pipeline,
+                                              details::Frame& frame, std::optional<VkExtent2D> limit)
+    {
         if (drawData.commands.empty() || drawData.displaySize.x <= 0.f || drawData.displaySize.y <= 0.f)
             return {};
 
@@ -604,8 +714,6 @@ namespace kxui
             if (auto result{UploadFontTexture(drawData.fontTexture)}; !result)
                 return result;
 
-        mFrameIndex = (mFrameIndex + 1) % mFrames.size();
-        auto& frame{mFrames[mFrameIndex]};
         if (frame.version != drawData.version)
         {
             auto result{
@@ -628,12 +736,17 @@ namespace kxui
 
         const VkBuffer         vertexBuffer{frame.vertices.buffer.Get()};
         constexpr VkDeviceSize vertexOffset{};
-        vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, mPipeline.Get());
+        vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
         vkCmdBindVertexBuffers(commandBuffer, 0, 1, &vertexBuffer, &vertexOffset);
         vkCmdBindIndexBuffer(commandBuffer, frame.indices.buffer.Get(), 0, VK_INDEX_TYPE_UINT32);
         vkCmdPushConstants(commandBuffer, mPipelineLayout.Get(), VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(Vec2),
                            &drawData.displaySize);
 
+        // A window can still have its old size for a moment after it was resized.
+        const Vec2 visible{
+            limit ? std::min(framebuffer.x, static_cast<float>(limit->width)) : framebuffer.x,
+            limit ? std::min(framebuffer.y, static_cast<float>(limit->height)) : framebuffer.y
+        };
         VkDescriptorSet boundSet{VK_NULL_HANDLE};
         for (const auto& command : drawData.commands)
         {
@@ -642,10 +755,10 @@ namespace kxui
                 return static_cast<int32_t>(std::round(std::clamp(value * drawData.scale, 0.f, limit)));
             }};
             const auto&   clip{command.clipRect};
-            const int32_t left{toPixel(clip.x, framebuffer.x)};
-            const int32_t top{toPixel(clip.y, framebuffer.y)};
-            const int32_t right{toPixel(clip.x + clip.width, framebuffer.x)};
-            const int32_t bottom{toPixel(clip.y + clip.height, framebuffer.y)};
+            const int32_t left{toPixel(clip.x, visible.x)};
+            const int32_t top{toPixel(clip.y, visible.y)};
+            const int32_t right{toPixel(clip.x + clip.width, visible.x)};
+            const int32_t bottom{toPixel(clip.y + clip.height, visible.y)};
             if (right <= left || bottom <= top || !command.indexCount)
                 continue;
 
@@ -691,6 +804,16 @@ namespace kxui
             return std::unexpected(std::move(result.error()));
 
         return std::unique_ptr<VulkanRenderer>{new VulkanRenderer(std::move(impl))};
+    }
+
+    Result<void> VulkanRenderer::RenderViewports(std::span<const Viewport> viewports)
+    {
+        return mImpl->RenderViewports(viewports);
+    }
+
+    bool VulkanRenderer::NeedsViewportRedraw() const
+    {
+        return mImpl->NeedsViewportRedraw();
     }
 
     Result<TextureId> VulkanRenderer::CreateTexture(std::span<const uint8_t> pixels, uint32_t width, uint32_t height)
