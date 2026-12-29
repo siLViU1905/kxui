@@ -173,7 +173,7 @@ namespace kxui
 
     size_t TextInput::GetPositionAt(float x) const
     {
-        const auto  layout{GetContext()->GetLayoutContext()};
+        const auto  layout{GetLayoutContext()};
         const auto& theme{layout.GetTheme()};
         return details::find_text_position(layout, mEditor.GetText(), theme.fontSize,
                                            x - GetBounds().x - theme.fieldPadding.left + mScroll);
@@ -181,7 +181,7 @@ namespace kxui
 
     float TextInput::GetOffsetOf(size_t position) const
     {
-        const auto layout{GetContext()->GetLayoutContext()};
+        const auto layout{GetLayoutContext()};
         return layout.MeasureText(std::string_view{mEditor.GetText()}.substr(0, position), layout.GetTheme().fontSize).x;
     }
 
@@ -190,7 +190,7 @@ namespace kxui
         if (!GetContext())
             return;
 
-        const float width{std::max(0.f, GetBounds().Inset(GetContext()->GetTheme().fieldPadding).width)};
+        const float width{std::max(0.f, GetBounds().Inset(GetTheme().fieldPadding).width)};
         const float caret{GetOffsetOf(mEditor.GetCaret())};
         const float maxScroll{std::max(0.f, GetOffsetOf(mEditor.GetText().size()) - width)};
         mScroll = std::clamp(mScroll, std::max(0.f, caret - width), std::max(0.f, caret));

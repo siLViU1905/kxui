@@ -43,6 +43,9 @@ namespace kxui
         void PopViewport();
 
         const Theme& GetTheme() const;
+        // Replaces the theme until the matching PopTheme. It has to live that long.
+        void         PushTheme(const Theme& theme);
+        void         PopTheme();
 
     private:
         struct Layer
@@ -67,9 +70,10 @@ namespace kxui
         std::vector<Viewport>& mViewports;
         // Indices into mViewports. Empty while painting the main viewport.
         std::vector<size_t>    mTargets;
-        FontAtlas&         mFont;
-        const Theme&       mTheme;
-        std::vector<Layer> mLayers;
-        std::vector<Rect>  mClips;
+        FontAtlas&             mFont;
+        // The theme of the context, then the ones pushed by styled widgets.
+        std::vector<const Theme*> mThemes;
+        std::vector<Layer>     mLayers;
+        std::vector<Rect>      mClips;
     };
 }

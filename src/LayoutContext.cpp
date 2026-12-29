@@ -79,4 +79,9 @@ namespace kxui
     {
         return mTheme;
     }
+
+    LayoutContext LayoutContext::WithTheme(const Theme& theme) const
+    {
+        return {mFont, theme, mScale};
+    }
 }

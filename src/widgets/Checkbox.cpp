@@ -37,7 +37,7 @@ namespace kxui
     void Checkbox::SetChecked(bool checked)
     {
         mChecked = checked;
-        const float duration{GetContext() ? GetContext()->GetTheme().interactionDuration * 1.5f : 0.f};
+        const float duration{GetContext() ? GetTheme().interactionDuration * 1.5f : 0.f};
         mCheck.AnimateTo(checked ? 1.f : 0.f, {.duration = duration});
         StartAnimating();
     }

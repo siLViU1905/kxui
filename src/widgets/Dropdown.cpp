@@ -41,8 +41,11 @@ namespace kxui
             items.Child(std::move(item));
         }
 
-        GetContext()->OpenPopup(details::make_popup_frame(GetContext()->GetTheme(), items.Build()), *this,
-                                {.initialFocus = selected});
+        // The popup is not a child, so it has to be given the style.
+        const Theme theme{GetTheme()};
+        auto        frame{details::make_popup_frame(theme, items.Build())};
+        frame->SetStyle([theme](Theme& target) { target = theme; });
+        GetContext()->OpenPopup(std::move(frame), *this, {.initialFocus = selected});
     }
 
     void Dropdown::SetOptions(std::vector<std::string> options)

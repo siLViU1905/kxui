@@ -56,7 +56,7 @@ namespace kxui::details
         }};
         ShowRange(toRow(view.y), std::min(mCount, toRow(view.y + view.height) + 1));
 
-        const auto layout{GetContext()->GetLayoutContext()};
+        const auto layout{GetLayoutContext()};
         for (size_t i{}; i < mRows.size(); ++i)
         {
             mRows[i]->Measure(layout, bounds.width);

@@ -79,7 +79,7 @@ namespace kxui::details
     {
         const auto&  theme{painter.GetTheme()};
         const auto&  bounds{GetBounds()};
-        const auto   layout{GetContext()->GetLayoutContext()};
+        const auto   layout{GetLayoutContext()};
         const size_t selectionStart{mEditor.GetSelectionStart()};
         const size_t selectionEnd{mEditor.GetSelectionEnd()};
 
@@ -184,7 +184,7 @@ namespace kxui::details
     {
         const size_t index{FindLine(mEditor.GetCaret())};
         const auto   text{GetLineText(mLines[index]).substr(0, mEditor.GetCaret() - mLines[index].start)};
-        const auto   layout{GetContext()->GetLayoutContext()};
+        const auto   layout{GetLayoutContext()};
         return {layout.MeasureText(text, layout.GetTheme().fontSize).x, static_cast<float>(index) * mLineHeight};
     }
 
@@ -192,7 +192,7 @@ namespace kxui::details
     {
         const float  row{std::clamp(offset.y / mLineHeight, 0.f, static_cast<float>(mLines.size() - 1))};
         const auto&  line{mLines[static_cast<size_t>(row)]};
-        const auto   layout{GetContext()->GetLayoutContext()};
+        const auto   layout{GetLayoutContext()};
         return line.start + find_text_position(layout, GetLineText(line), layout.GetTheme().fontSize, offset.x);
     }
 

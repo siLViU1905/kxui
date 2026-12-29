@@ -74,6 +74,12 @@ namespace kxui
         bool IsEnabled() const;
         void SetEnabled(bool enabled);
 
+        // Changes the theme for this widget and everything inside of it. The function edits a copy of the surrounding
+        // theme, so whatever it leaves alone keeps following Context::SetTheme.
+        void  SetStyle(std::function<void(Theme&)> style);
+        // The theme of the context with the styles of all ancestors and of this widget.
+        Theme GetTheme() const;
+
         // Shown when the pointer rests on the widget.
         const std::string& GetTooltip() const;
         void               SetTooltip(std::string tooltip);
@@ -151,6 +157,9 @@ namespace kxui
         // Focused through the keyboard.
         bool HasVisibleFocus() const;
 
+        // For measuring outside of MeasureContent. Only valid while the widget is in a tree.
+        LayoutContext GetLayoutContext() const;
+
         void InvalidateLayout() const;
         void InvalidatePaint() const;
         // Keeps the widget animating until AnimateContent returns false.
@@ -190,6 +199,8 @@ namespace kxui
         std::shared_ptr<Widget*>  mTracker;
         std::string               mTooltip;
         std::function<void(Vec2)> mOnContextMenu;
+
+        std::function<void(Theme&)> mStyle;
 
         std::function<std::optional<DragPayload>()> mDragSource;
         std::vector<DropTarget>                     mDropTargets;

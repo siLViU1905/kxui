@@ -24,7 +24,7 @@ namespace kxui
 
             void SetSelected(bool selected)
             {
-                const float duration{GetContext() ? GetContext()->GetTheme().interactionDuration : 0.f};
+                const float duration{GetContext() ? GetTheme().interactionDuration : 0.f};
                 mSelected.AnimateTo(selected ? 1.f : 0.f, {.duration = duration});
                 StartAnimating();
             }

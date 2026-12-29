@@ -67,7 +67,7 @@ namespace kxui
     void Splitter::ArrangeContent(const Rect& bounds)
     {
         constexpr float kThickness{details::SplitHandle::kThickness};
-        const auto      layout{GetContext()->GetLayoutContext()};
+        const auto      layout{GetLayoutContext()};
         if (mDirection == Direction::Horizontal)
         {
             const float available{std::max(0.f, bounds.width - kThickness)};

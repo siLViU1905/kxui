@@ -94,6 +94,14 @@ namespace kxui
             return std::forward<Self>(self);
         }
 
+        // See Widget::SetStyle.
+        template<typename Self>
+        Self&& Style(this Self&& self, std::function<void(Theme&)> style)
+        {
+            self.mWidget->SetStyle(std::move(style));
+            return std::forward<Self>(self);
+        }
+
         template<typename Self>
         Self&& Tooltip(this Self&& self, std::string tooltip)
         {

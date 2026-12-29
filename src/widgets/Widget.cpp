@@ -40,7 +40,15 @@ namespace kxui
 
     Vec2 Widget::Measure(const LayoutContext& layout, float maxWidth)
     {
-        mDesiredSize = MeasureContent(layout, std::max(0.f, maxWidth));
+        const float width{std::max(0.f, maxWidth)};
+        if (mStyle)
+        {
+            Theme theme{layout.GetTheme()};
+            mStyle(theme);
+            mDesiredSize = MeasureContent(layout.WithTheme(theme), width);
+        }
+        else
+            mDesiredSize = MeasureContent(layout, width);
         return mDesiredSize;
     }
 
@@ -60,7 +68,16 @@ namespace kxui
         const bool  fades{!mEnabled && (!mParent || mParent->IsEnabled())};
         const float opacity{mOpacity.Get() * (fades ? painter.GetTheme().disabledOpacity : 1.f)};
         painter.PushLayer(mOffset.Get(), opacity);
-        PaintContent(painter);
+        if (mStyle)
+        {
+            Theme theme{painter.GetTheme()};
+            mStyle(theme);
+            painter.PushTheme(theme);
+            PaintContent(painter);
+            painter.PopTheme();
+        }
+        else
+            PaintContent(painter);
         painter.PopLayer();
     }
 
@@ -185,6 +202,29 @@ namespace kxui
         if (!enabled && mContext)
             mContext->ReleaseInteraction(*this);
         InvalidatePaint();
+    }
+
+    void Widget::SetStyle(std::function<void(Theme&)> style)
+    {
+        mStyle = std::move(style);
+        InvalidateLayout();
+    }
+
+    Theme Widget::GetTheme() const
+    {
+        Theme theme;
+        if (mParent)
+            theme = mParent->GetTheme();
+        else if (mContext)
+            theme = mContext->GetTheme();
+        if (mStyle)
+            mStyle(theme);
+        return theme;
+    }
+
+    LayoutContext Widget::GetLayoutContext() const
+    {
+        return mContext->GetLayoutContext().WithTheme(GetTheme());
     }
 
     const std::string& Widget::GetTooltip() const

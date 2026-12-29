@@ -18,10 +18,11 @@ namespace kxui
         std::string  WrapText(std::string_view text, float fontSize, float maxWidth,
                               FontId font = FontId::Default) const;
         const Theme& GetTheme() const;
+        LayoutContext WithTheme(const Theme& theme) const;
 
     private:
-        FontAtlas&   mFont;
-        const Theme& mTheme;
-        float        mScale;
+        FontAtlas& mFont;
+        Theme      mTheme;
+        float      mScale;
     };
 }

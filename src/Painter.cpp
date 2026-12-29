@@ -20,7 +20,7 @@ namespace kxui
         : mMainDrawData(drawData),
           mViewports(viewports),
           mFont(font),
-          mTheme(theme),
+          mThemes({&theme}),
           mLayers(1),
           mClips{{0.f, 0.f, drawData.displaySize.x, drawData.displaySize.y}}
     {
@@ -246,7 +246,17 @@ namespace kxui
 
     const Theme& Painter::GetTheme() const
     {
-        return mTheme;
+        return *mThemes.back();
+    }
+
+    void Painter::PushTheme(const Theme& theme)
+    {
+        mThemes.push_back(&theme);
+    }
+
+    void Painter::PopTheme()
+    {
+        mThemes.pop_back();
     }
 
     DrawData& Painter::GetTarget()

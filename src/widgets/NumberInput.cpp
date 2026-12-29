@@ -78,7 +78,7 @@ namespace kxui
         const auto& theme{painter.GetTheme()};
         const Rect  content{GetBounds().Inset(theme.fieldPadding)};
         const auto  text{Format()};
-        const float width{GetContext()->GetLayoutContext().MeasureText(text, theme.fontSize).x};
+        const float width{GetLayoutContext().MeasureText(text, theme.fontSize).x};
         painter.PushClip(content);
         painter.DrawString({content.x + std::max(0.f, (content.width - width) / 2.f), content.y}, text, theme.fontSize,
                            theme.text);

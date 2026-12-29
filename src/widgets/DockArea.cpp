@@ -238,7 +238,7 @@ namespace kxui
             return;
         }
 
-        const auto layout{GetContext()->GetLayoutContext()};
+        const auto layout{GetLayoutContext()};
         float      x{bounds.x + details::kTabInset};
         node.headerHeight = 0.f;
         for (size_t i{}; i < node.panels.size(); ++i)
@@ -363,7 +363,7 @@ namespace kxui
     void DockArea::PaintDragLabel(Painter& painter, const Node* leaf) const
     {
         const auto& theme{painter.GetTheme()};
-        const Vec2  text{GetContext()->GetLayoutContext().MeasureText(mDragged->title, theme.fontSize)};
+        const Vec2  text{GetLayoutContext().MeasureText(mDragged->title, theme.fontSize)};
         const Vec2  size{text + theme.fieldPadding.Size()};
         const Vec2  position{mDragPosition + Vec2{14.f, 14.f}};
         const Rect  bounds{position.x, position.y, size.x, size.y};

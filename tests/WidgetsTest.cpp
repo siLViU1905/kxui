@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <memory>
 #include <optional>
 #include <string>
@@ -1059,4 +1060,54 @@ TEST_F(WidgetsTest, WidgetRefsBecomeEmptyWithTheWidget)
     EXPECT_FALSE(label);
     EXPECT_FALSE(copy);
     EXPECT_FALSE(group);
+}
+
+TEST_F(WidgetsTest, StylesChangeTheThemeOfASubtree)
+{
+    constexpr kxui::Color red{200, 40, 40};
+    const auto            count{[this](kxui::Color color)
+    {
+        return std::ranges::count(mContext->GetDrawData().vertices, color, &kxui::DrawVertex::color);
+    }};
+    kxui::Column* group{};
+    kxui::Button* inside{};
+    kxui::Button* outside{};
+    Show(kxui::column()
+        .Child(kxui::column()
+            .Bind(group)
+            .Style([red](kxui::Theme& theme) { theme.button = red; })
+            .Child(kxui::button("Same").Bind(inside).Style([](kxui::Theme& theme) { theme.fontSize *= 2.f; })))
+        .Child(kxui::button("Same").Bind(outside))
+        .Build());
+    EXPECT_GT(count(red), 0);
+    EXPECT_GT(count(mContext->GetTheme().button), 0);
+    EXPECT_GT(inside->GetDesiredSize().y, outside->GetDesiredSize().y);
+    EXPECT_EQ(inside->GetTheme().button, red);
+
+    // What the style does not mention follows the theme of the context.
+    auto theme{mContext->GetTheme()};
+    theme.text = {1, 2, 3};
+    mContext->SetTheme(theme);
+    EXPECT_EQ(inside->GetTheme().text, theme.text);
+    EXPECT_FLOAT_EQ(inside->GetTheme().fontSize, theme.fontSize * 2.f);
+
+    group->SetStyle({});
+    mContext->Update();
+    EXPECT_EQ(count(red), 0);
+}
+
+TEST_F(WidgetsTest, StyledTextFieldsPlaceTheCaretWhereTheTextIs)
+{
+    kxui::TextInput* input{};
+    Show(kxui::text_input("wide text").Bind(input).Style([](kxui::Theme& theme)
+    {
+        theme.fontSize = 32.f;
+        theme.fieldPadding = kxui::Edges::all(30.f);
+    }).Build());
+    const auto  layout{mContext->GetLayoutContext()};
+    const float x{30.f + layout.MeasureText("wide ", 32.f).x};
+    Drag({x, 40.f}, {x, 40.f});
+    mContext->PushText("X");
+    mContext->Update();
+    EXPECT_EQ(input->GetText(), "wide Xtext");
 }

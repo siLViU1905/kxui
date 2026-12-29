@@ -49,7 +49,7 @@ namespace kxui
 
     void TextArea::ArrangeContent(const Rect& bounds)
     {
-        const auto layout{GetContext()->GetLayoutContext()};
+        const auto layout{GetLayoutContext()};
         const Rect inner{bounds.Inset(layout.GetTheme().fieldPadding)};
         // Measured here because the text wraps at the final width, which can differ from the wanted one.
         mChildren.front()->Measure(layout, inner.width);

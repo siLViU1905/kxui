@@ -22,7 +22,7 @@ namespace kxui
 
     void Control::HandleInteractionChanged()
     {
-        const Transition transition{.duration = GetContext()->GetTheme().interactionDuration};
+        const Transition transition{.duration = GetTheme().interactionDuration};
         const auto       update{[&transition](Animated<float>& state, bool active)
         {
             const float target{active ? 1.f : 0.f};
