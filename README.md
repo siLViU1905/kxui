@@ -16,7 +16,7 @@ Widgets:
 - **Content:** `Label`, `Image`, `Icon`, `ProgressBar`
 - **Input:** `Button`, `Checkbox`, `RadioGroup`, `Dropdown`, `TextInput`, `TextArea`, `NumberInput`, `Slider`,
   `ColorPicker`, `ColorEdit`
-- **Structure:** `Row`, `Column`, `ScrollView`, `Splitter`, `Tabs`, `Collapsible`, `TreeView`, `ListView`, `DockArea`
+- **Structure:** `Row`, `Column`, `Grid`, `ScrollView`, `Splitter`, `Tabs`, `Collapsible`, `TreeView`, `ListView`, `DockArea`
 - **Popups:** `MenuBar`, `open_menu`, `open_message`, tooltips and custom popups through `Context`
 
 Nothing throws. Functions that can fail return `kxui::Result<T>`, an alias for `std::expected<T, kxui::Error>`.
@@ -87,6 +87,39 @@ auto renderer{kxui::VulkanRenderer::create(info)};
 also wait for events instead of polling, except while `Context::IsAnimating` returns true. `Context::GetWaitTimeout`
 limits the wait when a tooltip is about to show.
 
+### Changing widgets later
+
+`Bind` stores a pointer to the widget. A callback that can run after the widget was removed should use a `WidgetRef`, which
+then becomes empty.
+
+```cpp
+kxui::WidgetRef<kxui::Label> status;
+auto page{kxui::column().Child(kxui::label("Loading").Bind(status))};
+
+if (auto* label{status.Get()})
+    label->SetText("Done");
+```
+
+`SetEnabled(false)` fades a widget and everything inside of it and makes it ignore input.
+
+### Styles
+
+`Style` changes the theme for one widget and everything inside of it. The rest keeps following the theme of the context.
+
+```cpp
+kxui::button("Delete").Style([](kxui::Theme& theme) { theme.button = {222, 88, 88}; });
+```
+
+### Grids
+
+```cpp
+// The labels take what they need, the fields share the rest.
+kxui::grid({0.f, 1.f}).Spacing(8.f).Child(kxui::label("Name")).Child(kxui::text_input());
+
+// As many equal columns as fit, each at least 120 wide.
+kxui::tile_grid(120.f).Spacing(8.f);
+```
+
 ### Drag and drop
 
 Any widget can be a source or a target. A payload has a type, data of any kind and a text that follows the pointer.
@@ -97,7 +130,8 @@ kxui::label("Texture").Draggable([] { return kxui::DragPayload{"asset", std::str
 kxui::label("Drop here").OnDrop("asset", [](const kxui::DragPayload& payload) { load(*payload.Get<std::string>()); });
 ```
 
-`TreeView` does the same for single nodes with `DraggableNodes` and `OnNodeDrop`. Payloads can also be dragged between the
+`TreeView` does the same for single nodes with `DraggableNodes` and `OnNodeDrop`. Set `ordered` to also allow drops
+between nodes. A `ScrollView` scrolls by itself when the pointer gets close to its edge. Payloads can also be dragged between the
 main window and floating ones.
 
 ### SDL

@@ -83,6 +83,15 @@ namespace demo
             return kxui::label(std::move(text)).FontSize(14.f).TextColor(kMuted);
         }
 
+        // Marks a button whose action cannot be taken back.
+        void danger(kxui::Theme& theme)
+        {
+            theme.button = kDanger;
+            theme.buttonHovered = {236, 112, 112};
+            theme.buttonPressed = {190, 66, 66};
+            theme.text = {255, 255, 255};
+        }
+
         // Steps through a fixed range and starts over after the maximum.
         float cycle(float value, float step, float min, float max)
         {
@@ -271,9 +280,37 @@ namespace demo
             oneShot->SetOnClick({});
         });
 
+        kxui::Row* group{};
+        auto       locked{
+            kxui::row()
+            .Bind(group)
+            .Spacing(8.f)
+            .AlignItems(kxui::Align::Center)
+            .Enabled(false)
+            .Child(kxui::button("Save"))
+            .Child(kxui::text_input("Some text").Width(140.f))
+            .Child(kxui::slider(0.f, 1.f).Value(0.5f).Width(120.f))
+        };
+        auto lock{kxui::checkbox("Enable the row below")};
+        lock.OnChange([group](bool checked) { group->SetEnabled(checked); });
+
         return page
             .Child(details::heading("Changing a button from its own handler"))
             .Child(kxui::row().Spacing(8.f).Child(std::move(rename)).Child(std::move(once)))
+            .Child(details::heading("Style"))
+            .Child(kxui::row()
+                .Spacing(8.f)
+                .AlignItems(kxui::Align::Center)
+                .Child(kxui::button("Delete").Icon(kxui::IconId::Trash).Style(details::danger))
+                .Child(kxui::button("Large").Style([](kxui::Theme& theme)
+                {
+                    theme.fontSize = 22.f;
+                    theme.buttonRadius = 20.f;
+                    theme.buttonPadding = kxui::Edges::symmetric(28.f, 10.f);
+                })))
+            .Child(details::heading("Disabled"))
+            .Child(std::move(lock))
+            .Child(std::move(locked))
             .Child(details::heading("States"))
             .Child(details::hint("Hover and press a button to see its colors.\n"
                                  "Release outside of it to cancel the click.\n"
@@ -553,6 +590,10 @@ namespace demo
                 clicked->SetText(std::format("Clicked item {}", i));
             }));
 
+        auto wide{kxui::row().Padding(4.f).Spacing(8.f)};
+        for (int i{1}; i <= 20; ++i)
+            wide.Child(kxui::button(std::format("Column {}", i)));
+
         auto list{
             kxui::column()
             .Background({details::kAccent.r, details::kAccent.g, details::kAccent.b, 32}, 8.f)
@@ -570,6 +611,8 @@ namespace demo
                 .Child(kxui::button("To the end").OnClick([view, glide] { view->ScrollTo(view->GetMaxScroll(), glide); })))
             .Child(std::move(list))
             .Child(std::move(clickedLabel))
+            .Child(details::hint("Sideways with Shift and the wheel, or with a touchpad."))
+            .Child(kxui::scroll_view(std::move(wide)).MaxHeight(120.f).Horizontal())
             .Child(details::hint("At the end of the list, the wheel scrolls the page if the window is too small for it."))
             .Build();
     }
@@ -577,6 +620,13 @@ namespace demo
     std::unique_ptr<kxui::Widget> DemoUi::BuildLayoutPage()
     {
         auto& options{mLayoutOptions};
+
+        auto tiles{kxui::tile_grid(120.f).Spacing(8.f)};
+        for (int i{1}; i <= 8; ++i)
+            tiles.Child(kxui::column()
+                .Padding(10.f)
+                .Background({details::kAccent.r, details::kAccent.g, details::kAccent.b, 40}, 6.f)
+                .Child(kxui::label(std::format("Tile {}", i))));
 
         auto page{
             kxui::column()
@@ -610,6 +660,19 @@ namespace demo
                 .Child(BuildLayoutOption([&options] { return std::format("Middle grows: {}", options.grow ? "yes" : "no"); },
                                          [&options] { options.grow = !options.grow; })))
             .Child(kxui::column().Bind(mLayoutPreview).Grow().AlignItems(kxui::Align::Stretch))
+            .Child(details::heading("Grid"))
+            .Child(kxui::grid({0.f, 1.f, 0.f, 1.f})
+                .Spacing({12.f, 8.f})
+                .Child(kxui::label("Name"))
+                .Child(kxui::text_input("Player"))
+                .Child(kxui::label("Tag"))
+                .Child(kxui::text_input("Hero"))
+                .Child(kxui::label("Speed"))
+                .Child(kxui::number_input(4.f))
+                .Child(kxui::label("Jump height"))
+                .Child(kxui::number_input(1.5f)))
+            .Child(details::hint("Tiles use as many columns as fit. Resize the window."))
+            .Child(std::move(tiles))
         };
 
         BuildLayoutPreview();
