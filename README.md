@@ -1,0 +1,46 @@
+# kxui
+
+A retained-mode GUI library in C++23. It plugs into an existing application the way Dear ImGui does: the host keeps
+its window, Vulkan device and main loop.
+
+| Target | Contents |
+|---|---|
+| `kxui::core` | Widgets, layout, input, font atlas. No GLFW or Vulkan. |
+| `kxui::glfw` | `GlfwPlatform` |
+| `kxui::vulkan` | `VulkanRenderer`, for a render pass or dynamic rendering |
+
+Nothing throws. Functions that can fail return `kxui::Result<T>`, an alias for `std::expected<T, kxui::Error>`.
+
+## Build
+
+Requires Conan 2, CMake 3.25, Ninja and the Vulkan SDK (loader, headers and `glslc`).
+
+```sh
+conan install . -s build_type=Debug -s compiler.cppstd=23 -c tools.cmake.cmaketoolchain:generator=Ninja --build=missing
+cmake --preset conan-debug
+cmake --build --preset conan-debug
+ctest --preset conan-debug
+./build/Debug/examples/basic/kxui_basic
+```
+
+## Usage
+
+```cpp
+auto context{kxui::Context::create({.fontPath = "Inter-Regular.ttf"})};
+auto platform{kxui::GlfwPlatform::create(**context, window)};
+auto renderer{kxui::VulkanRenderer::create(info)};
+
+(*context)->SetRoot(kxui::column()
+    .Padding(12.f)
+    .Child(kxui::label("Settings"))
+    .Child(kxui::button("Save").OnClick([] { save(); }))
+    .Build());
+
+// Every frame
+(*platform)->NewFrame();
+(*context)->Update();
+(*renderer)->RenderDrawData((*context)->GetDrawData(), commandBuffer);
+```
+
+`Context::Update` returns false when nothing changed, so an application that only draws UI can skip the frame.
+See `examples/basic` for a complete program.
