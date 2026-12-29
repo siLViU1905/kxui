@@ -27,7 +27,9 @@ namespace kxui
                                                                            mHovered(nullptr),
                                                                            mPressed(nullptr),
                                                                            mFocused(nullptr),
+                                                                           mDeltaTime(0.f),
                                                                            mFocusVisible(false),
+                                                                           mWasAnimating(false),
                                                                            mLayoutDirty(true),
                                                                            mPaintDirty(true)
     {
@@ -86,6 +88,11 @@ namespace kxui
         mLayoutDirty = true;
     }
 
+    void Context::AdvanceTime(float seconds)
+    {
+        mDeltaTime += std::max(0.f, seconds);
+    }
+
     CursorShape Context::GetCursorShape() const
     {
         return mHovered && mHovered->IsInteractive() ? CursorShape::Hand : CursorShape::Arrow;
@@ -93,6 +100,8 @@ namespace kxui
 
     bool Context::Update()
     {
+        Animate();
+
         for (const auto& event : std::exchange(mEvents, {}))
         {
             // Handlers can rearrange the tree, and the next event has to see the new positions.
@@ -109,12 +118,18 @@ namespace kxui
             Paint();
 
         mRetired.clear();
+        mWasAnimating = IsAnimating();
         return changed;
     }
 
     const DrawData& Context::GetDrawData() const
     {
         return mDrawData;
+    }
+
+    bool Context::IsAnimating() const
+    {
+        return !mAnimated.empty();
     }
 
     bool Context::WantsMouse() const
@@ -125,6 +140,37 @@ namespace kxui
     bool Context::WantsKeyboard() const
     {
         return mFocused;
+    }
+
+    void Context::StartAnimating(Widget& widget)
+    {
+        mPaintDirty = true;
+        if (!std::ranges::contains(mAnimated, &widget))
+            mAnimated.push_back(&widget);
+    }
+
+    void Context::Animate()
+    {
+        // The host may have slept before this frame, and that time must not skip animations that just started.
+        const float elapsed{std::exchange(mDeltaTime, 0.f)};
+        const float deltaTime{mWasAnimating ? elapsed : 0.f};
+        if (mAnimated.empty())
+            return;
+
+        mPaintDirty = true;
+        std::erase_if(mAnimated, [deltaTime](Widget* widget) { return !widget->Animate(deltaTime); });
+    }
+
+    void Context::SetInteraction(Widget*& current, Widget* next)
+    {
+        auto* previous{std::exchange(current, next)};
+        if (previous == next)
+            return;
+
+        mPaintDirty = true;
+        for (auto* widget : {previous, next})
+            if (widget)
+                widget->HandleInteractionChanged();
     }
 
     void Context::Dispatch(const InputEvent& event)
@@ -143,11 +189,7 @@ namespace kxui
                        [this](const MousePressed& pressed) { HandleMousePressed(pressed.button); },
                        [this](const MouseReleased& released) { HandleMouseReleased(released.button); },
                        [this](const KeyPressed& pressed) { HandleKeyPressed(pressed); },
-                       [this](const WindowFocusLost&)
-                       {
-                           mPressed = nullptr;
-                           mPaintDirty = true;
-                       }
+                       [this](const WindowFocusLost&) { SetInteraction(mPressed, nullptr); }
                    }, event);
     }
 
@@ -156,9 +198,8 @@ namespace kxui
         if (button != MouseButton::Left)
             return;
 
-        mPressed = mHovered && mHovered->IsInteractive() ? mHovered : nullptr;
+        SetInteraction(mPressed, mHovered && mHovered->IsInteractive() ? mHovered : nullptr);
         SetFocus(mPressed, false);
-        mPaintDirty = true;
     }
 
     void Context::HandleMouseReleased(MouseButton button)
@@ -166,8 +207,8 @@ namespace kxui
         if (button != MouseButton::Left || !mPressed)
             return;
 
-        auto* pressed{std::exchange(mPressed, nullptr)};
-        mPaintDirty = true;
+        auto* pressed{mPressed};
+        SetInteraction(mPressed, nullptr);
         if (pressed == mHovered)
             pressed->Activate();
     }
@@ -182,19 +223,20 @@ namespace kxui
 
     void Context::RefreshHover()
     {
-        auto* hovered{mRoot && mMousePosition ? mRoot->HitTest(*mMousePosition) : nullptr};
-        if (hovered == mHovered)
-            return;
-
-        mHovered = hovered;
-        mPaintDirty = true;
+        SetInteraction(mHovered, mRoot && mMousePosition ? mRoot->HitTest(*mMousePosition) : nullptr);
     }
 
     void Context::SetFocus(Widget* widget, bool visible)
     {
-        mFocused = widget;
+        const bool visibilityChanged{mFocusVisible != visible};
         mFocusVisible = visible;
-        mPaintDirty = true;
+        if (mFocused != widget)
+            SetInteraction(mFocused, widget);
+        else if (widget && visibilityChanged)
+        {
+            mPaintDirty = true;
+            widget->HandleInteractionChanged();
+        }
     }
 
     void Context::MoveFocus(bool backwards)
@@ -228,6 +270,7 @@ namespace kxui
         for (auto** reference : {&mHovered, &mPressed, &mFocused})
             if (*reference == &widget)
                 *reference = nullptr;
+        std::erase(mAnimated, &widget);
 
         for (const auto& child : widget.GetChildren())
             Forget(*child);

@@ -31,6 +31,7 @@ endfunction()
 find_package(freetype REQUIRED CONFIG)
 
 add_library(kxui_core STATIC
+        src/Animation.cpp
         src/Context.cpp
         src/FontAtlas.cpp
         src/LayoutContext.cpp

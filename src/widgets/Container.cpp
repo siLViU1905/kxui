@@ -5,7 +5,7 @@
 
 namespace kxui
 {
-    void Container::Paint(Painter& painter) const
+    void Container::PaintContent(Painter& painter) const
     {
         if (mBackground)
             painter.FillRect(GetBounds(), *mBackground, mBackgroundRadius);

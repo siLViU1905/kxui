@@ -37,12 +37,17 @@ namespace kxui
         // Called by platform backends.
         void        PushEvent(const InputEvent& event);
         void        SetDisplay(Vec2 logicalSize, float scale);
+        // Adds to the time that the next Update advances animations by.
+        void        AdvanceTime(float seconds);
         CursorShape GetCursorShape() const;
 
         // Handles queued input, then runs layout and paint if something changed.
         // Returns true when GetDrawData() differs from the previous frame.
         bool            Update();
         const DrawData& GetDrawData() const;
+
+        // While true, call Update every frame instead of waiting for events.
+        bool IsAnimating() const;
 
         // True while the pointer is over the UI, so the host should ignore mouse input.
         bool WantsMouse() const;
@@ -54,6 +59,9 @@ namespace kxui
 
         Context(std::unique_ptr<FontAtlas> font, const Theme& theme);
 
+        void StartAnimating(Widget& widget);
+        void Animate();
+        void SetInteraction(Widget*& current, Widget* next);
         void Dispatch(const InputEvent& event);
         void HandleMousePressed(MouseButton button);
         void HandleMouseReleased(MouseButton button);
@@ -72,11 +80,14 @@ namespace kxui
         std::vector<InputEvent>              mEvents;
         std::vector<std::unique_ptr<Widget>> mRetired;
         std::unique_ptr<Widget>              mRoot;
+        std::vector<Widget*>                 mAnimated;
         std::optional<Vec2>                  mMousePosition;
         Widget*                              mHovered;
         Widget*                              mPressed;
         Widget*                              mFocused;
+        float                                mDeltaTime;
         bool                                 mFocusVisible;
+        bool                                 mWasAnimating;
         bool                                 mLayoutDirty;
         bool                                 mPaintDirty;
     };

@@ -27,6 +27,27 @@ namespace kxui
             return std::forward<Self>(self);
         }
 
+        template<typename Self>
+        Self&& Opacity(this Self&& self, float opacity)
+        {
+            self.mWidget->SetOpacity(opacity);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& FadeIn(this Self&& self, const Transition& transition = {})
+        {
+            self.mWidget->FadeIn(transition);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& SlideIn(this Self&& self, Vec2 offset, const Transition& transition = {})
+        {
+            self.mWidget->SlideIn(offset, transition);
+            return std::forward<Self>(self);
+        }
+
         // Stores a non-owning pointer for changing the widget later. It is valid while the widget is in the tree.
         template<typename Self>
         Self&& Bind(this Self&& self, T*& target)

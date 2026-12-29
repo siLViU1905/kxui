@@ -3,6 +3,7 @@
 #include <memory>
 #include <span>
 
+#include "kxui/Animation.h"
 #include "kxui/Core.h"
 #include "kxui/Geometry.h"
 #include "kxui/LayoutContext.h"
@@ -20,8 +21,8 @@ namespace kxui
 
         Vec2 Measure(const LayoutContext& layout);
         void Arrange(const Rect& bounds);
+        void Paint(Painter& painter) const;
 
-        virtual void                                     Paint(Painter& painter) const = 0;
         virtual void                                     Activate();
         virtual bool                                     IsInteractive() const;
         // Blocks the mouse from reaching whatever the host draws underneath.
@@ -33,16 +34,33 @@ namespace kxui
         const Rect& GetBounds() const;
         Vec2        GetDesiredSize() const;
         Widget*     GetParent() const;
+        // False until the first layout after the widget was created.
+        bool        IsArranged() const;
 
         // Share of the leftover main axis space taken inside a Row or Column. Zero keeps the desired size.
         float GetGrow() const;
         void  SetGrow(float grow);
+
+        // Opacity and offset only change how the widget and its children are drawn. Layout and hit testing
+        // keep using the bounds.
+        float GetOpacity() const;
+        void  SetOpacity(float opacity, const Transition& transition = kInstant);
+        Vec2  GetOffset() const;
+        void  SetOffset(Vec2 offset, const Transition& transition = kInstant);
+        void  FadeIn(const Transition& transition = {});
+        // Starts displaced by offset and moves to the arranged position.
+        void  SlideIn(Vec2 offset, const Transition& transition = {});
 
     protected:
         Widget();
 
         virtual Vec2 MeasureContent(const LayoutContext& layout) = 0;
         virtual void ArrangeContent(const Rect& bounds);
+        virtual void PaintContent(Painter& painter) const = 0;
+        // Advances animations owned by the subclass and returns true while any is running.
+        virtual bool AnimateContent(float deltaTime);
+        // Called when hover, press or focus changed for this widget.
+        virtual void HandleInteractionChanged();
 
         bool IsHovered() const;
         bool IsPressed() const;
@@ -50,6 +68,8 @@ namespace kxui
 
         void InvalidateLayout() const;
         void InvalidatePaint() const;
+        // Keeps the widget animating until AnimateContent returns false.
+        void StartAnimating();
 
         void Adopt(Widget& child);
         void Retire(std::unique_ptr<Widget> child);
@@ -58,11 +78,15 @@ namespace kxui
         friend class Context;
 
         void SetContext(Context* context);
+        bool Animate(float deltaTime);
 
-        Context* mContext;
-        Widget*  mParent;
-        Rect     mBounds;
-        Vec2     mDesiredSize;
-        float    mGrow;
+        Context*        mContext;
+        Widget*         mParent;
+        Rect            mBounds;
+        Vec2            mDesiredSize;
+        float           mGrow;
+        Animated<float> mOpacity;
+        Animated<Vec2>  mOffset;
+        bool            mArranged;
     };
 }

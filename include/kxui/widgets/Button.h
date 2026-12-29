@@ -14,7 +14,6 @@ namespace kxui
 
         explicit Button(std::string text);
 
-        void Paint(Painter& painter) const override;
         void Activate() override;
         bool IsInteractive() const override;
 
@@ -24,6 +23,7 @@ namespace kxui
 
     protected:
         Vec2 MeasureContent(const LayoutContext& layout) override;
+        void PaintContent(Painter& painter) const override;
 
     private:
         std::string mText;

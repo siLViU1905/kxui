@@ -6,7 +6,7 @@ namespace kxui
     {
     }
 
-    void Button::Paint(Painter& painter) const
+    void Button::PaintContent(Painter& painter) const
     {
         const auto& theme{painter.GetTheme()};
         const auto& bounds{GetBounds()};

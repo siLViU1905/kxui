@@ -12,8 +12,6 @@ namespace kxui
     public:
         explicit Label(std::string text);
 
-        void Paint(Painter& painter) const override;
-
         const std::string& GetText() const;
         void               SetText(std::string text);
         // Unset values follow the theme.
@@ -22,6 +20,7 @@ namespace kxui
 
     protected:
         Vec2 MeasureContent(const LayoutContext& layout) override;
+        void PaintContent(Painter& painter) const override;
 
     private:
         std::string          mText;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string_view>
+#include <vector>
 
 #include "kxui/DrawData.h"
 #include "kxui/FontAtlas.h"
@@ -18,15 +19,27 @@ namespace kxui
         void DrawString(Vec2 position, std::string_view text, float fontSize, Color color);
         void Finish();
 
+        // Moves and fades everything drawn until the matching PopLayer. Layers combine when nested.
+        void PushLayer(Vec2 offset, float opacity);
+        void PopLayer();
+
         const Theme& GetTheme() const;
 
     private:
+        struct Layer
+        {
+            Vec2  offset;
+            float opacity{1.f};
+        };
+
+        Color Fade(Color color) const;
         Vec2 Snap(Vec2 position) const;
         Vec2 ToUv(Vec2 texel) const;
         void AddQuad(const Rect& rect, Vec2 uvMin, Vec2 uvMax, Color color);
 
-        DrawData&    mDrawData;
-        FontAtlas&   mFont;
-        const Theme& mTheme;
+        DrawData&          mDrawData;
+        FontAtlas&         mFont;
+        const Theme&       mTheme;
+        std::vector<Layer> mLayers;
     };
 }

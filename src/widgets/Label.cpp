@@ -6,7 +6,7 @@ namespace kxui
     {
     }
 
-    void Label::Paint(Painter& painter) const
+    void Label::PaintContent(Painter& painter) const
     {
         const auto& theme{painter.GetTheme()};
         painter.DrawString(GetBounds().Position(), mText, mFontSize.value_or(theme.fontSize), mColor.value_or(theme.text));

@@ -10,7 +10,6 @@ namespace kxui
     class Container : public Widget
     {
     public:
-        void Paint(Painter& painter) const override;
         bool IsOpaque() const override;
 
         std::span<const std::unique_ptr<Widget>> GetChildren() const override;
@@ -24,6 +23,9 @@ namespace kxui
         const Edges& GetPadding() const;
         void         SetPadding(const Edges& padding);
         void         SetBackground(std::optional<Color> color, float radius = 0.f);
+
+    protected:
+        void PaintContent(Painter& painter) const override;
 
     private:
         std::vector<std::unique_ptr<Widget>> mChildren;

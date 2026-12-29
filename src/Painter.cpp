@@ -11,16 +11,19 @@ namespace kxui
 {
     Painter::Painter(DrawData& drawData, FontAtlas& font, const Theme& theme) : mDrawData(drawData),
                                                                                 mFont(font),
-                                                                                mTheme(theme)
+                                                                                mTheme(theme),
+                                                                                mLayers(1)
     {
     }
 
     void Painter::FillRect(const Rect& rect, Color color, float radius)
     {
-        const Vec2 min{Snap(rect.Position())};
-        const Vec2 max{Snap(rect.Position() + rect.Size())};
+        color = Fade(color);
+        const Vec2 position{rect.Position() + mLayers.back().offset};
+        const Vec2 min{Snap(position)};
+        const Vec2 max{Snap(position + rect.Size())};
         const Rect snapped{min.x, min.y, max.x - min.x, max.y - min.y};
-        if (snapped.width <= 0.f || snapped.height <= 0.f)
+        if (snapped.width <= 0.f || snapped.height <= 0.f || color.a == 0)
             return;
 
         const Vec2  white{ToUv(mFont.GetWhitePixel())};
@@ -69,6 +72,11 @@ namespace kxui
 
     void Painter::DrawString(Vec2 position, std::string_view text, float fontSize, Color color)
     {
+        color = Fade(color);
+        if (color.a == 0)
+            return;
+
+        position = position + mLayers.back().offset;
         const float    scale{mDrawData.scale};
         const float    toLogical{1.f / scale};
         const uint32_t pixelSize{details::to_pixel_size(fontSize, scale)};
@@ -109,9 +117,27 @@ namespace kxui
         });
     }
 
+    void Painter::PushLayer(Vec2 offset, float opacity)
+    {
+        const auto& parent{mLayers.back()};
+        mLayers.push_back({parent.offset + offset, parent.opacity * opacity});
+    }
+
+    void Painter::PopLayer()
+    {
+        mLayers.pop_back();
+    }
+
     const Theme& Painter::GetTheme() const
     {
         return mTheme;
+    }
+
+    Color Painter::Fade(Color color) const
+    {
+        const float alpha{static_cast<float>(color.a) * std::clamp(mLayers.back().opacity, 0.f, 1.f)};
+        color.a = static_cast<uint8_t>(std::lround(alpha));
+        return color;
     }
 
     Vec2 Painter::Snap(Vec2 position) const

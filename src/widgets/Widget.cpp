@@ -6,7 +6,12 @@
 
 namespace kxui
 {
-    Widget::Widget() : mContext(nullptr), mParent(nullptr), mGrow(0.f)
+    Widget::Widget() : mContext(nullptr),
+                       mParent(nullptr),
+                       mGrow(0.f),
+                       mOpacity(1.f),
+                       mOffset(Vec2{}),
+                       mArranged(false)
     {
     }
 
@@ -22,6 +27,14 @@ namespace kxui
     {
         mBounds = bounds;
         ArrangeContent(bounds);
+        mArranged = true;
+    }
+
+    void Widget::Paint(Painter& painter) const
+    {
+        painter.PushLayer(mOffset.Get(), mOpacity.Get());
+        PaintContent(painter);
+        painter.PopLayer();
     }
 
     void Widget::Activate()
@@ -70,6 +83,11 @@ namespace kxui
         return mParent;
     }
 
+    bool Widget::IsArranged() const
+    {
+        return mArranged;
+    }
+
     float Widget::GetGrow() const
     {
         return mGrow;
@@ -81,7 +99,50 @@ namespace kxui
         InvalidateLayout();
     }
 
+    float Widget::GetOpacity() const
+    {
+        return mOpacity.Get();
+    }
+
+    void Widget::SetOpacity(float opacity, const Transition& transition)
+    {
+        mOpacity.AnimateTo(opacity, transition);
+        StartAnimating();
+    }
+
+    Vec2 Widget::GetOffset() const
+    {
+        return mOffset.Get();
+    }
+
+    void Widget::SetOffset(Vec2 offset, const Transition& transition)
+    {
+        mOffset.AnimateTo(offset, transition);
+        StartAnimating();
+    }
+
+    void Widget::FadeIn(const Transition& transition)
+    {
+        mOpacity.Animate(0.f, 1.f, transition);
+        StartAnimating();
+    }
+
+    void Widget::SlideIn(Vec2 offset, const Transition& transition)
+    {
+        mOffset.Animate(offset, {}, transition);
+        StartAnimating();
+    }
+
     void Widget::ArrangeContent(const Rect& bounds)
+    {
+    }
+
+    bool Widget::AnimateContent(float deltaTime)
+    {
+        return false;
+    }
+
+    void Widget::HandleInteractionChanged()
     {
     }
 
@@ -112,6 +173,12 @@ namespace kxui
             mContext->mPaintDirty = true;
     }
 
+    void Widget::StartAnimating()
+    {
+        if (mContext)
+            mContext->StartAnimating(*this);
+    }
+
     void Widget::Adopt(Widget& child)
     {
         child.mParent = this;
@@ -129,7 +196,17 @@ namespace kxui
     void Widget::SetContext(Context* context)
     {
         mContext = context;
+        if (mOpacity.IsRunning() || mOffset.IsRunning())
+            StartAnimating();
         for (const auto& child : GetChildren())
             child->SetContext(context);
+    }
+
+    bool Widget::Animate(float deltaTime)
+    {
+        mOpacity.Advance(deltaTime);
+        mOffset.Advance(deltaTime);
+        const bool contentRunning{AnimateContent(deltaTime)};
+        return contentRunning || mOpacity.IsRunning() || mOffset.IsRunning();
     }
 }
