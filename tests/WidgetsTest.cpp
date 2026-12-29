@@ -432,3 +432,18 @@ TEST(Hsv, ParsesHexadecimalColors)
     EXPECT_FALSE(kxui::parse_hex("zzz"));
     EXPECT_EQ(kxui::to_hex({1, 2, 255, 16}, true), "#0102FF10");
 }
+
+TEST_F(WidgetsTest, RadioGroupSelectsOneOption)
+{
+    kxui::RadioGroup*   group{};
+    std::vector<size_t> changes;
+    Show(kxui::radio_group({"A", "B", "C"})
+        .Bind(group)
+        .Selected(0)
+        .OnChange([&](size_t index) { changes.push_back(index); })
+        .Build());
+    Drag({5.f, 35.f}, {5.f, 35.f});
+    Drag({5.f, 35.f}, {5.f, 35.f});
+    EXPECT_EQ(group->GetSelected(), 1);
+    EXPECT_EQ(changes, std::vector<size_t>{1});
+}

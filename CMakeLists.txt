@@ -57,6 +57,7 @@ add_library(kxui_core STATIC
         src/widgets/OptionItem.cpp
         src/widgets/PopupFrame.cpp
         src/widgets/ProgressBar.cpp
+        src/widgets/RadioGroup.cpp
         src/widgets/ScrollBar.cpp
         src/widgets/ScrollView.cpp
         src/widgets/Slider.cpp

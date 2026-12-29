@@ -19,6 +19,7 @@
 #include "kxui/widgets/MenuBar.h"
 #include "kxui/widgets/NumberInput.h"
 #include "kxui/widgets/ProgressBar.h"
+#include "kxui/widgets/RadioGroup.h"
 #include "kxui/widgets/ScrollView.h"
 #include "kxui/widgets/Slider.h"
 #include "kxui/widgets/TextArea.h"
@@ -534,6 +535,31 @@ namespace kxui
     inline ProgressBarBuilder progress_bar(float value)
     {
         return ProgressBarBuilder{std::in_place, value};
+    }
+
+    class RadioGroupBuilder : public LinearLayoutBuilder<RadioGroup>
+    {
+    public:
+        using LinearLayoutBuilder::LinearLayoutBuilder;
+
+        template<typename Self>
+        Self&& Selected(this Self&& self, size_t index)
+        {
+            self.mWidget->SetSelected(index);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& OnChange(this Self&& self, RadioGroup::OnChange onChange)
+        {
+            self.mWidget->SetOnChange(std::move(onChange));
+            return std::forward<Self>(self);
+        }
+    };
+
+    inline RadioGroupBuilder radio_group(const std::vector<std::string>& options)
+    {
+        return RadioGroupBuilder{std::in_place, options};
     }
 
     class IconBuilder : public WidgetBuilder<Icon>
