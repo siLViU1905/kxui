@@ -131,7 +131,7 @@ namespace kxui
                 remaining -= mContentWidths[i];
         }
 
-        std::vector<float> widths{mContentWidths};
+        auto widths{mContentWidths};
         for (size_t i{}; i < mColumns.size(); ++i)
             if (mColumns[i] > 0.f)
                 widths[i] = std::max(0.f, remaining) / shares * mColumns[i];
