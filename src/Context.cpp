@@ -387,6 +387,13 @@ namespace kxui
         return static_cast<float>(std::max(0.0, mTooltipTime + mTheme.tooltipDelay - mTime));
     }
 
+    void Context::NotifyAfterLayout(Widget& widget)
+    {
+        mLayoutDirty = true;
+        if (!std::ranges::contains(mAwaitingLayout, &widget))
+            mAwaitingLayout.push_back(&widget);
+    }
+
     void Context::ReleaseInteraction(const Widget& widget)
     {
         for (auto** reference : {&mHovered, &mPressed, &mFocused})
@@ -707,6 +714,7 @@ namespace kxui
             if (*reference == &widget)
                 *reference = nullptr;
         std::erase(mAnimated, &widget);
+        std::erase(mAwaitingLayout, &widget);
 
         if (mClickedWidget == &widget)
             mClickedWidget = nullptr;
@@ -753,6 +761,8 @@ namespace kxui
             const Vec2 desired{mTooltip.widget->Measure(GetLayoutContext(), kMaxWidth)};
             AssignViewport(mTooltip, parent, PlacePopup(mTooltip, desired, GetPopupArea(parent, mTooltip.options.position)));
         }
+        for (auto* widget : std::exchange(mAwaitingLayout, {}))
+            widget->HandleLayoutFinished();
         RefreshHover();
     }
 

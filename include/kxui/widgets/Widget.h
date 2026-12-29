@@ -87,6 +87,8 @@ namespace kxui
 
         virtual Vec2 MeasureContent(const LayoutContext& layout, float maxWidth) = 0;
         virtual void ArrangeContent(const Rect& bounds);
+        // Requested with Context::NotifyAfterLayout. Unlike during layout, scrolling ancestors is safe here.
+        virtual void HandleLayoutFinished();
         virtual void PaintContent(Painter& painter) const = 0;
         // Advances animations owned by the subclass and returns true while any is running.
         virtual bool AnimateContent(float deltaTime);

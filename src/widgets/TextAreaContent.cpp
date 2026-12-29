@@ -13,8 +13,7 @@ namespace kxui::details
     constexpr float kLineBreakWidth{5.f};
 
     TextAreaContent::TextAreaContent(std::string text) : mEditor(text, TextEditor::Mode::MultiLine),
-                                                         mLineHeight(0.f),
-                                                         mRevealCaret(false)
+                                                         mLineHeight(0.f)
     {
     }
 
@@ -65,13 +64,10 @@ namespace kxui::details
         return {0.f, static_cast<float>(mLines.size()) * mLineHeight};
     }
 
-    void TextAreaContent::ArrangeContent(const Rect& bounds)
+    void TextAreaContent::HandleLayoutFinished()
     {
-        if (std::exchange(mRevealCaret, false))
-        {
-            const Vec2 caret{bounds.Position() + GetCaretOffset()};
-            RevealInAncestors({caret.x, caret.y, kCaretWidth, mLineHeight}, kInstant);
-        }
+        const Vec2 caret{GetBounds().Position() + GetCaretOffset()};
+        RevealInAncestors({caret.x, caret.y, kCaretWidth, mLineHeight}, kInstant);
     }
 
     void TextAreaContent::PaintContent(Painter& painter) const
@@ -208,8 +204,8 @@ namespace kxui::details
         if (result == TextEditor::Result::Ignored)
             return;
 
-        mRevealCaret = true;
-        InvalidateLayout();
+        // The caret can only be revealed once the new lines are laid out.
+        GetContext()->NotifyAfterLayout(*this);
         if (result != TextEditor::Result::Changed)
             return;
 

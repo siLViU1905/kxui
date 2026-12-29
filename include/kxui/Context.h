@@ -125,6 +125,9 @@ namespace kxui
         // Usable area of the monitor closest to position, relative to the main window.
         Rect       GetMonitorArea(Vec2 position) const;
 
+        // Calls Widget::HandleLayoutFinished once after the next layout.
+        void NotifyAfterLayout(Widget& widget);
+
         // Drops hover, press and focus from the widget and its children.
         void ReleaseInteraction(const Widget& widget);
 
@@ -199,6 +202,7 @@ namespace kxui
         ViewportId                           mMouseViewport{ViewportId::Main};
         uint64_t                             mNextViewport{1};
         std::vector<Widget*>                 mAnimated;
+        std::vector<Widget*>                 mAwaitingLayout;
         std::optional<Vec2>                  mMousePosition;
         Widget*                              mHovered;
         Widget*                              mPressed;

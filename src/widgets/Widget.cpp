@@ -205,6 +205,10 @@ namespace kxui
     {
     }
 
+    void Widget::HandleLayoutFinished()
+    {
+    }
+
     bool Widget::AnimateContent(float deltaTime)
     {
         return false;

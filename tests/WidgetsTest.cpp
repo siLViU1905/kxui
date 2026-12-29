@@ -797,3 +797,20 @@ TEST_F(ViewportTest, PopupsLeaveSmallWindows)
     EXPECT_EQ(dropdown->GetSelected(), 1);
     EXPECT_EQ(mContext->GetViewports().size(), 2);
 }
+
+TEST_F(WidgetsTest, TextAreaScrollsThePageAroundIt)
+{
+    kxui::ScrollView* page{};
+    auto              content{kxui::column().Spacing(8.f)};
+    for (int i{}; i < 12; ++i)
+        content.Child(kxui::label("Line"));
+    content.Child(kxui::column().Child(kxui::text_area("first").Size({200.f, 80.f})));
+    mContext->SetRoot(kxui::column().Child(kxui::scroll_view(std::move(content)).Bind(page).Height(150.f)).Build());
+    mContext->Update();
+
+    Press(kxui::Key::Tab);
+    page->ScrollTo(0.f);
+    for (int i{}; i < 8; ++i)
+        Press(kxui::Key::Enter);
+    EXPECT_GT(page->GetScroll(), 0.f);
+}

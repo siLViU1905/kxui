@@ -25,7 +25,7 @@ namespace kxui::details
 
     protected:
         Vec2 MeasureContent(const LayoutContext& layout, float maxWidth) override;
-        void ArrangeContent(const Rect& bounds) override;
+        void HandleLayoutFinished() override;
         void PaintContent(Painter& painter) const override;
         void HandlePress(Vec2 position, int clickCount) override;
         void HandleDrag(Vec2 position) override;
@@ -52,8 +52,6 @@ namespace kxui::details
         TextEditor        mEditor;
         std::vector<Line> mLines;
         float             mLineHeight;
-        // Set after an edit, because the caret can only be revealed once the new lines are laid out.
-        bool              mRevealCaret;
         OnChange          mOnChange;
     };
 }
