@@ -19,7 +19,24 @@ namespace kxui
     {
     }
 
-    Widget::~Widget() = default;
+    Widget::~Widget()
+    {
+        ReleaseTracker();
+    }
+
+    const std::shared_ptr<Widget*>& Widget::GetTracker()
+    {
+        if (!mTracker)
+            mTracker = std::make_shared<Widget*>(this);
+        return mTracker;
+    }
+
+    void Widget::ReleaseTracker()
+    {
+        if (mTracker)
+            *mTracker = nullptr;
+        mTracker.reset();
+    }
 
     Vec2 Widget::Measure(const LayoutContext& layout, float maxWidth)
     {

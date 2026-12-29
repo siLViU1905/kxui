@@ -1033,3 +1033,30 @@ TEST_F(WidgetsTest, DisabledWidgetsIgnoreInput)
     Drag({10.f, 10.f}, {10.f, 10.f});
     EXPECT_EQ(clicks, 101);
 }
+
+TEST_F(WidgetsTest, WidgetRefsBecomeEmptyWithTheWidget)
+{
+    kxui::WidgetRef<kxui::Label>  label;
+    kxui::WidgetRef<kxui::Column> group;
+    EXPECT_FALSE(label);
+    {
+        auto unused{kxui::label("Never shown").Bind(label)};
+        EXPECT_TRUE(label);
+    }
+    EXPECT_FALSE(label);
+
+    kxui::Column* root{};
+    Show(kxui::column()
+        .Bind(root)
+        .Child(kxui::column().Bind(group).Child(kxui::label("Inside").Bind(label)))
+        .Build());
+    ASSERT_TRUE(label);
+    label.Get()->SetText("Changed");
+    const auto copy{label};
+
+    // Empty right away, although the widgets live until the end of the update.
+    root->Clear();
+    EXPECT_FALSE(label);
+    EXPECT_FALSE(copy);
+    EXPECT_FALSE(group);
+}

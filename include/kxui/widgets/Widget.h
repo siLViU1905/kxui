@@ -1,5 +1,6 @@
 #pragma once
 
+#include <concepts>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -18,6 +19,9 @@
 namespace kxui
 {
     class Context;
+    class Widget;
+    template<std::derived_from<Widget> T>
+    class WidgetRef;
 
     class Widget
     {
@@ -160,6 +164,12 @@ namespace kxui
     private:
         friend class Context;
         friend class Container;
+        template<std::derived_from<Widget> T>
+        friend class WidgetRef;
+
+        // Shared with every WidgetRef. Points to this widget until it is gone.
+        const std::shared_ptr<Widget*>& GetTracker();
+        void                            ReleaseTracker();
 
         void SetContext(Context* context);
         bool Animate(float deltaTime);
@@ -177,6 +187,7 @@ namespace kxui
         bool            mEnabled;
         bool            mLeaving;
 
+        std::shared_ptr<Widget*>  mTracker;
         std::string               mTooltip;
         std::function<void(Vec2)> mOnContextMenu;
 

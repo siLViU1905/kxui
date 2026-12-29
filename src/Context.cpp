@@ -885,7 +885,7 @@ namespace kxui
         mRetired.push_back(std::move(widget));
     }
 
-    void Context::Forget(const Widget& widget)
+    void Context::Forget(Widget& widget)
     {
         for (auto** reference : {&mHovered, &mPressed, &mFocused})
             if (*reference == &widget)
@@ -919,6 +919,7 @@ namespace kxui
             ClosePopupsFrom(static_cast<size_t>(anchored - mPopups.begin()));
         }
 
+        widget.ReleaseTracker();
         for (const auto& child : widget.GetChildren())
             Forget(*child);
     }

@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "kxui/Menu.h"
+#include "kxui/WidgetRef.h"
 #include "kxui/widgets/Button.h"
 #include "kxui/widgets/Checkbox.h"
 #include "kxui/widgets/Collapsible.h"
@@ -124,6 +125,14 @@ namespace kxui
             {
                 open_menu(*widget->GetContext(), *widget, items, {.placement = PopupPlacement::Position, .position = position});
             });
+            return std::forward<Self>(self);
+        }
+
+        // Like the pointer below, but it becomes empty when the widget is removed.
+        template<typename Self>
+        Self&& Bind(this Self&& self, WidgetRef<T>& target)
+        {
+            target = WidgetRef<T>{*self.mWidget};
             return std::forward<Self>(self);
         }
 

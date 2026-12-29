@@ -171,7 +171,7 @@ namespace kxui
         void MoveFocus(bool backwards);
         void RevealFocus(const Transition& transition);
         void Retire(std::unique_ptr<Widget> widget);
-        void Forget(const Widget& widget);
+        void Forget(Widget& widget);
         void Layout();
         void PushPopup(Popup popup);
         void ClosePopupsFrom(size_t index);
