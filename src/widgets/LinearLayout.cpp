@@ -62,10 +62,10 @@ namespace kxui
             totalGrow += child->GetGrow();
         }
 
-        const float leftover{std::max(0.f, Main(content.Size()) - used)};
+        const float leftover{Main(content.Size()) - used};
         float       position{};
         if (totalGrow <= 0.f && mJustify != Justify::Start)
-            position = mJustify == Justify::Center ? leftover / 2.f : leftover;
+            position = std::max(0.f, mJustify == Justify::Center ? leftover / 2.f : leftover);
 
         std::vector<Placement> placements;
         for (const auto& child : GetChildren())
@@ -73,7 +73,7 @@ namespace kxui
             const Vec2 desired{child->GetDesiredSize()};
             float      main{Main(desired)};
             if (totalGrow > 0.f)
-                main += leftover * child->GetGrow() / totalGrow;
+                main = std::max(0.f, main + leftover * child->GetGrow() / totalGrow);
 
             const float cross{mAlign == Align::Stretch ? availableCross : Cross(desired)};
             float       crossOffset{};

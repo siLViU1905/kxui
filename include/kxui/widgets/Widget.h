@@ -42,7 +42,8 @@ namespace kxui
         // False until the first layout after the widget was created.
         bool        IsArranged() const;
 
-        // Share of the leftover main axis space taken inside a Row or Column. Zero keeps the desired size.
+        // Share of the leftover main axis space taken inside a Row or Column, or given up when there is too little.
+        // Zero keeps the desired size.
         float GetGrow() const;
         void  SetGrow(float grow);
 

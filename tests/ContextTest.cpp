@@ -69,6 +69,21 @@ TEST_F(ContextTest, ArrangesColumn)
     EXPECT_FLOAT_EQ(second->GetBounds().y + second->GetBounds().height, 290.f);
 }
 
+TEST_F(ContextTest, GrowingChildrenShrinkWhenSpaceRunsOut)
+{
+    kxui::Button* fixed{};
+    kxui::Button* flexible{};
+    mContext->SetRoot(kxui::row()
+        .Child(kxui::button("A button that is wider than half of the display").Bind(flexible).Grow())
+        .Child(kxui::button("Another rather wide button").Bind(fixed))
+        .Build());
+    mContext->Update();
+
+    EXPECT_LT(flexible->GetBounds().width, flexible->GetDesiredSize().x);
+    EXPECT_FLOAT_EQ(fixed->GetBounds().width, fixed->GetDesiredSize().x);
+    EXPECT_FLOAT_EQ(fixed->GetBounds().x + fixed->GetBounds().width, 400.f);
+}
+
 TEST_F(ContextTest, ClicksOnlyWhenReleasedOverTheSameButton)
 {
     int           clicks{};
