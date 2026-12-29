@@ -31,8 +31,12 @@ endfunction()
 find_package(freetype REQUIRED CONFIG)
 
 add_library(kxui_core STATIC
+        src/Context.cpp
         src/FontAtlas.cpp
+        src/LayoutContext.cpp
+        src/Painter.cpp
         src/Utf8.cpp
+        src/widgets/Widget.cpp
 )
 add_library(kxui::core ALIAS kxui_core)
 kxui_configure_target(kxui_core)

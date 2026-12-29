@@ -1,0 +1,141 @@
+#include "kxui/Painter.h"
+
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+
+#include "TextSize.h"
+#include "Utf8.h"
+
+namespace kxui
+{
+    Painter::Painter(DrawData& drawData, FontAtlas& font, const Theme& theme) : mDrawData(drawData),
+                                                                                mFont(font),
+                                                                                mTheme(theme)
+    {
+    }
+
+    void Painter::FillRect(const Rect& rect, Color color, float radius)
+    {
+        const Vec2 min{Snap(rect.Position())};
+        const Vec2 max{Snap(rect.Position() + rect.Size())};
+        const Rect snapped{min.x, min.y, max.x - min.x, max.y - min.y};
+        if (snapped.width <= 0.f || snapped.height <= 0.f)
+            return;
+
+        const Vec2  white{ToUv(mFont.GetWhitePixel())};
+        const float halfPixel{0.5f / mDrawData.scale};
+        radius = std::min({radius, snapped.width / 2.f, snapped.height / 2.f});
+        if (radius <= halfPixel)
+        {
+            AddQuad(snapped, white, white, color);
+            return;
+        }
+
+        // The outline is doubled into an opaque inner ring and a transparent outer ring one pixel apart,
+        // which antialiases the corners without multisampling.
+        const auto segments{static_cast<uint32_t>(std::ceil(2.f * std::sqrt(radius * mDrawData.scale))) + 2};
+        const auto pointCount{4 * (segments + 1)};
+        const auto base{static_cast<uint32_t>(mDrawData.vertices.size())};
+        const Vec2 centers[]{
+            {max.x - radius, max.y - radius},
+            {min.x + radius, max.y - radius},
+            {min.x + radius, min.y + radius},
+            {max.x - radius, min.y + radius}
+        };
+        const Color transparent{color.r, color.g, color.b, 0};
+
+        for (uint32_t corner{}; corner < 4; ++corner)
+            for (uint32_t i{}; i <= segments; ++i)
+            {
+                const float turn{static_cast<float>(corner) + static_cast<float>(i) / static_cast<float>(segments)};
+                const float angle{turn * std::numbers::pi_v<float> / 2.f};
+                const Vec2  direction{std::cos(angle), std::sin(angle)};
+                mDrawData.vertices.push_back({centers[corner] + direction * (radius - halfPixel), white, color});
+                mDrawData.vertices.push_back({centers[corner] + direction * (radius + halfPixel), white, transparent});
+            }
+
+        auto& indices{mDrawData.indices};
+        for (uint32_t i{2}; i < pointCount; ++i)
+            indices.insert(indices.end(), {base, base + (i - 1) * 2, base + i * 2});
+
+        for (uint32_t i{}; i < pointCount; ++i)
+        {
+            const uint32_t inner{base + i * 2};
+            const uint32_t nextInner{base + (i + 1) % pointCount * 2};
+            indices.insert(indices.end(), {inner, inner + 1, nextInner + 1, inner, nextInner + 1, nextInner});
+        }
+    }
+
+    void Painter::DrawString(Vec2 position, std::string_view text, float fontSize, Color color)
+    {
+        const float    scale{mDrawData.scale};
+        const float    toLogical{1.f / scale};
+        const uint32_t pixelSize{details::to_pixel_size(fontSize, scale)};
+        const auto     metrics{mFont.GetMetrics(pixelSize)};
+        const Vec2     origin{std::round(position.x * scale), std::round(position.y * scale + metrics.ascender)};
+        Vec2           pen{origin};
+
+        while (!text.empty())
+        {
+            const auto codepoint{details::next_codepoint(text)};
+            if (codepoint == U'\n')
+            {
+                pen = {origin.x, pen.y + std::round(metrics.lineHeight)};
+                continue;
+            }
+
+            const auto  glyph{mFont.GetGlyph(codepoint, pixelSize)};
+            const auto& atlasRect{glyph.atlasRect};
+            if (atlasRect.width > 0.f)
+            {
+                const Vec2 corner{(pen + glyph.bearing) * toLogical};
+                AddQuad({corner.x, corner.y, atlasRect.width * toLogical, atlasRect.height * toLogical},
+                        ToUv(atlasRect.Position()), ToUv(atlasRect.Position() + atlasRect.Size()), color);
+            }
+            pen.x += glyph.advance;
+        }
+    }
+
+    void Painter::Finish()
+    {
+        if (mDrawData.indices.empty())
+            return;
+
+        mDrawData.commands.push_back({
+            {0.f, 0.f, mDrawData.displaySize.x, mDrawData.displaySize.y},
+            0,
+            static_cast<uint32_t>(mDrawData.indices.size())
+        });
+    }
+
+    const Theme& Painter::GetTheme() const
+    {
+        return mTheme;
+    }
+
+    Vec2 Painter::Snap(Vec2 position) const
+    {
+        const float scale{mDrawData.scale};
+        return {std::round(position.x * scale) / scale, std::round(position.y * scale) / scale};
+    }
+
+    Vec2 Painter::ToUv(Vec2 texel) const
+    {
+        const auto texture{mFont.GetTexture()};
+        return {texel.x / static_cast<float>(texture.width), texel.y / static_cast<float>(texture.height)};
+    }
+
+    void Painter::AddQuad(const Rect& rect, Vec2 uvMin, Vec2 uvMax, Color color)
+    {
+        const auto  base{static_cast<uint32_t>(mDrawData.vertices.size())};
+        const float right{rect.x + rect.width};
+        const float bottom{rect.y + rect.height};
+
+        mDrawData.vertices.push_back({{rect.x, rect.y}, uvMin, color});
+        mDrawData.vertices.push_back({{right, rect.y}, {uvMax.x, uvMin.y}, color});
+        mDrawData.vertices.push_back({{right, bottom}, uvMax, color});
+        mDrawData.vertices.push_back({{rect.x, bottom}, {uvMin.x, uvMax.y}, color});
+        mDrawData.indices.insert(mDrawData.indices.end(), {base, base + 1, base + 2, base, base + 2, base + 3});
+    }
+}
