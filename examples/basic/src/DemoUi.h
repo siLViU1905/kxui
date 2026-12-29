@@ -40,10 +40,12 @@ namespace basic
 
         std::unique_ptr<kxui::Widget> BuildTextPage();
         std::unique_ptr<kxui::Widget> BuildButtonsPage();
+        std::unique_ptr<kxui::Widget> BuildCheckboxesPage();
         std::unique_ptr<kxui::Widget> BuildInputsPage();
         std::unique_ptr<kxui::Widget> BuildSlidersPage();
         std::unique_ptr<kxui::Widget> BuildColorsPage();
         std::unique_ptr<kxui::Widget> BuildImagesPage();
+        std::unique_ptr<kxui::Widget> BuildScrollingPage();
         std::unique_ptr<kxui::Widget> BuildLayoutPage();
         std::unique_ptr<kxui::Widget> BuildDynamicPage();
         std::unique_ptr<kxui::Widget> BuildAnimationPage();
@@ -65,11 +67,11 @@ namespace basic
         kxui::Context&  mContext;
         kxui::TextureId mImage;
 
-        kxui::Row*    mShell{};
-        kxui::Column* mSidebar{};
-        kxui::Column* mPage{};
-        kxui::Label*  mPageTitle{};
-        kxui::Column* mPageContent{};
+        kxui::Row*        mShell{};
+        kxui::Column*     mSidebar{};
+        kxui::Column*     mPage{};
+        kxui::Label*      mPageTitle{};
+        kxui::ScrollView* mPageContent{};
 
         // Bound to widgets of the page that is currently shown.
         kxui::Column*       mLayoutPreview{};

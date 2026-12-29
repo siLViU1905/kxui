@@ -16,6 +16,7 @@ namespace basic
         constexpr kxui::Color kSuccess{58, 166, 104};
         constexpr kxui::Color kDanger{222, 88, 88};
         constexpr size_t      kMaxDynamicItems{7};
+        constexpr float       kFocusMargin{4.f};
 
         struct PanelColors
         {
@@ -98,10 +99,12 @@ namespace basic
         const std::pair<const char*, PageBuilder> pages[]{
             {"Text", &DemoUi::BuildTextPage},
             {"Buttons", &DemoUi::BuildButtonsPage},
+            {"Checkboxes", &DemoUi::BuildCheckboxesPage},
             {"Inputs", &DemoUi::BuildInputsPage},
             {"Sliders", &DemoUi::BuildSlidersPage},
             {"Colors", &DemoUi::BuildColorsPage},
             {"Images", &DemoUi::BuildImagesPage},
+            {"Scrolling", &DemoUi::BuildScrollingPage},
             {"Layout", &DemoUi::BuildLayoutPage},
             {"Dynamic widgets", &DemoUi::BuildDynamicPage},
             {"Animation", &DemoUi::BuildAnimationPage},
@@ -118,8 +121,13 @@ namespace basic
             .Child(kxui::label("kxui demo").FontSize(22.f))
             .Child(details::hint("Tab, Enter and Space work too"))
         };
+        // The margin leaves room for focus rings, which the scroll view would cut off.
+        auto navigation{
+            kxui::column().Padding(details::kFocusMargin).Spacing(8.f).AlignItems(kxui::Align::Stretch)
+        };
         for (const auto& [title, builder] : pages)
-            sidebar.Child(kxui::button(title).OnClick([this, title, builder] { ShowPage(title, builder); }));
+            navigation.Child(kxui::button(title).OnClick([this, title, builder] { ShowPage(title, builder); }));
+        sidebar.Child(kxui::scroll_view(std::move(navigation)).Height(0.f).Grow());
 
         mContext.SetRoot(kxui::row()
             .Bind(mShell)
@@ -133,20 +141,25 @@ namespace basic
                 .Padding(24.f)
                 .Spacing(16.f)
                 .AlignItems(kxui::Align::Stretch)
-                .Child(kxui::label("").Bind(mPageTitle).FontSize(28.f))
-                .Child(kxui::column().Bind(mPageContent).Grow().AlignItems(kxui::Align::Stretch)))
+                .Child(kxui::column()
+                    .Padding(kxui::Edges::symmetric(details::kFocusMargin, 0.f))
+                    .Child(kxui::label("").Bind(mPageTitle).FontSize(28.f)))
+                .Child(kxui::scroll_view(kxui::column()).Bind(mPageContent).Height(0.f).Grow()))
             .Build());
     }
 
     void DemoUi::ShowPage(std::string title, PageBuilder builder)
     {
         mPageTitle->SetText(std::move(title));
-        mPageContent->Clear();
         auto page{(this->*builder)()};
         page->SetGrow(1.f);
         page->FadeIn();
         page->SlideIn({24.f, 0.f});
-        mPageContent->AddChild(std::move(page));
+        mPageContent->SetContent(kxui::column()
+            .Padding(details::kFocusMargin)
+            .AlignItems(kxui::Align::Stretch)
+            .Child(std::move(page))
+            .Build());
     }
 
     std::unique_ptr<kxui::Widget> DemoUi::BuildTextPage()
@@ -227,6 +240,43 @@ namespace basic
             .Child(details::hint("Hover and press a button to see its colors.\n"
                                  "Release outside of it to cancel the click.\n"
                                  "Press Tab or Shift+Tab to move the focus ring, then Enter or Space to click."))
+            .Build();
+    }
+
+    std::unique_ptr<kxui::Widget> DemoUi::BuildCheckboxesPage()
+    {
+        kxui::Label*                 state{};
+        std::vector<kxui::Checkbox*> toppings;
+
+        auto stateLabel{kxui::label("Notifications are on").Bind(state)};
+        auto list{kxui::column().Spacing(8.f)};
+        for (const auto* name : {"Cheese", "Mushrooms", "Olives"})
+            list.Child(kxui::checkbox(name).Bind(toppings.emplace_back()));
+
+        return kxui::column()
+            .Spacing(12.f)
+            .Child(details::heading("OnChange"))
+            .Child(kxui::checkbox("Notifications").Checked().OnChange([state](bool checked)
+            {
+                state->SetText(checked ? "Notifications are on" : "Notifications are off");
+            }))
+            .Child(std::move(stateLabel))
+            .Child(details::heading("Controlling others"))
+            .Child(kxui::checkbox("Everything").OnChange([toppings](bool checked)
+            {
+                for (auto* topping : toppings)
+                    topping->SetChecked(checked);
+            }))
+            .Child(kxui::column().Padding({24.f, 0.f, 0.f, 0.f}).Child(std::move(list)))
+            .Child(details::heading("Connected to the theme"))
+            .Child(kxui::checkbox("Animate controls")
+                .Checked(mContext.GetTheme().interactionDuration > 0.f)
+                .OnChange([this](bool checked)
+                {
+                    auto theme{mContext.GetTheme()};
+                    theme.interactionDuration = checked ? kxui::Theme{}.interactionDuration : 0.f;
+                    ApplyTheme(theme);
+                }))
             .Build();
     }
 
@@ -394,6 +444,40 @@ namespace basic
                 pixels.insert(pixels.end(), {color.r, color.g, color.b, color.a});
             }
         return pixels;
+    }
+
+    std::unique_ptr<kxui::Widget> DemoUi::BuildScrollingPage()
+    {
+        kxui::Label*      clicked{};
+        kxui::ScrollView* view{};
+
+        auto clickedLabel{kxui::label("Nothing clicked yet").Bind(clicked)};
+        auto items{kxui::column().Padding(12.f).Spacing(8.f).AlignItems(kxui::Align::Stretch)};
+        for (int i{1}; i <= 50; ++i)
+            items.Child(kxui::button(std::format("Item {}", i)).OnClick([clicked, i]
+            {
+                clicked->SetText(std::format("Clicked item {}", i));
+            }));
+
+        auto list{
+            kxui::column()
+            .Background({details::kAccent.r, details::kAccent.g, details::kAccent.b, 32}, 8.f)
+            .AlignItems(kxui::Align::Stretch)
+            .Child(kxui::scroll_view(std::move(items)).Bind(view).Height(300.f))
+        };
+        constexpr kxui::Transition glide{.duration = 0.6f, .easing = kxui::Easing::EaseInOut};
+        return kxui::column()
+            .Spacing(12.f)
+            .AlignItems(kxui::Align::Stretch)
+            .Child(details::hint("Use the wheel, drag the bar, or press Tab until the focus leaves the visible part."))
+            .Child(kxui::row()
+                .Spacing(8.f)
+                .Child(kxui::button("To the top").OnClick([view, glide] { view->ScrollTo(0.f, glide); }))
+                .Child(kxui::button("To the end").OnClick([view, glide] { view->ScrollTo(view->GetMaxScroll(), glide); })))
+            .Child(std::move(list))
+            .Child(std::move(clickedLabel))
+            .Child(details::hint("At the end of the list, the wheel scrolls the page if the window is too small for it."))
+            .Build();
     }
 
     std::unique_ptr<kxui::Widget> DemoUi::BuildLayoutPage()

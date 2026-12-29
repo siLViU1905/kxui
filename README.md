@@ -9,7 +9,8 @@ its window, Vulkan device and main loop.
 | `kxui::glfw` | `GlfwPlatform` |
 | `kxui::vulkan` | `VulkanRenderer`, for a render pass or dynamic rendering |
 
-Widgets: `Label`, `Button`, `TextInput`, `Slider`, `ColorPicker`, `Image`, `Row` and `Column`.
+Widgets: `Label`, `Button`, `Checkbox`, `TextInput`, `Slider`, `ColorPicker`, `Image`, `ScrollView`, `Row` and
+`Column`.
 
 Nothing throws. Functions that can fail return `kxui::Result<T>`, an alias for `std::expected<T, kxui::Error>`.
 
