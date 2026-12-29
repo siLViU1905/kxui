@@ -127,3 +127,29 @@ TEST_F(WidgetsTest, TextInputSelectsByDragging)
     mContext->Update();
     EXPECT_EQ(input->GetText(), "x");
 }
+
+TEST(Hsv, RoundTripsColors)
+{
+    for (const auto color : {
+             kxui::Color{255, 0, 0}, kxui::Color{12, 200, 97}, kxui::Color{40, 60, 250, 128}, kxui::Color{90, 90, 90},
+             kxui::Color{0, 0, 0}, kxui::Color{255, 0, 200}
+         })
+        EXPECT_EQ(kxui::to_color(kxui::to_hsv(color), color.a), color);
+}
+
+TEST_F(WidgetsTest, ColorPickerPicksFromTheFieldAndTheHueBar)
+{
+    kxui::ColorPicker* picker{};
+    kxui::Color        reported;
+    Show(kxui::color_picker({255, 255, 255})
+        .Bind(picker)
+        .Size({200.f, 100.f})
+        .OnChange([&](kxui::Color color) { reported = color; })
+        .Build());
+
+    // The hue must survive while the color itself is still white.
+    Drag({190.f, 1.f}, {190.f, 100.f / 3.f});
+    EXPECT_EQ(picker->GetColor(), (kxui::Color{255, 255, 255}));
+    Drag({50.f, 50.f}, {180.f, -20.f});
+    EXPECT_EQ(reported, (kxui::Color{0, 255, 0}));
+}

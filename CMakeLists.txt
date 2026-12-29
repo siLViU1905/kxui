@@ -34,10 +34,12 @@ add_library(kxui_core STATIC
         src/Animation.cpp
         src/Context.cpp
         src/FontAtlas.cpp
+        src/Hsv.cpp
         src/LayoutContext.cpp
         src/Painter.cpp
         src/Utf8.cpp
         src/widgets/Button.cpp
+        src/widgets/ColorPicker.cpp
         src/widgets/Container.cpp
         src/widgets/Control.cpp
         src/widgets/Image.cpp

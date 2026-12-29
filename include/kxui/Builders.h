@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "kxui/widgets/Button.h"
+#include "kxui/widgets/ColorPicker.h"
 #include "kxui/widgets/Image.h"
 #include "kxui/widgets/Label.h"
 #include "kxui/widgets/LinearLayout.h"
@@ -182,6 +183,26 @@ namespace kxui
         }
     };
 
+    class ColorPickerBuilder : public WidgetBuilder<ColorPicker>
+    {
+    public:
+        using WidgetBuilder::WidgetBuilder;
+
+        template<typename Self>
+        Self&& Size(this Self&& self, Vec2 size)
+        {
+            self.mWidget->SetSize(size);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& OnChange(this Self&& self, ColorPicker::OnChange onChange)
+        {
+            self.mWidget->SetOnChange(std::move(onChange));
+            return std::forward<Self>(self);
+        }
+    };
+
     template<std::derived_from<LinearLayout> T>
     class LinearLayoutBuilder : public WidgetBuilder<T>
     {
@@ -274,6 +295,11 @@ namespace kxui
     inline TextInputBuilder text_input(std::string text = {})
     {
         return TextInputBuilder{std::in_place, std::move(text)};
+    }
+
+    inline ColorPickerBuilder color_picker(Color color)
+    {
+        return ColorPickerBuilder{std::in_place, color};
     }
 
     inline LinearLayoutBuilder<Row> row()
