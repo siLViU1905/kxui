@@ -34,6 +34,36 @@ ctest --preset conan-debug
 ./build/Debug/examples/glfw_vulkan/kxui_glfw_vulkan
 ```
 
+## Conan package
+
+Create the package in the local Conan cache. This also runs the tests and the program in `test_package`.
+
+```sh
+conan create . -s build_type=Debug -s compiler.cppstd=23 --build=missing
+```
+
+Every backend is a component, so a project links only what it uses:
+
+```python
+def requirements(self):
+    self.requires("kxui/0.1.0")
+```
+
+```cmake
+find_package(kxui REQUIRED CONFIG)
+target_link_libraries(app PRIVATE kxui::core kxui::glfw kxui::vulkan)
+```
+
+| Option | Values | Default |
+|---|---|---|
+| `glfw`, `vulkan`, `opengl` | `True`, `False` | `True` |
+| `sdl` | `none`, `2`, `3` | `none` |
+
+Vulkan comes from the system and is not part of the package. The profile of the project needs `compiler.cppstd=23`.
+
+To work on kxui and a project that uses it at the same time, run `conan editable add .` here. The project then uses this
+folder directly, and `conan build . -s build_type=Debug -s compiler.cppstd=23` rebuilds the library.
+
 ## Usage
 
 ```cpp
