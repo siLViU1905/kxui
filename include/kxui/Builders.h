@@ -9,6 +9,7 @@
 #include "kxui/Menu.h"
 #include "kxui/widgets/Button.h"
 #include "kxui/widgets/Checkbox.h"
+#include "kxui/widgets/ColorEdit.h"
 #include "kxui/widgets/ColorPicker.h"
 #include "kxui/widgets/Dropdown.h"
 #include "kxui/widgets/Icon.h"
@@ -16,8 +17,10 @@
 #include "kxui/widgets/Label.h"
 #include "kxui/widgets/LinearLayout.h"
 #include "kxui/widgets/MenuBar.h"
+#include "kxui/widgets/NumberInput.h"
 #include "kxui/widgets/ScrollView.h"
 #include "kxui/widgets/Slider.h"
+#include "kxui/widgets/TextArea.h"
 #include "kxui/widgets/TextInput.h"
 
 namespace kxui
@@ -302,6 +305,13 @@ namespace kxui
         using WidgetBuilder::WidgetBuilder;
 
         template<typename Self>
+        Self&& Alpha(this Self&& self, bool enabled = true)
+        {
+            self.mWidget->SetAlphaEnabled(enabled);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
         Self&& Size(this Self&& self, Vec2 size)
         {
             self.mWidget->SetSize(size);
@@ -410,6 +420,102 @@ namespace kxui
             return std::forward<Self>(self).Child(std::unique_ptr<Widget>{child.Build()});
         }
     };
+
+    class NumberInputBuilder : public WidgetBuilder<NumberInput>
+    {
+    public:
+        using WidgetBuilder::WidgetBuilder;
+
+        template<typename Self>
+        Self&& Range(this Self&& self, float min, float max)
+        {
+            self.mWidget->SetRange(min, max);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& Step(this Self&& self, float step)
+        {
+            self.mWidget->SetStep(step);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& Decimals(this Self&& self, int decimals)
+        {
+            self.mWidget->SetDecimals(decimals);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& Width(this Self&& self, float width)
+        {
+            self.mWidget->SetWidth(width);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& OnChange(this Self&& self, NumberInput::OnChange onChange)
+        {
+            self.mWidget->SetOnChange(std::move(onChange));
+            return std::forward<Self>(self);
+        }
+    };
+
+    class TextAreaBuilder : public WidgetBuilder<TextArea>
+    {
+    public:
+        using WidgetBuilder::WidgetBuilder;
+
+        template<typename Self>
+        Self&& Size(this Self&& self, Vec2 size)
+        {
+            self.mWidget->SetSize(size);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& OnChange(this Self&& self, TextArea::OnChange onChange)
+        {
+            self.mWidget->SetOnChange(std::move(onChange));
+            return std::forward<Self>(self);
+        }
+    };
+
+    class ColorEditBuilder : public WidgetBuilder<ColorEdit>
+    {
+    public:
+        using WidgetBuilder::WidgetBuilder;
+
+        template<typename Self>
+        Self&& Alpha(this Self&& self, bool enabled = true)
+        {
+            self.mWidget->SetAlphaEnabled(enabled);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& OnChange(this Self&& self, ColorEdit::OnChange onChange)
+        {
+            self.mWidget->SetOnChange(std::move(onChange));
+            return std::forward<Self>(self);
+        }
+    };
+
+    inline NumberInputBuilder number_input(float value)
+    {
+        return NumberInputBuilder{std::in_place, value};
+    }
+
+    inline TextAreaBuilder text_area(std::string text = {})
+    {
+        return TextAreaBuilder{std::in_place, std::move(text)};
+    }
+
+    inline ColorEditBuilder color_edit(Color color)
+    {
+        return ColorEditBuilder{std::in_place, color};
+    }
 
     class IconBuilder : public WidgetBuilder<Icon>
     {

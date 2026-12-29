@@ -1,5 +1,6 @@
 #pragma once
 
+#include <map>
 #include <memory>
 
 #include "kxui/Context.h"
@@ -55,8 +56,8 @@ namespace kxui
 
         Context&                   mContext;
         GLFWwindow*                mWindow;
-        GLFWcursor*                mHandCursor;
-        GLFWcursor*                mTextCursor;
+        // Shapes without an entry use the default arrow.
+        std::map<CursorShape, GLFWcursor*> mCursors;
         CursorShape                mCursorShape;
         double                     mLastFrameTime;
         std::unique_ptr<Callbacks> mPreviousCallbacks;

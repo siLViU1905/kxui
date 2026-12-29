@@ -89,8 +89,12 @@ namespace kxui
 
     GlfwPlatform::GlfwPlatform(Context& context, GLFWwindow* window) : mContext(context),
                                                                       mWindow(window),
-                                                                      mHandCursor(glfwCreateStandardCursor(GLFW_POINTING_HAND_CURSOR)),
-                                                                      mTextCursor(glfwCreateStandardCursor(GLFW_IBEAM_CURSOR)),
+                                                                      mCursors{
+                                                                          {CursorShape::Hand, glfwCreateStandardCursor(GLFW_POINTING_HAND_CURSOR)},
+                                                                          {CursorShape::Text, glfwCreateStandardCursor(GLFW_IBEAM_CURSOR)},
+                                                                          {CursorShape::ResizeHorizontal, glfwCreateStandardCursor(GLFW_RESIZE_EW_CURSOR)},
+                                                                          {CursorShape::ResizeVertical, glfwCreateStandardCursor(GLFW_RESIZE_NS_CURSOR)}
+                                                                      },
                                                                       mCursorShape(CursorShape::Arrow),
                                                                       mLastFrameTime(glfwGetTime())
     {
@@ -118,7 +122,7 @@ namespace kxui
             glfwSetWindowFocusCallback(mWindow, mPreviousCallbacks->windowFocus);
         }
 
-        for (auto* cursor : {mHandCursor, mTextCursor})
+        for (const auto& [shape, cursor] : mCursors)
             if (cursor)
                 glfwDestroyCursor(cursor);
 
@@ -161,12 +165,8 @@ namespace kxui
         if (shape != mCursorShape)
         {
             mCursorShape = shape;
-            GLFWcursor* cursor{};
-            if (shape == CursorShape::Hand)
-                cursor = mHandCursor;
-            else if (shape == CursorShape::Text)
-                cursor = mTextCursor;
-            glfwSetCursor(mWindow, cursor);
+            const auto cursor{mCursors.find(shape)};
+            glfwSetCursor(mWindow, cursor != mCursors.end() ? cursor->second : nullptr);
         }
     }
 

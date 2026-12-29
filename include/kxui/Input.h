@@ -41,7 +41,9 @@ namespace kxui
     {
         Arrow,
         Hand,
-        Text
+        Text,
+        ResizeHorizontal,
+        ResizeVertical
     };
 
     struct MouseMoved

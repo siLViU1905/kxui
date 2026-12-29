@@ -42,6 +42,7 @@ add_library(kxui_core STATIC
         src/Utf8.cpp
         src/widgets/Button.cpp
         src/widgets/Checkbox.cpp
+        src/widgets/ColorEdit.cpp
         src/widgets/ColorPicker.cpp
         src/widgets/Container.cpp
         src/widgets/Control.cpp
@@ -52,11 +53,14 @@ add_library(kxui_core STATIC
         src/widgets/LinearLayout.cpp
         src/widgets/MenuBar.cpp
         src/widgets/MenuRow.cpp
+        src/widgets/NumberInput.cpp
         src/widgets/OptionItem.cpp
         src/widgets/PopupFrame.cpp
         src/widgets/ScrollBar.cpp
         src/widgets/ScrollView.cpp
         src/widgets/Slider.cpp
+        src/widgets/TextArea.cpp
+        src/widgets/TextAreaContent.cpp
         src/widgets/TextInput.cpp
         src/widgets/TextPosition.cpp
         src/widgets/Widget.cpp

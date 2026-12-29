@@ -1,0 +1,64 @@
+#include "kxui/widgets/TextArea.h"
+
+#include <algorithm>
+
+#include "TextAreaContent.h"
+#include "kxui/Context.h"
+#include "kxui/widgets/ScrollView.h"
+
+namespace kxui
+{
+    TextArea::TextArea(std::string text) : mSize{320.f, 140.f}
+    {
+        auto content{std::make_unique<details::TextAreaContent>(std::move(text))};
+        mContent = content.get();
+        mChildren.push_back(std::make_unique<ScrollView>(std::move(content)));
+        Adopt(*mChildren.front());
+    }
+
+    std::span<const std::unique_ptr<Widget>> TextArea::GetChildren() const
+    {
+        return mChildren;
+    }
+
+    const std::string& TextArea::GetText() const
+    {
+        return mContent->GetText();
+    }
+
+    void TextArea::SetText(std::string text)
+    {
+        mContent->SetText(text);
+    }
+
+    void TextArea::SetSize(Vec2 size)
+    {
+        mSize = size;
+        InvalidateLayout();
+    }
+
+    void TextArea::SetOnChange(OnChange onChange)
+    {
+        mContent->SetOnChange(std::move(onChange));
+    }
+
+    Vec2 TextArea::MeasureContent(const LayoutContext& layout, float maxWidth)
+    {
+        return {std::min(mSize.x, maxWidth), mSize.y};
+    }
+
+    void TextArea::ArrangeContent(const Rect& bounds)
+    {
+        const auto layout{GetContext()->GetLayoutContext()};
+        const Rect inner{bounds.Inset(layout.GetTheme().fieldPadding)};
+        // Measured here because the text wraps at the final width, which can differ from the wanted one.
+        mChildren.front()->Measure(layout, inner.width);
+        mChildren.front()->Arrange(inner);
+    }
+
+    void TextArea::PaintContent(Painter& painter) const
+    {
+        mContent->PaintFrame(painter, GetBounds());
+        mChildren.front()->Paint(painter);
+    }
+}

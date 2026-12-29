@@ -20,6 +20,8 @@ namespace kxui
         // Keeps the alpha of color. Does not call OnChange.
         void  SetColor(Color color);
         void  SetSize(Vec2 size);
+        // Adds a bar for the alpha.
+        void  SetAlphaEnabled(bool enabled);
         // Called when the user picks a color.
         void  SetOnChange(OnChange onChange);
 
@@ -31,15 +33,22 @@ namespace kxui
         bool HandleKey(const KeyPressed& event) override;
 
     private:
-        Rect GetFieldBounds() const;
-        Rect GetHueBounds() const;
-        void Pick(const Hsv& hsv);
+        enum class Part : uint8_t
+        {
+            Field,
+            Hue,
+            Alpha
+        };
+
+        Rect GetPartBounds(Part part) const;
+        void Pick(const Hsv& hsv, uint8_t alpha);
 
         // Kept as HSV because the hue of grays is lost in RGB.
         Hsv      mHsv;
         uint8_t  mAlpha;
         Vec2     mSize;
-        bool     mDraggingHue;
+        bool     mAlphaEnabled;
+        Part     mDragged;
         OnChange mOnChange;
     };
 }

@@ -352,3 +352,83 @@ TEST_F(TextEditorTest, WorksOnWholeWords)
     PressKey(kxui::Key::Left, false, true);
     EXPECT_EQ(mEditor.GetCaret(), 5);
 }
+
+TEST_F(WidgetsTest, NumberInputDragsAndEdits)
+{
+    kxui::NumberInput* input{};
+    float              reported{};
+    Show(kxui::number_input(1.f)
+        .Bind(input)
+        .Range(-5.f, 50.f)
+        .Step(0.5f)
+        .OnChange([&](float value) { reported = value; })
+        .Build());
+
+    Drag({20.f, 10.f}, {30.f, 10.f});
+    EXPECT_FLOAT_EQ(reported, 6.f);
+    Press(kxui::Key::Left);
+    EXPECT_FLOAT_EQ(reported, 5.5f);
+
+    Drag({20.f, 10.f}, {20.f, 10.f});
+    for (const char32_t codepoint : {U'1', U'2', U'.', U'5'})
+        mContext->PushEvent(kxui::TextEntered{codepoint});
+    Press(kxui::Key::Enter);
+    EXPECT_FLOAT_EQ(reported, 12.5f);
+
+    Press(kxui::Key::Enter);
+    mContext->PushEvent(kxui::TextEntered{U'9'});
+    Press(kxui::Key::Escape);
+    EXPECT_FLOAT_EQ(input->GetValue(), 12.5f);
+
+    mContext->PushEvent(kxui::TextEntered{U'9'});
+    mContext->PushEvent(kxui::TextEntered{U'9'});
+    Press(kxui::Key::Tab);
+    mContext->ReleaseInteraction(*input);
+    EXPECT_FLOAT_EQ(input->GetValue(), 50.f);
+}
+
+TEST_F(WidgetsTest, TextAreaEditsAcrossLines)
+{
+    kxui::TextArea* area{};
+    Show(kxui::text_area("first\nsecond").Bind(area).Size({200.f, 60.f}).Build());
+    Press(kxui::Key::Tab);
+    Press(kxui::Key::Up);
+    Press(kxui::Key::End);
+    Press(kxui::Key::Enter);
+    mContext->PushEvent(kxui::TextEntered{U'x'});
+    mContext->Update();
+    EXPECT_EQ(area->GetText(), "first\nx\nsecond");
+
+    Press(kxui::Key::Home);
+    Press(kxui::Key::Backspace);
+    EXPECT_EQ(area->GetText(), "firstx\nsecond");
+    Press(kxui::Key::Down, true);
+    Press(kxui::Key::Delete);
+    // Moving down keeps the horizontal position, which is closest to the third letter here.
+    EXPECT_EQ(area->GetText(), "firstond");
+    Press(kxui::Key::Z, false, true);
+    EXPECT_EQ(area->GetText(), "firstx\nsecond");
+}
+
+TEST_F(WidgetsTest, TextAreaScrollsToTheCaret)
+{
+    Show(kxui::text_area("a long text that has to be wrapped into many lines because it is so long that it does not fit")
+        .Size({120.f, 50.f})
+        .Build());
+    Press(kxui::Key::Tab);
+    Press(kxui::Key::End, false, true);
+    const auto* view{dynamic_cast<kxui::ScrollView*>(mContext->GetRoot()->GetChildren()[0]->GetChildren()[0].get())};
+    ASSERT_TRUE(view);
+    EXPECT_GT(view->GetMaxScroll(), 0.f);
+    EXPECT_NEAR(view->GetScroll(), view->GetMaxScroll(), 1.f);
+}
+
+TEST(Hsv, ParsesHexadecimalColors)
+{
+    EXPECT_EQ(kxui::parse_hex("#1A2B3C"), (kxui::Color{0x1A, 0x2B, 0x3C}));
+    EXPECT_EQ(kxui::parse_hex("f80"), (kxui::Color{0xFF, 0x88, 0x00}));
+    EXPECT_EQ(kxui::parse_hex("#1A2B3C4D"), (kxui::Color{0x1A, 0x2B, 0x3C, 0x4D}));
+    EXPECT_FALSE(kxui::parse_hex("#12345"));
+    EXPECT_FALSE(kxui::parse_hex("zzz"));
+    EXPECT_EQ(kxui::to_hex({1, 2, 255, 16}, true), "#0102FF10");
+}
