@@ -283,9 +283,14 @@ namespace kxui
 
     void Widget::Adopt(Widget& child)
     {
+        Attach(child);
+        InvalidateLayout();
+    }
+
+    void Widget::Attach(Widget& child)
+    {
         child.mParent = this;
         child.SetContext(mContext);
-        InvalidateLayout();
     }
 
     void Widget::Retire(std::unique_ptr<Widget> child)

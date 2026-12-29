@@ -529,3 +529,31 @@ TEST_F(WidgetsTest, SplitterResizesItsAreas)
     EXPECT_FLOAT_EQ(left->GetBounds().width, 50.f);
     EXPECT_FLOAT_EQ(right->GetBounds().x + right->GetBounds().width, 400.f);
 }
+
+TEST_F(WidgetsTest, ListViewOnlyBuildsVisibleRows)
+{
+    size_t          built{};
+    size_t          clicked{};
+    kxui::ListView* list{};
+    Show(kxui::list_view(1'000'000, 20.f, [&](size_t index)
+        {
+            ++built;
+            return kxui::button(std::to_string(index)).OnClick([&clicked, index] { clicked = index; });
+        })
+        .Bind(list)
+        .Height(100.f)
+        .Build());
+    EXPECT_LE(built, 7);
+    EXPECT_FALSE(mContext->Update());
+
+    list->ScrollToRow(500'000);
+    mContext->Update();
+    EXPECT_LE(built, 14);
+    Drag({10.f, 30.f}, {10.f, 30.f});
+    EXPECT_EQ(clicked, 500'001);
+
+    list->SetCount(2);
+    mContext->Update();
+    Drag({10.f, 30.f}, {10.f, 30.f});
+    EXPECT_EQ(clicked, 1);
+}

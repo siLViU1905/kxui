@@ -3,6 +3,7 @@
 #include <concepts>
 #include <memory>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -17,6 +18,7 @@
 #include "kxui/widgets/Image.h"
 #include "kxui/widgets/Label.h"
 #include "kxui/widgets/LinearLayout.h"
+#include "kxui/widgets/ListView.h"
 #include "kxui/widgets/MenuBar.h"
 #include "kxui/widgets/NumberInput.h"
 #include "kxui/widgets/ProgressBar.h"
@@ -688,6 +690,30 @@ namespace kxui
     SplitterBuilder split_column(First first, Second second)
     {
         return SplitterBuilder{std::in_place, Splitter::Direction::Vertical, first.Build(), second.Build()};
+    }
+
+    class ListViewBuilder : public WidgetBuilder<ListView>
+    {
+    public:
+        using WidgetBuilder::WidgetBuilder;
+
+        template<typename Self>
+        Self&& Height(this Self&& self, float height)
+        {
+            self.mWidget->SetHeight(height);
+            return std::forward<Self>(self);
+        }
+    };
+
+    // Calls buildRow with the index of each row that becomes visible. It returns a builder.
+    template<typename BuildRow>
+        requires BuildsWidget<std::invoke_result_t<BuildRow, size_t>>
+    ListViewBuilder list_view(size_t count, float rowHeight, BuildRow buildRow)
+    {
+        return ListViewBuilder{std::in_place, count, rowHeight, [buildRow = std::move(buildRow)](size_t index)
+        {
+            return std::unique_ptr<Widget>{buildRow(index).Build()};
+        }};
     }
 
     class IconBuilder : public WidgetBuilder<Icon>

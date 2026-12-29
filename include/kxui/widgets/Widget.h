@@ -118,6 +118,8 @@ namespace kxui
         void StartAnimating();
 
         void Adopt(Widget& child);
+        // Like Adopt, for children that are created during layout and laid out immediately.
+        void Attach(Widget& child);
         void Retire(std::unique_ptr<Widget> child);
 
     private:
