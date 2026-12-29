@@ -2,7 +2,6 @@
 
 #include <map>
 #include <memory>
-#include <vector>
 
 #include "kxui/Context.h"
 
@@ -48,31 +47,13 @@ namespace kxui
     private:
         struct Callbacks;
 
-        struct ViewportWindow
-        {
-            ViewportId  id{};
-            GLFWwindow* window{};
-            int         x{};
-            int         y{};
-            int         width{};
-            int         height{};
-            double      changeTime{};
-            bool        stale{};
-        };
+        class Windows;
 
         GlfwPlatform(Context& context, GLFWwindow* window);
 
         void       UpdateDesktop();
-        void       OpenWindow(const Viewport& viewport);
-        // Prepares the hints for a window like the main one. Returns true if it needs an OpenGL context.
-        bool       ConfigureContext() const;
-        static void DisableVerticalSync(GLFWwindow* window);
-        void       PlaceWindow(ViewportWindow& target, const Rect& rect);
-        void       AcceptUserChanges(ViewportWindow& target);
         void       ApplyCursor(GLFWwindow* window) const;
-        bool       IsAnyWindow(int attribute) const;
-        bool       IsMousePressed() const;
-        ViewportId FindViewport(GLFWwindow* window) const;
+        bool       IsAnyWindowFocused() const;
         // Screen coordinates per logical unit.
         float      GetScreenScale() const;
         void       HandleCursor(GLFWwindow* window, double x, double y);
@@ -90,15 +71,15 @@ namespace kxui
         static void glfw_character_callback(GLFWwindow* window, unsigned int codepoint);
         static void glfw_window_focus_callback(GLFWwindow* window, int focused);
 
-        Context&                   mContext;
-        GLFWwindow*                mWindow;
+        Context&                           mContext;
+        GLFWwindow*                        mWindow;
         // Shapes without an entry use the default arrow.
         std::map<CursorShape, GLFWcursor*> mCursors;
-        CursorShape                mCursorShape;
-        double                     mLastFrameTime;
-        bool                       mViewportsEnabled{};
-        bool                       mFocusChanged{};
-        std::vector<ViewportWindow> mViewportWindows;
-        std::unique_ptr<Callbacks> mPreviousCallbacks;
+        CursorShape                        mCursorShape;
+        double                             mLastFrameTime;
+        bool                               mFocusChanged;
+        // Null when viewports are not available.
+        std::unique_ptr<Windows>           mWindows;
+        std::unique_ptr<Callbacks>         mPreviousCallbacks;
     };
 }

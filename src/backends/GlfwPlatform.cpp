@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdlib>
 #include <utility>
 #include <optional>
 #include <string>
@@ -10,6 +9,8 @@
 
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
+
+#include "ViewportWindows.h"
 
 namespace kxui
 {
@@ -90,6 +91,132 @@ namespace kxui
         GLFWwindowfocusfun windowFocus{};
     };
 
+    class GlfwPlatform::Windows : public details::WindowSystem
+    {
+    public:
+        explicit Windows(GlfwPlatform& platform) : list(platform.mContext, *this), mPlatform(platform)
+        {
+        }
+
+        void* Open(ViewportKind kind, const details::ScreenRect& rect) override
+        {
+            // Hints are global, so whatever the host set for its own windows must not leak in here.
+            glfwDefaultWindowHints();
+            const bool openGl{ConfigureContext()};
+            glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+            glfwWindowHint(GLFW_DECORATED, GLFW_FALSE);
+            glfwWindowHint(GLFW_FOCUS_ON_SHOW, GLFW_FALSE);
+            glfwWindowHint(GLFW_FLOATING, kind == ViewportKind::Window ? GLFW_FALSE : GLFW_TRUE);
+            glfwWindowHint(GLFW_MOUSE_PASSTHROUGH, kind == ViewportKind::Overlay ? GLFW_TRUE : GLFW_FALSE);
+
+            auto* main{mPlatform.mWindow};
+            auto* window{glfwCreateWindow(rect.width, rect.height, glfwGetWindowTitle(main), nullptr, openGl ? main : nullptr)};
+            glfwDefaultWindowHints();
+            if (!window)
+                return nullptr;
+
+            if (openGl)
+                DisableVerticalSync(window);
+            details::platforms().emplace_back(window, &mPlatform);
+            set_callbacks(window);
+            mPlatform.ApplyCursor(window);
+
+            glfwSetWindowPos(window, rect.x, rect.y);
+            glfwShowWindow(window);
+            // Some window managers ignore the position of a window that is not visible yet.
+            glfwSetWindowPos(window, rect.x, rect.y);
+            return window;
+        }
+
+        void Close(void* window) override
+        {
+            std::erase_if(details::platforms(), [window](const auto& entry) { return entry.first == window; });
+            glfwDestroyWindow(static_cast<GLFWwindow*>(window));
+        }
+
+        void Hide(void* window) override
+        {
+            glfwHideWindow(static_cast<GLFWwindow*>(window));
+        }
+
+        void Move(void* window, int x, int y) override
+        {
+            glfwSetWindowPos(static_cast<GLFWwindow*>(window), x, y);
+        }
+
+        void Resize(void* window, int width, int height) override
+        {
+            glfwSetWindowSize(static_cast<GLFWwindow*>(window), width, height);
+        }
+
+        details::ScreenRect GetPosition(void* window) const override
+        {
+            details::ScreenRect rect;
+            glfwGetWindowPos(static_cast<GLFWwindow*>(window), &rect.x, &rect.y);
+            return rect;
+        }
+
+        bool TakeCloseRequest(void* window) override
+        {
+            auto* handle{static_cast<GLFWwindow*>(window)};
+            if (!glfwWindowShouldClose(handle))
+                return false;
+            glfwSetWindowShouldClose(handle, GLFW_FALSE);
+            return true;
+        }
+
+        bool IsMousePressed() const override
+        {
+            const auto pressed{[](void* window)
+            {
+                return glfwGetMouseButton(static_cast<GLFWwindow*>(window), GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS;
+            }};
+            return pressed(mPlatform.mWindow) || std::ranges::any_of(list.GetWindows(), pressed);
+        }
+
+        double GetTime() const override
+        {
+            return glfwGetTime();
+        }
+
+        float GetScreenScale() const override
+        {
+            return mPlatform.GetScreenScale();
+        }
+
+        details::ViewportWindows list;
+
+    private:
+        // Prepares the hints for a window like the main one. Returns true if it needs an OpenGL context.
+        bool ConfigureContext() const
+        {
+            auto*     main{mPlatform.mWindow};
+            const int api{glfwGetWindowAttrib(main, GLFW_CLIENT_API)};
+            glfwWindowHint(GLFW_CLIENT_API, api);
+            if (api == GLFW_NO_API)
+                return false;
+
+            // Objects can only be shared between contexts of the same kind.
+            for (const int attribute : {
+                     GLFW_CONTEXT_CREATION_API, GLFW_CONTEXT_VERSION_MAJOR, GLFW_CONTEXT_VERSION_MINOR, GLFW_OPENGL_PROFILE,
+                     GLFW_OPENGL_FORWARD_COMPAT
+                 })
+                glfwWindowHint(attribute, glfwGetWindowAttrib(main, attribute));
+            return true;
+        }
+
+        static void DisableVerticalSync(GLFWwindow* window)
+        {
+            // The main window already paces the application. Waiting for every other window too would slow it down.
+            auto* current{glfwGetCurrentContext()};
+            glfwMakeContextCurrent(window);
+            glfwSwapInterval(0);
+            glfwMakeContextCurrent(current);
+        }
+
+        GlfwPlatform& mPlatform;
+    };
+
     GlfwPlatform::GlfwPlatform(Context& context, GLFWwindow* window) : mContext(context),
                                                                       mWindow(window),
                                                                       mCursors{
@@ -99,7 +226,8 @@ namespace kxui
                                                                           {CursorShape::ResizeVertical, glfwCreateStandardCursor(GLFW_RESIZE_NS_CURSOR)}
                                                                       },
                                                                       mCursorShape(CursorShape::Arrow),
-                                                                      mLastFrameTime(glfwGetTime())
+                                                                      mLastFrameTime(glfwGetTime()),
+                                                                      mFocusChanged(false)
     {
         details::platforms().emplace_back(window, this);
         context.SetClipboard({
@@ -125,8 +253,7 @@ namespace kxui
             glfwSetWindowFocusCallback(mWindow, mPreviousCallbacks->windowFocus);
         }
 
-        for (const auto& viewport : mViewportWindows)
-            glfwDestroyWindow(viewport.window);
+        mWindows.reset();
         for (const auto& [shape, cursor] : mCursors)
             if (cursor)
                 glfwDestroyCursor(cursor);
@@ -145,7 +272,8 @@ namespace kxui
             return std::unexpected(Error{ErrorCode::InvalidArgument, "The window already has a GlfwPlatform"});
 
         std::unique_ptr<GlfwPlatform> platform{new GlfwPlatform(context, window)};
-        platform->mViewportsEnabled = options.viewports && glfwGetPlatform() != GLFW_PLATFORM_WAYLAND;
+        if (options.viewports && glfwGetPlatform() != GLFW_PLATFORM_WAYLAND)
+            platform->mWindows = std::make_unique<Windows>(*platform);
         if (options.installCallbacks)
             platform->InstallCallbacks();
         platform->NewFrame();
@@ -165,12 +293,12 @@ namespace kxui
         {
             const float scale{details::get_content_scale(mWindow)};
             mContext.SetDisplay({static_cast<float>(width) / scale, static_cast<float>(height) / scale}, scale);
-            if (mViewportsEnabled)
+            if (mWindows)
                 UpdateDesktop();
         }
 
         // Clicking another window of this application moves the focus, but does not take it away.
-        if (std::exchange(mFocusChanged, false) && !IsAnyWindow(GLFW_FOCUSED))
+        if (std::exchange(mFocusChanged, false) && !IsAnyWindowFocused())
             HandleWindowFocus(false);
 
         const auto shape{mContext.GetCursorShape()};
@@ -178,8 +306,9 @@ namespace kxui
         {
             mCursorShape = shape;
             ApplyCursor(mWindow);
-            for (const auto& viewport : mViewportWindows)
-                ApplyCursor(viewport.window);
+            if (mWindows)
+                for (auto* window : mWindows->list.GetWindows())
+                    ApplyCursor(static_cast<GLFWwindow*>(window));
         }
     }
 
@@ -224,171 +353,21 @@ namespace kxui
 
     void GlfwPlatform::UpdateViewports()
     {
-        std::erase_if(mViewportWindows, [](const ViewportWindow& target)
-        {
-            if (!target.stale)
-                return false;
-            std::erase_if(details::platforms(), [&target](const auto& entry) { return entry.first == target.window; });
-            glfwDestroyWindow(target.window);
-            return true;
-        });
-
-        const auto viewports{mContext.GetViewports()};
-        for (auto& target : mViewportWindows)
-            if (!std::ranges::contains(viewports, target.id, &Viewport::id))
-            {
-                target.stale = true;
-                glfwHideWindow(target.window);
-            }
-
-        for (const auto& viewport : viewports)
-        {
-            const auto found{std::ranges::find(mViewportWindows, viewport.id, &ViewportWindow::id)};
-            if (found != mViewportWindows.end())
-                PlaceWindow(*found, viewport.rect);
-            else
-                OpenWindow(viewport);
-        }
-
-        for (auto& target : mViewportWindows)
-            if (!target.stale)
-                AcceptUserChanges(target);
+        if (mWindows)
+            mWindows->list.Update();
     }
 
     GLFWwindow* GlfwPlatform::GetWindow(ViewportId id) const
     {
         if (id == ViewportId::Main)
             return mWindow;
-        const auto found{std::ranges::find(mViewportWindows, id, &ViewportWindow::id)};
-        return found != mViewportWindows.end() ? found->window : nullptr;
+        return mWindows ? static_cast<GLFWwindow*>(mWindows->list.FindWindow(id)) : nullptr;
     }
 
-    void GlfwPlatform::OpenWindow(const Viewport& viewport)
+    bool GlfwPlatform::IsAnyWindowFocused() const
     {
-        const bool window{viewport.kind == ViewportKind::Window};
-
-        // Hints are global, so whatever the host set for its own windows must not leak in here.
-        glfwDefaultWindowHints();
-        const bool openGl{ConfigureContext()};
-        glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
-        glfwWindowHint(GLFW_DECORATED, GLFW_FALSE);
-        glfwWindowHint(GLFW_FOCUS_ON_SHOW, GLFW_FALSE);
-        glfwWindowHint(GLFW_FLOATING, window ? GLFW_FALSE : GLFW_TRUE);
-        glfwWindowHint(GLFW_MOUSE_PASSTHROUGH, viewport.kind == ViewportKind::Overlay ? GLFW_TRUE : GLFW_FALSE);
-
-        const float scale{GetScreenScale()};
-        const int   width{std::max(1, static_cast<int>(std::lround(viewport.rect.width * scale)))};
-        const int   height{std::max(1, static_cast<int>(std::lround(viewport.rect.height * scale)))};
-        auto*       handle{glfwCreateWindow(width, height, glfwGetWindowTitle(mWindow), nullptr, openGl ? mWindow : nullptr)};
-        glfwDefaultWindowHints();
-        if (!handle)
-            return;
-        if (openGl)
-            DisableVerticalSync(handle);
-
-        details::platforms().emplace_back(handle, this);
-        set_callbacks(handle);
-        ApplyCursor(handle);
-
-        auto& target{mViewportWindows.emplace_back(ViewportWindow{.id = viewport.id, .window = handle})};
-        PlaceWindow(target, viewport.rect);
-        glfwShowWindow(handle);
-        // Some window managers ignore the position of a window that is not visible yet.
-        glfwSetWindowPos(handle, target.x, target.y);
-    }
-
-    bool GlfwPlatform::ConfigureContext() const
-    {
-        const int api{glfwGetWindowAttrib(mWindow, GLFW_CLIENT_API)};
-        glfwWindowHint(GLFW_CLIENT_API, api);
-        if (api == GLFW_NO_API)
-            return false;
-
-        // Objects can only be shared between contexts of the same kind.
-        for (const int attribute : {
-                 GLFW_CONTEXT_CREATION_API, GLFW_CONTEXT_VERSION_MAJOR, GLFW_CONTEXT_VERSION_MINOR, GLFW_OPENGL_PROFILE,
-                 GLFW_OPENGL_FORWARD_COMPAT
-             })
-            glfwWindowHint(attribute, glfwGetWindowAttrib(mWindow, attribute));
-        return true;
-    }
-
-    void GlfwPlatform::DisableVerticalSync(GLFWwindow* window)
-    {
-        // The main window already paces the application. Waiting for every other window too would slow it down.
-        auto* current{glfwGetCurrentContext()};
-        glfwMakeContextCurrent(window);
-        glfwSwapInterval(0);
-        glfwMakeContextCurrent(current);
-    }
-
-    void GlfwPlatform::PlaceWindow(ViewportWindow& target, const Rect& rect)
-    {
-        const float scale{GetScreenScale()};
-        const Vec2  position{(rect.Position() + mContext.GetMainWindowPosition()) * scale};
-        const int   x{static_cast<int>(std::lround(position.x))};
-        const int   y{static_cast<int>(std::lround(position.y))};
-        const int   width{std::max(1, static_cast<int>(std::lround(rect.width * scale)))};
-        const int   height{std::max(1, static_cast<int>(std::lround(rect.height * scale)))};
-
-        if (width != target.width || height != target.height)
-            glfwSetWindowSize(target.window, width, height);
-        if (x != target.x || y != target.y)
-            glfwSetWindowPos(target.window, x, y);
-        else if (width == target.width && height == target.height)
-            return;
-
-        target.x = x;
-        target.y = y;
-        target.width = width;
-        target.height = height;
-        target.changeTime = glfwGetTime();
-    }
-
-    void GlfwPlatform::AcceptUserChanges(ViewportWindow& target)
-    {
-        // Window managers apply positions with a delay, which must not be mistaken for a move by the user.
-        constexpr double kSettleTime{0.25};
-        constexpr int    kTolerance{1};
-
-        if (glfwWindowShouldClose(target.window))
-        {
-            glfwSetWindowShouldClose(target.window, GLFW_FALSE);
-            mContext.NotifyViewportClosed(target.id);
-            return;
-        }
-
-        int x{};
-        int y{};
-        glfwGetWindowPos(target.window, &x, &y);
-        const bool moved{std::abs(x - target.x) > kTolerance || std::abs(y - target.y) > kTolerance};
-        if (!moved || IsMousePressed() || glfwGetTime() - target.changeTime < kSettleTime)
-            return;
-
-        target.x = x;
-        target.y = y;
-        const Vec2 desktop{Vec2{static_cast<float>(x), static_cast<float>(y)} * (1.f / GetScreenScale())};
-        mContext.NotifyViewportMoved(target.id, desktop - mContext.GetMainWindowPosition());
-    }
-
-    bool GlfwPlatform::IsAnyWindow(int attribute) const
-    {
-        return glfwGetWindowAttrib(mWindow, attribute) || std::ranges::any_of(mViewportWindows, [attribute](const auto& target)
-        {
-            return glfwGetWindowAttrib(target.window, attribute) != 0;
-        });
-    }
-
-    bool GlfwPlatform::IsMousePressed() const
-    {
-        const auto pressed{[](GLFWwindow* window) { return glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS; }};
-        return pressed(mWindow) || std::ranges::any_of(mViewportWindows, pressed, &ViewportWindow::window);
-    }
-
-    ViewportId GlfwPlatform::FindViewport(GLFWwindow* window) const
-    {
-        const auto found{std::ranges::find(mViewportWindows, window, &ViewportWindow::window)};
-        return found != mViewportWindows.end() ? found->id : ViewportId::Main;
+        const auto focused{[](void* window) { return glfwGetWindowAttrib(static_cast<GLFWwindow*>(window), GLFW_FOCUSED) != 0; }};
+        return focused(mWindow) || (mWindows && std::ranges::any_of(mWindows->list.GetWindows(), focused));
     }
 
     void GlfwPlatform::HandleCursor(GLFWwindow* window, double x, double y)
@@ -406,7 +385,7 @@ namespace kxui
         glfwGetWindowPos(mWindow, &mainX, &mainY);
         glfwGetWindowPos(window, &windowX, &windowY);
         const Vec2 screen{static_cast<float>(windowX - mainX + x), static_cast<float>(windowY - mainY + y)};
-        mContext.PushEvent(MouseMoved{screen * (1.f / GetScreenScale()), FindViewport(window)});
+        mContext.PushEvent(MouseMoved{screen * (1.f / GetScreenScale()), mWindows->list.FindViewport(window)});
     }
 
     void GlfwPlatform::HandleCursorPosition(double x, double y)
@@ -531,7 +510,9 @@ namespace kxui
             self->mPreviousCallbacks->cursorEnter(window, entered);
         if (entered == GLFW_FALSE)
         {
-            self->mContext.PushEvent(MouseLeftWindow{self->FindViewport(window)});
+            self->mContext.PushEvent(MouseLeftWindow{
+                self->mWindows ? self->mWindows->list.FindViewport(window) : ViewportId::Main
+            });
             return;
         }
 

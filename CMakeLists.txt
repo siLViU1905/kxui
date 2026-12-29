@@ -41,6 +41,7 @@ add_library(kxui_core STATIC
         src/Painter.cpp
         src/TextEditor.cpp
         src/Utf8.cpp
+        src/backends/ViewportWindows.cpp
         src/widgets/Button.cpp
         src/widgets/Checkbox.cpp
         src/widgets/Collapsible.cpp
