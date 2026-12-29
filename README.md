@@ -53,4 +53,20 @@ auto renderer{kxui::VulkanRenderer::create(info)};
 `Context::Update` returns false when nothing changed, so an application that only draws UI can skip the frame. It can
 also wait for events instead of polling, except while `Context::IsAnimating` returns true. `Context::GetWaitTimeout`
 limits the wait when a tooltip is about to show.
+### Windows outside of the main window
+
+Floating dock windows and popups can leave the main window, like the viewports of Dear ImGui. Set `instance` and
+`createSurface` in `VulkanRendererInfo`, then add this after submitting the main frame:
+
+```cpp
+(*platform)->UpdateViewports();
+(*renderer)->RenderViewports((*context)->GetViewports());
+```
+
+Keep polling while `VulkanRenderer::NeedsViewportRedraw` returns true. To turn viewports off, set
+`GlfwPlatformOptions::viewports` to false. They are not available when GLFW runs on Wayland, because Wayland does not let
+applications position their windows. Everything then stays inside the main window.
+
+`DockArea::SaveLayout` and `DockArea::LoadLayout` convert the arrangement of the panels to text and back.
+
 `examples/basic` is a demo of every widget and layout feature, similar to the Dear ImGui demo window.

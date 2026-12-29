@@ -70,7 +70,7 @@ namespace basic
         if (!image)
             return std::unexpected(image.error());
 
-        const DemoUi demo{**context, *image};
+        const DemoUi demo{**context, *image, assets.parent_path() / "dock_layout.txt"};
 
         while ((*window)->IsOpen())
         {

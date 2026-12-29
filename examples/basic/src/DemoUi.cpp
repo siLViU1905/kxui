@@ -90,7 +90,8 @@ namespace basic
         }
     }
 
-    DemoUi::DemoUi(kxui::Context& context, kxui::TextureId image) : mContext(context), mImage(image)
+    DemoUi::DemoUi(kxui::Context& context, kxui::TextureId image, std::filesystem::path layoutPath)
+        : mContext(context), mImage(image), mLayoutPath(std::move(layoutPath))
     {
         BuildShell();
         ApplyPanelColors();

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <string>
@@ -17,8 +18,8 @@ namespace basic
         static constexpr uint32_t kImageWidth{192};
         static constexpr uint32_t kImageHeight{128};
 
-        // The texture holds the pixels from make_image_pixels.
-        DemoUi(kxui::Context& context, kxui::TextureId image);
+        // The texture holds the pixels from make_image_pixels. The dock layout is stored in layoutPath.
+        DemoUi(kxui::Context& context, kxui::TextureId image, std::filesystem::path layoutPath);
 
         static std::vector<uint8_t> make_image_pixels();
 
@@ -74,6 +75,7 @@ namespace basic
 
         kxui::Context&  mContext;
         kxui::TextureId mImage;
+        std::filesystem::path mLayoutPath;
 
         kxui::Row*        mShell{};
         kxui::Column*     mSidebar{};

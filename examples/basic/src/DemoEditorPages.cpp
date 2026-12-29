@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <format>
+#include <fstream>
 #include <iterator>
 #include <utility>
 
@@ -41,6 +42,12 @@ namespace basic
                     .icon = IconId::Folder, .expanded = true
                 }
             };
+        }
+
+        std::string read_text(const std::filesystem::path& path)
+        {
+            std::ifstream file{path};
+            return {std::istreambuf_iterator<char>{file}, {}};
         }
 
         auto make_transform_row(const char* name, float value)
@@ -225,8 +232,11 @@ namespace basic
 
     std::unique_ptr<kxui::Widget> DemoUi::BuildDockingPage()
     {
-        kxui::Label* inspected{};
-        auto         inspector{
+        kxui::Label*    inspected{};
+        kxui::Label*    status{};
+        kxui::DockArea* docking{};
+        auto            statusLabel{details::note("").Bind(status)};
+        auto            inspector{
             kxui::column()
             .Spacing(8.f)
             .Child(kxui::label("Nothing selected").Bind(inspected))
@@ -236,6 +246,7 @@ namespace basic
 
         auto area{
             kxui::dock_area()
+            .Bind(docking)
             .Panel("Viewport", kxui::image(mImage, {288.f, 192.f}), {.closable = false})
             .Panel("Hierarchy", kxui::tree_view(details::make_scene()).OnSelect([inspected](uint64_t id)
             {
@@ -247,11 +258,31 @@ namespace basic
             .Panel("Inspector", std::move(inspector), {.floating = kxui::Rect{330.f, 50.f, 220.f, 190.f}})
         };
 
+        const auto defaultLayout{docking->SaveLayout()};
+        if (const auto saved{details::read_text(mLayoutPath)}; !saved.empty())
+            status->SetText(docking->LoadLayout(saved) ? "Restored the saved layout" : "The saved layout is broken");
+
         return kxui::column()
             .Spacing(12.f)
             .AlignItems(kxui::Align::Stretch)
-            .Child(details::note("Drag a tab onto a marker to dock it, or drop it anywhere else to make it float. Floating "
-                                 "windows move by the space next to their tabs and resize at their edges."))
+            .Child(details::note("Drag a tab onto a marker to dock it, or drop it anywhere else to make it float, even outside "
+                                 "of this window. Floating windows move by the space next to their tabs and resize at "
+                                 "their edges."))
+            .Child(kxui::row()
+                .Spacing(8.f)
+                .AlignItems(kxui::Align::Center)
+                .Child(kxui::button("Save layout").OnClick([this, docking, status]
+                {
+                    std::ofstream file{mLayoutPath};
+                    file << docking->SaveLayout();
+                    status->SetText(file ? "Saved. The layout comes back the next time you open this page."
+                                         : "Could not write the layout file");
+                }))
+                .Child(kxui::button("Reset").OnClick([docking, status, defaultLayout]
+                {
+                    status->SetText(docking->LoadLayout(defaultLayout) ? "Back to the default layout" : "");
+                }))
+                .Child(std::move(statusLabel).Grow()))
             .Child(std::move(area).Grow())
             .Build();
     }
