@@ -220,15 +220,15 @@ TEST_F(WidgetsTest, CheckboxToggles)
     EXPECT_EQ(changes, 2);
 }
 
-TEST_F(WidgetsTest, WrapsTextAtSpacesAndInsideLongWords)
+TEST_F(WidgetsTest, WrapsTextOnlyAtSpaces)
 {
     const auto  layout{mContext->GetLayoutContext()};
     const float width{layout.MeasureText("aaa bbb", 16.f).x};
     EXPECT_EQ(layout.WrapText("aaa bbb", 16.f, width), "aaa bbb");
     EXPECT_EQ(layout.WrapText("aaa bbb", 16.f, width - 1.f), "aaa\nbbb");
     EXPECT_EQ(layout.WrapText("aaa bbb aaa bbb\naaa", 16.f, width), "aaa bbb\naaa bbb\naaa");
-    EXPECT_EQ(layout.WrapText("aaaaaa", 16.f, layout.MeasureText("aaa", 16.f).x), "aaa\naaa");
-    EXPECT_EQ(layout.WrapText("ab", 16.f, 0.f), "a\nb");
+    EXPECT_EQ(layout.WrapText("aaaaaaaaaa b c", 16.f, layout.MeasureText("aaa", 16.f).x), "aaaaaaaaaa\nb c");
+    EXPECT_EQ(layout.WrapText("ab c", 16.f, 0.f), "ab\nc");
 }
 
 TEST_F(WidgetsTest, WrappedLabelsPushTheFollowingWidgetsDown)

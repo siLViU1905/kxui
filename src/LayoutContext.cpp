@@ -62,11 +62,6 @@ namespace kxui
                     result[*lastSpace] = '\n';
                     startLine(lineWidth - widthUpToSpace);
                 }
-                if (lineWidth > 0.f && lineWidth + advance > limit)
-                {
-                    result += '\n';
-                    startLine(0.f);
-                }
             }
 
             lineWidth += advance;
