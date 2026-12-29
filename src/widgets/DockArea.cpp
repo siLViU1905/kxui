@@ -24,13 +24,14 @@ namespace kxui
         constexpr float kDropRatio{0.5f};
         constexpr float kMinRatio{0.05f};
         constexpr Vec2  kFloatingSize{320.f, 240.f};
+        constexpr float kDefaultWindowOffset{40.f};
         // How much of a floating window always stays inside the area.
         constexpr float kMinVisible{40.f};
 
         constexpr std::array kDockSides{DockSide::Center, DockSide::Left, DockSide::Right, DockSide::Top, DockSide::Bottom};
     }
 
-    DockArea::DockArea() : mRoot(std::make_unique<Node>()), mDragged(nullptr), mDragViewport(ViewportId::Main)
+    DockArea::DockArea() : mRoot(std::make_unique<Node>()), mDragged(nullptr), mDragViewport(ViewportId::Main), mWindowsOnly(false)
     {
     }
 
@@ -38,7 +39,7 @@ namespace kxui
 
     bool DockArea::IsOpaque() const
     {
-        return true;
+        return !mWindowsOnly;
     }
 
     std::span<const std::unique_ptr<Widget>> DockArea::GetChildren() const
@@ -55,7 +56,7 @@ namespace kxui
             if (const auto* window{FindWindow(*child)}; !window || !window->IsDetached())
                 if (auto* hit{child->HitTest(position)})
                     return hit;
-        return this;
+        return mWindowsOnly ? nullptr : this;
     }
 
     Widget* DockArea::HitTestViewport(ViewportId id, Vec2 position)
@@ -148,6 +149,12 @@ namespace kxui
 
         const auto* leaf{FindLeaf(*panel)};
         return !visit_leaves(mRoot.get(), [leaf](const Node& candidate) { return &candidate == leaf; });
+    }
+
+    void DockArea::SetWindowsOnly(bool windowsOnly)
+    {
+        mWindowsOnly = windowsOnly;
+        InvalidatePaint();
     }
 
     void DockArea::SetOnClose(OnClose onClose)
@@ -271,7 +278,8 @@ namespace kxui
         };
 
         painter.PushClip(GetBounds());
-        PaintNode(painter, *mRoot);
+        if (!mWindowsOnly)
+            PaintNode(painter, *mRoot);
         for (const auto& window : mWindows)
             if (!window.IsDetached())
             {
@@ -483,7 +491,8 @@ namespace kxui
         for (auto window{mWindows.rbegin()}; window != mWindows.rend(); ++window)
             if ((window->root.get() != own || own->panels.size() > 1) && visit_leaves(window->root.get(), visit))
                 return result;
-        visit_leaves(mRoot.get(), visit);
+        if (!mWindowsOnly)
+            visit_leaves(mRoot.get(), visit);
         return result;
     }
 
@@ -513,6 +522,11 @@ namespace kxui
 
         const auto* neighbor{FindPanel(options.relativeTo)};
         auto*       leaf{neighbor && neighbor != &panel ? FindLeaf(*neighbor) : nullptr};
+        if (!leaf && mWindowsOnly)
+        {
+            OpenWindow(panel, {details::kDefaultWindowOffset, details::kDefaultWindowOffset, details::kFloatingSize.x, details::kFloatingSize.y});
+            return;
+        }
         if (!leaf)
         {
             InsertInto(mRoot, mRoot.get(), panel, options.side, options.ratio);

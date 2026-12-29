@@ -827,3 +827,28 @@ TEST_F(WidgetsTest, ReportsWhenTextIsWanted)
     mContext->Update();
     EXPECT_EQ(input->GetText(), "a\xC8\x99");
 }
+
+TEST_F(WidgetsTest, WindowsOnlyDockAreaLeavesTheRestFree)
+{
+    kxui::DockArea* area{};
+    mContext->SetDisplay({800.f, 600.f}, 1.f);
+    mContext->SetRoot(kxui::dock_area()
+        .Bind(area)
+        .WindowsOnly()
+        .Panel("Tool", kxui::label("Tool"), {.floating = kxui::Rect{100.f, 100.f, 200.f, 150.f}})
+        .Panel("Other", kxui::label("Other"))
+        .Build());
+    mContext->Update();
+    EXPECT_TRUE(area->IsFloating("Other"));
+
+    mContext->PushEvent(kxui::MouseMoved{{200.f, 200.f}});
+    mContext->Update();
+    EXPECT_TRUE(mContext->WantsMouse());
+    mContext->PushEvent(kxui::MouseMoved{{700.f, 500.f}});
+    mContext->Update();
+    EXPECT_FALSE(mContext->WantsMouse());
+
+    // The center of the area would be a docking marker otherwise.
+    Drag({130.f, 120.f}, {400.f, 300.f});
+    EXPECT_TRUE(area->IsFloating("Tool"));
+}

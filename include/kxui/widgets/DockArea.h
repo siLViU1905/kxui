@@ -71,6 +71,10 @@ namespace kxui
         // become tabs of the main area. Changes nothing when the text is invalid.
         Result<void> LoadLayout(std::string_view layout);
 
+        // Only shows floating windows. The area itself is invisible, lets the mouse through and accepts no panels, so it
+        // can cover an application that draws its own interface.
+        void SetWindowsOnly(bool windowsOnly);
+
         // Called after the user closed a panel.
         void SetOnClose(OnClose onClose);
 
@@ -182,6 +186,7 @@ namespace kxui
         // Shows the dragged title outside of the main window.
         ViewportId                           mDragViewport;
         Vec2                                 mMainWindowPosition;
+        bool                                 mWindowsOnly;
         OnClose                              mOnClose;
     };
 }

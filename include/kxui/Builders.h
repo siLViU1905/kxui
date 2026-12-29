@@ -729,6 +729,14 @@ namespace kxui
             return std::forward<Self>(self);
         }
 
+        // Has to come before the panels.
+        template<typename Self>
+        Self&& WindowsOnly(this Self&& self)
+        {
+            self.mWidget->SetWindowsOnly(true);
+            return std::forward<Self>(self);
+        }
+
         template<typename Self>
         Self&& OnClose(this Self&& self, DockArea::OnClose onClose)
         {
