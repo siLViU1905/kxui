@@ -18,6 +18,7 @@
 #include "kxui/widgets/ColorPicker.h"
 #include "kxui/widgets/DockArea.h"
 #include "kxui/widgets/Dropdown.h"
+#include "kxui/widgets/Grid.h"
 #include "kxui/widgets/Icon.h"
 #include "kxui/widgets/Image.h"
 #include "kxui/widgets/Label.h"
@@ -405,8 +406,8 @@ namespace kxui
         }
     };
 
-    template<std::derived_from<LinearLayout> T>
-    class LinearLayoutBuilder : public WidgetBuilder<T>
+    template<std::derived_from<Container> T>
+    class ContainerBuilder : public WidgetBuilder<T>
     {
     public:
         using WidgetBuilder<T>::WidgetBuilder;
@@ -423,6 +424,33 @@ namespace kxui
             self.mWidget->SetPadding(padding);
             return std::forward<Self>(self);
         }
+
+        template<typename Self>
+        Self&& Background(this Self&& self, Color color, float radius = 0.f)
+        {
+            self.mWidget->SetBackground(color, radius);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& Child(this Self&& self, std::unique_ptr<Widget> child)
+        {
+            self.mWidget->AddChild(std::move(child));
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self, BuildsWidget Builder>
+        Self&& Child(this Self&& self, Builder child)
+        {
+            return std::forward<Self>(self).Child(std::unique_ptr<Widget>{child.Build()});
+        }
+    };
+
+    template<std::derived_from<LinearLayout> T>
+    class LinearLayoutBuilder : public ContainerBuilder<T>
+    {
+    public:
+        using ContainerBuilder<T>::ContainerBuilder;
 
         template<typename Self>
         Self&& Spacing(this Self&& self, float spacing)
@@ -458,27 +486,46 @@ namespace kxui
             self.mWidget->SetLayoutTransition(transition);
             return std::forward<Self>(self);
         }
+    };
+
+    class GridBuilder : public ContainerBuilder<Grid>
+    {
+    public:
+        using ContainerBuilder::ContainerBuilder;
 
         template<typename Self>
-        Self&& Background(this Self&& self, Color color, float radius = 0.f)
+        Self&& Spacing(this Self&& self, float spacing)
         {
-            self.mWidget->SetBackground(color, radius);
+            return std::forward<Self>(self).Spacing(Vec2{spacing, spacing});
+        }
+
+        // Distance between columns and between rows.
+        template<typename Self>
+        Self&& Spacing(this Self&& self, Vec2 spacing)
+        {
+            self.mWidget->SetSpacing(spacing);
             return std::forward<Self>(self);
         }
 
         template<typename Self>
-        Self&& Child(this Self&& self, std::unique_ptr<Widget> child)
+        Self&& AlignItems(this Self&& self, Align align)
         {
-            self.mWidget->AddChild(std::move(child));
+            self.mWidget->SetAlign(align);
             return std::forward<Self>(self);
-        }
-
-        template<typename Self, BuildsWidget Builder>
-        Self&& Child(this Self&& self, Builder child)
-        {
-            return std::forward<Self>(self).Child(std::unique_ptr<Widget>{child.Build()});
         }
     };
+
+    // A form has two columns, {0.f, 1.f}: the labels take what they need and the fields share the rest.
+    inline GridBuilder grid(std::vector<float> columns)
+    {
+        return GridBuilder{std::in_place, std::move(columns)};
+    }
+
+    // As many equal columns as fit, each at least this wide.
+    inline GridBuilder tile_grid(float minColumnWidth)
+    {
+        return GridBuilder{std::in_place, minColumnWidth};
+    }
 
     class NumberInputBuilder : public WidgetBuilder<NumberInput>
     {

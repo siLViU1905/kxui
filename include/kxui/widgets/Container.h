@@ -30,6 +30,8 @@ namespace kxui
         void PaintContent(Painter& painter) const override;
         bool AnimateContent(float deltaTime) override;
 
+        std::vector<Widget*> GetVisibleChildren() const;
+
     private:
         std::vector<std::unique_ptr<Widget>> mChildren;
         Edges                                mPadding;

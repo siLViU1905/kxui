@@ -86,6 +86,15 @@ namespace kxui
         InvalidateLayout();
     }
 
+    std::vector<Widget*> Container::GetVisibleChildren() const
+    {
+        std::vector<Widget*> result;
+        for (const auto& child : GetChildren())
+            if (child->IsVisible())
+                result.push_back(child.get());
+        return result;
+    }
+
     const Edges& Container::GetPadding() const
     {
         return mPadding;

@@ -1159,3 +1159,64 @@ TEST_F(WidgetsTest, ScrollBarsMakeRoomForEachOther)
     EXPECT_FLOAT_EQ(view->GetMaxScroll(), 7.f);
     EXPECT_FLOAT_EQ(view->GetMaxHorizontalScroll(), 500.f - (view->GetBounds().width - 12.f));
 }
+
+TEST_F(WidgetsTest, GridsAlignColumnsAcrossRows)
+{
+    constexpr kxui::TextureId texture{7};
+    std::vector<kxui::Image*> cells(4);
+    mContext->SetRoot(kxui::grid({0.f, 1.f, 3.f})
+        .Padding(10.f)
+        .Spacing({10.f, 5.f})
+        .Child(kxui::image(texture, {50.f, 20.f}).Bind(cells[0]))
+        .Child(kxui::image(texture, {10.f, 40.f}).Bind(cells[1]))
+        .Child(kxui::image(texture, {10.f, 10.f}).Bind(cells[2]))
+        .Child(kxui::image(texture, {90.f, 20.f}).Bind(cells[3]))
+        .Build());
+    mContext->Update();
+
+    // 400 minus padding, two gaps and the first column leaves 270, split one to three.
+    EXPECT_EQ(cells[0]->GetBounds(), (kxui::Rect{10.f, 20.f, 90.f, 20.f}));
+    EXPECT_EQ(cells[1]->GetBounds(), (kxui::Rect{110.f, 10.f, 67.5f, 40.f}));
+    EXPECT_EQ(cells[2]->GetBounds(), (kxui::Rect{187.5f, 25.f, 202.5f, 10.f}));
+    EXPECT_EQ(cells[3]->GetBounds(), (kxui::Rect{10.f, 55.f, 90.f, 20.f}));
+
+    cells[1]->SetVisible(false);
+    mContext->Update();
+    EXPECT_FLOAT_EQ(cells[3]->GetBounds().x, 10.f + 50.f + 10.f + 310.f / 4.f + 10.f);
+}
+
+TEST_F(WidgetsTest, TileGridsUseAsManyColumnsAsFit)
+{
+    constexpr kxui::TextureId texture{7};
+    std::vector<kxui::Image*> tiles(5);
+    auto                      grid{kxui::tile_grid(100.f).Spacing(20.f)};
+    for (auto& tile : tiles)
+        grid.Child(kxui::image(texture, {10.f, 30.f}).Bind(tile));
+    mContext->SetRoot(kxui::scroll_view(std::move(grid)).Build());
+
+    mContext->SetDisplay({400.f + 12.f, 300.f}, 1.f);
+    mContext->Update();
+    EXPECT_FLOAT_EQ(tiles[2]->GetBounds().y, 0.f);
+    EXPECT_FLOAT_EQ(tiles[3]->GetBounds().y, 50.f);
+    EXPECT_FLOAT_EQ(tiles[3]->GetBounds().x, 0.f);
+
+    mContext->SetDisplay({240.f, 300.f}, 1.f);
+    mContext->Update();
+    EXPECT_FLOAT_EQ(tiles[1]->GetBounds().y, 0.f);
+    EXPECT_FLOAT_EQ(tiles[2]->GetBounds().y, 50.f);
+    EXPECT_FLOAT_EQ(tiles[4]->GetBounds().y, 100.f);
+
+    mContext->SetDisplay({50.f, 300.f}, 1.f);
+    mContext->Update();
+    EXPECT_FLOAT_EQ(tiles[4]->GetBounds().y, 200.f);
+}
+
+TEST_F(WidgetsTest, TileGridsStayInOneRowWhenTheWidthIsUnlimited)
+{
+    kxui::ScrollView* view{};
+    auto              grid{kxui::tile_grid(100.f).Padding(5.f)};
+    for (int i{}; i < 8; ++i)
+        grid.Child(kxui::image(kxui::TextureId{7}, {10.f, 30.f}));
+    Show(kxui::scroll_view(std::move(grid)).Bind(view).Horizontal().Build());
+    EXPECT_FLOAT_EQ(view->GetMaxHorizontalScroll(), 810.f - view->GetBounds().width);
+}

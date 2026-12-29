@@ -176,15 +176,6 @@ namespace kxui
         }
     }
 
-    std::vector<Widget*> LinearLayout::GetVisibleChildren() const
-    {
-        std::vector<Widget*> result;
-        for (const auto& child : GetChildren())
-            if (child->IsVisible())
-                result.push_back(child.get());
-        return result;
-    }
-
     float LinearLayout::Main(Vec2 size) const
     {
         return mAxis == Axis::Horizontal ? size.x : size.y;
