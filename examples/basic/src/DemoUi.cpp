@@ -39,6 +39,8 @@ namespace basic
             theme.thumb = {255, 255, 255};
             theme.field = {255, 255, 255};
             theme.fieldBorder = {190, 197, 214};
+            theme.popup = {255, 255, 255};
+            theme.popupBorder = {200, 206, 221};
             return theme;
         }
 
@@ -100,6 +102,7 @@ namespace basic
             {"Text", &DemoUi::BuildTextPage},
             {"Buttons", &DemoUi::BuildButtonsPage},
             {"Checkboxes", &DemoUi::BuildCheckboxesPage},
+            {"Dropdowns", &DemoUi::BuildDropdownsPage},
             {"Inputs", &DemoUi::BuildInputsPage},
             {"Sliders", &DemoUi::BuildSlidersPage},
             {"Colors", &DemoUi::BuildColorsPage},
@@ -185,6 +188,9 @@ namespace basic
                 .Child(kxui::label("Danger").TextColor(details::kDanger)))
             .Child(details::heading("UTF-8 and line breaks"))
             .Child(kxui::label("Română: ăâîșț ĂÂÎȘȚ\nΕλληνικά, Кириллица, 12 € ± 5 %"))
+            .Child(details::heading("Wrapping"))
+            .Child(kxui::label("Labels wrap at the available width. Make the window narrower to watch this paragraph "
+                               "use more lines and push everything below it down."))
             .Child(details::heading("Changing text"))
             .Child(kxui::label("This label can change").Bind(editable))
         };
@@ -277,6 +283,39 @@ namespace basic
                     theme.interactionDuration = checked ? kxui::Theme{}.interactionDuration : 0.f;
                     ApplyTheme(theme);
                 }))
+            .Build();
+    }
+
+    std::unique_ptr<kxui::Widget> DemoUi::BuildDropdownsPage()
+    {
+        std::vector<std::string> numbers;
+        for (int i{1}; i <= 40; ++i)
+            numbers.push_back(std::format("Option {}", i));
+
+        kxui::Label* order{};
+        auto         orderLabel{kxui::label("Nothing ordered yet").Bind(order)};
+
+        return kxui::column()
+            .Spacing(12.f)
+            .Child(details::heading("OnChange"))
+            .Child(kxui::dropdown({"Coffee", "Tea", "Hot chocolate"})
+                .Placeholder("Choose a drink")
+                .OnChange([order](size_t index)
+                {
+                    constexpr const char* drinks[]{"Coffee", "Tea", "Hot chocolate"};
+                    order->SetText(std::format("{}, coming right up", drinks[index]));
+                }))
+            .Child(std::move(orderLabel))
+            .Child(details::heading("Many options"))
+            .Child(kxui::dropdown(std::move(numbers)).Selected(24).Width(200.f))
+            .Child(details::heading("Connected to the theme"))
+            .Child(kxui::dropdown({"Dark", "Light"}).Selected(mLightTheme ? 1 : 0).OnChange([this](size_t index)
+            {
+                mLightTheme = index == 1;
+                ApplyTheme(mLightTheme ? details::make_light_theme() : kxui::Theme{});
+            }))
+            .Child(details::hint("Enter opens the list, the arrows move through it and Escape closes it. The arrows also "
+                                 "change a closed dropdown."))
             .Build();
     }
 

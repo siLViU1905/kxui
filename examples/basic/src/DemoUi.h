@@ -41,6 +41,7 @@ namespace basic
         std::unique_ptr<kxui::Widget> BuildTextPage();
         std::unique_ptr<kxui::Widget> BuildButtonsPage();
         std::unique_ptr<kxui::Widget> BuildCheckboxesPage();
+        std::unique_ptr<kxui::Widget> BuildDropdownsPage();
         std::unique_ptr<kxui::Widget> BuildInputsPage();
         std::unique_ptr<kxui::Widget> BuildSlidersPage();
         std::unique_ptr<kxui::Widget> BuildColorsPage();
