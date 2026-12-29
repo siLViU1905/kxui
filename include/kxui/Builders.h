@@ -120,6 +120,13 @@ namespace kxui
         }
 
         template<typename Self>
+        Self&& Font(this Self&& self, FontId font)
+        {
+            self.mWidget->SetFont(font);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
         Self&& TextColor(this Self&& self, Color color)
         {
             self.mWidget->SetColor(color);

@@ -125,6 +125,12 @@ namespace kxui
         return mVisible && !mLeaving;
     }
 
+    void Widget::RevealInAncestors(const Rect& area, const Transition& transition)
+    {
+        for (auto* ancestor{mParent}; ancestor; ancestor = ancestor->mParent)
+            ancestor->Reveal(area, transition);
+    }
+
     const std::string& Widget::GetTooltip() const
     {
         return mTooltip;

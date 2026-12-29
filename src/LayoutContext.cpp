@@ -13,12 +13,12 @@ namespace kxui
     {
     }
 
-    Vec2 LayoutContext::MeasureText(std::string_view text, float fontSize) const
+    Vec2 LayoutContext::MeasureText(std::string_view text, float fontSize, FontId font) const
     {
-        return mFont.MeasureText(text, details::to_pixel_size(fontSize, mScale)) * (1.f / mScale);
+        return mFont.MeasureText(text, details::to_pixel_size(fontSize, mScale), font) * (1.f / mScale);
     }
 
-    std::string LayoutContext::WrapText(std::string_view text, float fontSize, float maxWidth) const
+    std::string LayoutContext::WrapText(std::string_view text, float fontSize, float maxWidth, FontId font) const
     {
         // Absorbs rounding, so that text measured at its own width does not wrap.
         constexpr float kTolerance{0.01f};
@@ -48,7 +48,7 @@ namespace kxui
                 continue;
             }
 
-            const float advance{mFont.GetGlyph(codepoint, pixelSize).advance};
+            const float advance{mFont.GetGlyph(codepoint, pixelSize, font).advance};
             if (lineWidth + advance > limit)
             {
                 if (codepoint == U' ')

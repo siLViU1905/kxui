@@ -2,14 +2,15 @@
 
 namespace kxui
 {
-    Label::Label(std::string text) : mText(std::move(text)), mWrap(true)
+    Label::Label(std::string text) : mText(std::move(text)), mFont(FontId::Default), mWrap(true)
     {
     }
 
     void Label::PaintContent(Painter& painter) const
     {
         const auto& theme{painter.GetTheme()};
-        painter.DrawString(GetBounds().Position(), mLines, mFontSize.value_or(theme.fontSize), mColor.value_or(theme.text));
+        painter.DrawString(GetBounds().Position(), mLines, mFontSize.value_or(theme.fontSize), mColor.value_or(theme.text),
+                           mFont);
     }
 
     const std::string& Label::GetText() const
@@ -32,6 +33,12 @@ namespace kxui
         InvalidateLayout();
     }
 
+    void Label::SetFont(FontId font)
+    {
+        mFont = font;
+        InvalidateLayout();
+    }
+
     void Label::SetColor(std::optional<Color> color)
     {
         mColor = color;
@@ -47,7 +54,7 @@ namespace kxui
     Vec2 Label::MeasureContent(const LayoutContext& layout, float maxWidth)
     {
         const float fontSize{mFontSize.value_or(layout.GetTheme().fontSize)};
-        mLines = mWrap ? layout.WrapText(mText, fontSize, maxWidth) : mText;
-        return layout.MeasureText(mLines, fontSize);
+        mLines = mWrap ? layout.WrapText(mText, fontSize, maxWidth, mFont) : mText;
+        return layout.MeasureText(mLines, fontSize, mFont);
     }
 }

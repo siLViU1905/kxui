@@ -55,6 +55,10 @@ namespace kxui
 
         static Result<std::unique_ptr<Context>> create(ContextOptions options);
 
+        Result<FontId> LoadFont(const std::filesystem::path& path);
+        // Supplies characters that other fonts lack, such as emoji or an icon font.
+        Result<void>   AddFallbackFont(const std::filesystem::path& path);
+
         void    SetRoot(std::unique_ptr<Widget> root);
         Widget* GetRoot() const;
 

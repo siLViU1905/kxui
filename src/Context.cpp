@@ -67,6 +67,16 @@ namespace kxui
         return std::unique_ptr<Context>{new Context(std::move(*font), options.theme)};
     }
 
+    Result<FontId> Context::LoadFont(const std::filesystem::path& path)
+    {
+        return mFont->AddFont(path);
+    }
+
+    Result<void> Context::AddFallbackFont(const std::filesystem::path& path)
+    {
+        return mFont->AddFallback(path).transform([this] { mLayoutDirty = true; });
+    }
+
     void Context::SetRoot(std::unique_ptr<Widget> root)
     {
         if (mRoot)
@@ -323,7 +333,8 @@ namespace kxui
 
         mPaintDirty = true;
         for (auto* widget : {previous, next})
-            if (widget)
+            // The first handler may have removed the second widget.
+            if (widget && widget->mContext == this)
                 widget->HandleInteractionChanged();
     }
 
@@ -548,11 +559,8 @@ namespace kxui
 
     void Context::RevealFocus(const Transition& transition)
     {
-        if (!mFocused)
-            return;
-
-        for (auto* ancestor{mFocused->GetParent()}; ancestor; ancestor = ancestor->GetParent())
-            ancestor->Reveal(mFocused->GetBounds(), transition);
+        if (mFocused)
+            mFocused->RevealInAncestors(mFocused->GetBounds(), transition);
     }
 
     void Context::Retire(std::unique_ptr<Widget> widget)

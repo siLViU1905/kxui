@@ -133,7 +133,7 @@ namespace kxui
             mDrawData.indices.insert(mDrawData.indices.end(), {i, i + 1, i + 3, i, i + 3, i + 2});
     }
 
-    void Painter::DrawString(Vec2 position, std::string_view text, float fontSize, Color color)
+    void Painter::DrawString(Vec2 position, std::string_view text, float fontSize, Color color, FontId font)
     {
         color = Fade(color);
         if (color.a == 0)
@@ -144,7 +144,7 @@ namespace kxui
         const float    scale{mDrawData.scale};
         const float    toLogical{1.f / scale};
         const uint32_t pixelSize{details::to_pixel_size(fontSize, scale)};
-        const auto     metrics{mFont.GetMetrics(pixelSize)};
+        const auto     metrics{mFont.GetMetrics(pixelSize, font)};
         const Vec2     origin{std::round(position.x * scale), std::round(position.y * scale + metrics.ascender)};
         const float    clipTop{mClips.back().y * scale};
         const float    clipBottom{(mClips.back().y + mClips.back().height) * scale};
@@ -162,7 +162,7 @@ namespace kxui
             if (pen.y - metrics.ascender > clipBottom)
                 return;
             const bool  above{pen.y - metrics.ascender + metrics.lineHeight < clipTop};
-            const auto  glyph{mFont.GetGlyph(codepoint, pixelSize)};
+            const auto  glyph{mFont.GetGlyph(codepoint, pixelSize, font)};
             const auto& atlasRect{glyph.atlasRect};
             if (atlasRect.width > 0.f && !above)
             {

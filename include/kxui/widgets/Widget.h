@@ -53,6 +53,9 @@ namespace kxui
         // False while hidden or being removed.
         bool IsReachable() const;
 
+        // Asks every scrolling ancestor to bring area into view.
+        void RevealInAncestors(const Rect& area, const Transition& transition = {});
+
         // Shown when the pointer rests on the widget.
         const std::string& GetTooltip() const;
         void               SetTooltip(std::string tooltip);

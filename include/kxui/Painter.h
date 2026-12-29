@@ -22,7 +22,8 @@ namespace kxui
         void DrawImage(const Rect& rect, TextureId texture, Color tint = {255, 255, 255});
         // Extends past both ends by half the width, so that connected lines leave no gap.
         void DrawLine(Vec2 from, Vec2 to, float width, Color color);
-        void DrawString(Vec2 position, std::string_view text, float fontSize, Color color);
+        void DrawString(Vec2 position, std::string_view text, float fontSize, Color color,
+                        FontId font = FontId::Default);
         void Finish();
 
         // Moves and fades everything drawn until the matching PopLayer. Layers combine when nested.

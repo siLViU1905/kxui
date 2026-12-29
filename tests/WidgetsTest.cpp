@@ -290,3 +290,16 @@ TEST_F(WidgetsTest, DropdownHandlerMayReplaceTheTree)
     EXPECT_FALSE(mContext->HasPopup());
     EXPECT_FALSE(mContext->WantsKeyboard());
 }
+
+TEST_F(WidgetsTest, LoadsMoreFonts)
+{
+    const auto font{mContext->LoadFont(KXUI_TEST_FONT)};
+    ASSERT_TRUE(font);
+    EXPECT_NE(*font, kxui::FontId::Default);
+    EXPECT_FALSE(mContext->LoadFont("missing.ttf"));
+    EXPECT_TRUE(mContext->AddFallbackFont(KXUI_TEST_FONT));
+
+    kxui::Label* label{};
+    Show(kxui::label("Text").Font(*font).Bind(label).Build());
+    EXPECT_GT(label->GetBounds().width, 0.f);
+}

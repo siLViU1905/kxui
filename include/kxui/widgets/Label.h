@@ -16,6 +16,7 @@ namespace kxui
         void               SetText(std::string text);
         // Unset values follow the theme.
         void               SetFontSize(std::optional<float> fontSize);
+        void               SetFont(FontId font);
         void               SetColor(std::optional<Color> color);
         // On by default. Without wrapping, long text is as wide as it needs to be.
         void               SetWrap(bool wrap);
@@ -29,6 +30,7 @@ namespace kxui
         std::string          mLines;
         std::optional<float> mFontSize;
         std::optional<Color> mColor;
+        FontId               mFont;
         bool                 mWrap;
     };
 }

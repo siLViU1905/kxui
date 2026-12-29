@@ -51,7 +51,6 @@ namespace kxui
                              mShelfX(0),
                              mShelfY(0),
                              mShelfHeight(0),
-                             mSelectedSize(0),
                              mVersion(1)
     {
         Allocate(details::kWhiteBlockSize, details::kWhiteBlockSize);
@@ -63,54 +62,83 @@ namespace kxui
 
     Result<std::unique_ptr<FontAtlas>> FontAtlas::create(const std::filesystem::path& path)
     {
-        auto data{details::read_file(path)};
-        if (!data)
-            return std::unexpected(std::move(data.error()));
-
         std::unique_ptr<FontAtlas> atlas{new FontAtlas()};
-        atlas->mFontData = std::move(*data);
 
         FT_Library library{};
         if (FT_Init_FreeType(&library))
             return std::unexpected(Error{ErrorCode::FontLoadFailed, "Cannot initialize FreeType"});
         atlas->mLibrary.reset(library);
 
-        FT_Face    face{};
-        const auto error{
-            FT_New_Memory_Face(library, reinterpret_cast<const FT_Byte*>(atlas->mFontData.data()),
-                               static_cast<FT_Long>(atlas->mFontData.size()), 0, &face)
-        };
-        if (error)
-            return std::unexpected(Error{ErrorCode::FontLoadFailed, std::format("{} is not a usable font", path.string())});
-        atlas->mFace.reset(face);
-
-        if (!FT_IS_SCALABLE(face))
-            return std::unexpected(Error{ErrorCode::FontLoadFailed, std::format("{} is not scalable", path.string())});
-
+        if (auto font{atlas->AddFont(path)}; !font)
+            return std::unexpected(std::move(font.error()));
         return atlas;
     }
 
-    Glyph FontAtlas::GetGlyph(char32_t codepoint, uint32_t pixelSize)
+    Result<FontId> FontAtlas::AddFont(const std::filesystem::path& path)
     {
-        const uint64_t key{static_cast<uint64_t>(pixelSize) << 32 | codepoint};
+        constexpr size_t kMaxFonts{256};
+        if (mFonts.size() == kMaxFonts)
+            return std::unexpected(Error{ErrorCode::FontLoadFailed, "Too many fonts"});
+
+        return LoadFont(path).transform([this](Font font)
+        {
+            mFonts.push_back(std::move(font));
+            return static_cast<FontId>(mFonts.size() - 1);
+        });
+    }
+
+    Result<void> FontAtlas::AddFallback(const std::filesystem::path& path)
+    {
+        return LoadFont(path).transform([this](Font font)
+        {
+            mFallbacks.push_back(std::move(font));
+            // Characters that were missing until now may exist in the new font.
+            mGlyphs.clear();
+        });
+    }
+
+    Result<FontAtlas::Font> FontAtlas::LoadFont(const std::filesystem::path& path) const
+    {
+        auto data{details::read_file(path)};
+        if (!data)
+            return std::unexpected(std::move(data.error()));
+
+        Font font;
+        font.data = std::move(*data);
+
+        FT_Face face{};
+        if (FT_New_Memory_Face(mLibrary.get(), reinterpret_cast<const FT_Byte*>(font.data.data()),
+                               static_cast<FT_Long>(font.data.size()), 0, &face))
+            return std::unexpected(Error{ErrorCode::FontLoadFailed, std::format("{} is not a usable font", path.string())});
+        font.face.reset(face);
+
+        if (!FT_IS_SCALABLE(face))
+            return std::unexpected(Error{ErrorCode::FontLoadFailed, std::format("{} is not scalable", path.string())});
+        return font;
+    }
+
+    Glyph FontAtlas::GetGlyph(char32_t codepoint, uint32_t pixelSize, FontId font)
+    {
+        const uint64_t key{static_cast<uint64_t>(font) << 56 | static_cast<uint64_t>(pixelSize) << 32 | codepoint};
         if (const auto found{mGlyphs.find(key)}; found != mGlyphs.end())
             return found->second;
 
-        return mGlyphs.emplace(key, Rasterize(codepoint, pixelSize)).first->second;
+        return mGlyphs.emplace(key, Rasterize(codepoint, pixelSize, font)).first->second;
     }
 
-    FontMetrics FontAtlas::GetMetrics(uint32_t pixelSize)
+    FontMetrics FontAtlas::GetMetrics(uint32_t pixelSize, FontId font)
     {
-        if (!SelectSize(pixelSize))
+        auto& selected{mFonts[static_cast<size_t>(font)]};
+        if (!selected.SelectSize(pixelSize))
             return {};
 
-        const auto& metrics{mFace->size->metrics};
+        const auto& metrics{selected.face->size->metrics};
         return {static_cast<float>(metrics.ascender) / 64.f, static_cast<float>(metrics.height) / 64.f};
     }
 
-    Vec2 FontAtlas::MeasureText(std::string_view text, uint32_t pixelSize)
+    Vec2 FontAtlas::MeasureText(std::string_view text, uint32_t pixelSize, FontId font)
     {
-        const float lineHeight{GetMetrics(pixelSize).lineHeight};
+        const float lineHeight{GetMetrics(pixelSize, font).lineHeight};
         Vec2        size{0.f, lineHeight};
         float       lineWidth{};
 
@@ -123,7 +151,7 @@ namespace kxui
                 size.y += lineHeight;
                 continue;
             }
-            lineWidth += GetGlyph(codepoint, pixelSize).advance;
+            lineWidth += GetGlyph(codepoint, pixelSize, font).advance;
             size.x = std::max(size.x, lineWidth);
         }
         return size;
@@ -140,23 +168,40 @@ namespace kxui
         return {mPixels, details::kAtlasWidth, mHeight, mVersion};
     }
 
-    bool FontAtlas::SelectSize(uint32_t pixelSize)
+    bool FontAtlas::Font::SelectSize(uint32_t pixelSize)
     {
-        if (mSelectedSize == pixelSize)
+        if (selectedSize == pixelSize)
             return true;
-        if (FT_Set_Pixel_Sizes(mFace.get(), 0, pixelSize))
+        if (FT_Set_Pixel_Sizes(face.get(), 0, pixelSize))
             return false;
 
-        mSelectedSize = pixelSize;
+        selectedSize = pixelSize;
         return true;
     }
 
-    Glyph FontAtlas::Rasterize(char32_t codepoint, uint32_t pixelSize)
+    FontAtlas::Font& FontAtlas::FindFont(char32_t codepoint, FontId font)
     {
-        if (!SelectSize(pixelSize) || FT_Load_Char(mFace.get(), codepoint, FT_LOAD_RENDER | FT_LOAD_TARGET_LIGHT))
+        auto& selected{mFonts[static_cast<size_t>(font)]};
+        if (FT_Get_Char_Index(selected.face.get(), codepoint))
+            return selected;
+
+        const auto fallback{
+            std::ranges::find_if(mFallbacks, [codepoint](const Font& candidate)
+            {
+                return FT_Get_Char_Index(candidate.face.get(), codepoint) != 0;
+            })
+        };
+        return fallback != mFallbacks.end() ? *fallback : selected;
+    }
+
+    Glyph FontAtlas::Rasterize(char32_t codepoint, uint32_t pixelSize, FontId font)
+    {
+        auto& selected{FindFont(codepoint, font)};
+        if (!selected.SelectSize(pixelSize) ||
+            FT_Load_Char(selected.face.get(), codepoint, FT_LOAD_RENDER | FT_LOAD_TARGET_LIGHT))
             return {};
 
-        const auto& slot{*mFace->glyph};
+        const auto& slot{*selected.face->glyph};
         const auto& bitmap{slot.bitmap};
 
         Glyph glyph;

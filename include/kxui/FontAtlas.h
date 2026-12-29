@@ -30,6 +30,12 @@ namespace kxui
         float lineHeight{};
     };
 
+    // Returned by Context::LoadFont.
+    enum class FontId : uint8_t
+    {
+        Default = 0
+    };
+
     // Rasterizes glyphs the first time they are used and grows when it runs out of space.
     class FontAtlas
     {
@@ -39,9 +45,13 @@ namespace kxui
 
         static Result<std::unique_ptr<FontAtlas>> create(const std::filesystem::path& path);
 
-        Glyph       GetGlyph(char32_t codepoint, uint32_t pixelSize);
-        FontMetrics GetMetrics(uint32_t pixelSize);
-        Vec2        MeasureText(std::string_view text, uint32_t pixelSize);
+        Result<FontId> AddFont(const std::filesystem::path& path);
+        // Used for characters that the selected font does not have.
+        Result<void>   AddFallback(const std::filesystem::path& path);
+
+        Glyph       GetGlyph(char32_t codepoint, uint32_t pixelSize, FontId font = FontId::Default);
+        FontMetrics GetMetrics(uint32_t pixelSize, FontId font = FontId::Default);
+        Vec2        MeasureText(std::string_view text, uint32_t pixelSize, FontId font = FontId::Default);
 
         Vec2        GetWhitePixel() const;
         FontTexture GetTexture() const;
@@ -59,20 +69,29 @@ namespace kxui
 
         FontAtlas();
 
-        bool                SelectSize(uint32_t pixelSize);
-        Glyph               Rasterize(char32_t codepoint, uint32_t pixelSize);
+        struct Font
+        {
+            std::vector<std::byte>                    data;
+            std::unique_ptr<FT_FaceRec_, FaceDeleter> face;
+            uint32_t                                  selectedSize{};
+
+            bool SelectSize(uint32_t pixelSize);
+        };
+
+        Result<Font>        LoadFont(const std::filesystem::path& path) const;
+        Font&               FindFont(char32_t codepoint, FontId font);
+        Glyph               Rasterize(char32_t codepoint, uint32_t pixelSize, FontId font);
         std::optional<Rect> Allocate(uint32_t width, uint32_t height);
 
-        std::vector<std::byte>                           mFontData;
         std::unique_ptr<FT_LibraryRec_, LibraryDeleter>  mLibrary;
-        std::unique_ptr<FT_FaceRec_, FaceDeleter>        mFace;
+        std::vector<Font>                                mFonts;
+        std::vector<Font>                                mFallbacks;
         std::unordered_map<uint64_t, Glyph>              mGlyphs;
         std::vector<uint8_t>                             mPixels;
         uint32_t                                         mHeight;
         uint32_t                                         mShelfX;
         uint32_t                                         mShelfY;
         uint32_t                                         mShelfHeight;
-        uint32_t                                         mSelectedSize;
         uint64_t                                         mVersion;
     };
 }
