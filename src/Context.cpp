@@ -17,7 +17,7 @@ namespace kxui
 
         void collect_focusable(Widget& widget, std::vector<Widget*>& result)
         {
-            if (!widget.IsReachable())
+            if (!widget.IsReachable() || !widget.IsEnabled())
                 return;
             if (widget.IsFocusable())
                 result.push_back(&widget);
@@ -228,7 +228,7 @@ namespace kxui
     CursorShape Context::GetCursorShape() const
     {
         const auto* widget{mPressed ? mPressed : mHovered};
-        return widget ? widget->GetCursorShape() : CursorShape::Arrow;
+        return widget && widget->IsEnabled() ? widget->GetCursorShape() : CursorShape::Arrow;
     }
 
     void Context::SetDesktop(Vec2 mainWindowPosition, std::vector<Rect> monitors)
@@ -537,7 +537,7 @@ namespace kxui
         if (button == MouseButton::Right && mMousePosition)
         {
             for (auto* widget{mHovered}; widget; widget = widget->GetParent())
-                if (const auto onContextMenu{widget->mOnContextMenu})
+                if (const auto onContextMenu{widget->mOnContextMenu}; onContextMenu && widget->IsEnabled())
                 {
                     onContextMenu(*mMousePosition);
                     break;
@@ -547,7 +547,7 @@ namespace kxui
             return;
 
         TrackClicks();
-        SetInteraction(mPressed, mHovered && mHovered->IsInteractive() ? mHovered : nullptr);
+        SetInteraction(mPressed, mHovered && mHovered->IsInteractive() && mHovered->IsEnabled() ? mHovered : nullptr);
         PrepareDrag();
         if (!mPressed || mPressed->IsFocusable())
             SetFocus(mPressed, false);
@@ -574,7 +574,8 @@ namespace kxui
 
             auto* source{std::exchange(mDragCandidate, nullptr)};
             for (; source && !mDragPayload; source = source->GetParent())
-                mDragPayload = source->StartDrag(mDragStart);
+                if (source->IsEnabled())
+                    mDragPayload = source->StartDrag(mDragStart);
             if (!mDragPayload)
                 return;
 
@@ -602,7 +603,7 @@ namespace kxui
 
         mMouseViewport = FindViewportAt(*mMousePosition);
         for (auto* widget{FindHovered()}; widget; widget = widget->GetParent())
-            if (const auto area{widget->GetDropArea(*mDragPayload, *mMousePosition)})
+            if (const auto area{widget->GetDropArea(*mDragPayload, *mMousePosition)}; area && widget->IsEnabled())
             {
                 mDropTarget = widget;
                 mDropArea = *area;

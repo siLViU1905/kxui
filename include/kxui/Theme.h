@@ -10,6 +10,7 @@ namespace kxui
         float buttonRadius{6.f};
         float fieldRadius{6.f};
         float focusRingWidth{2.f};
+        float disabledOpacity{0.4f};
         // Seconds a control takes to react to hover, press and focus. Zero turns the animation off.
         float interactionDuration{0.12f};
         // Seconds the pointer has to rest on a widget before its tooltip shows.

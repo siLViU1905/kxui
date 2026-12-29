@@ -55,7 +55,7 @@ namespace kxui
         for (const auto& child : mChildren | std::views::reverse)
             if (const auto* window{FindWindow(*child)}; !window || !window->IsDetached())
                 if (auto* hit{child->HitTest(position)})
-                    return hit;
+                    return IsEnabled() ? hit : this;
         return mWindowsOnly ? nullptr : this;
     }
 
@@ -64,7 +64,7 @@ namespace kxui
         for (const auto& child : mChildren | std::views::reverse)
             if (const auto* window{FindWindow(*child)}; window && window->viewport == id)
                 if (auto* hit{child->HitTest(position)})
-                    return hit;
+                    return IsEnabled() ? hit : this;
         return nullptr;
     }
 

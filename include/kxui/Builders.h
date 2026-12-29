@@ -87,6 +87,13 @@ namespace kxui
         }
 
         template<typename Self>
+        Self&& Enabled(this Self&& self, bool enabled)
+        {
+            self.mWidget->SetEnabled(enabled);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
         Self&& Tooltip(this Self&& self, std::string tooltip)
         {
             self.mWidget->SetTooltip(std::move(tooltip));

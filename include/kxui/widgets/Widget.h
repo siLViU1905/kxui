@@ -65,6 +65,11 @@ namespace kxui
         // Asks every scrolling ancestor to bring area into view.
         void RevealInAncestors(const Rect& area, const Transition& transition = {});
 
+        // A disabled widget and everything inside of it is faded and ignores input, apart from tooltips. False when an
+        // ancestor is disabled as well.
+        bool IsEnabled() const;
+        void SetEnabled(bool enabled);
+
         // Shown when the pointer rests on the widget.
         const std::string& GetTooltip() const;
         void               SetTooltip(std::string tooltip);
@@ -169,6 +174,7 @@ namespace kxui
         Animated<Vec2>  mOffset;
         bool            mArranged;
         bool            mVisible;
+        bool            mEnabled;
         bool            mLeaving;
 
         std::string               mTooltip;

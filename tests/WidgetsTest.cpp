@@ -999,3 +999,37 @@ TEST_F(ViewportTest, DragsPayloadsBetweenWindows)
     EXPECT_EQ(dropped, 5);
     EXPECT_EQ(mContext->GetViewports().size(), 1);
 }
+
+TEST_F(WidgetsTest, DisabledWidgetsIgnoreInput)
+{
+    int              clicks{};
+    kxui::Column*    group{};
+    kxui::TextInput* input{};
+    Show(kxui::column()
+        .Child(kxui::column()
+            .Bind(group)
+            .Child(kxui::button("Inside").OnClick([&] { ++clicks; }))
+            .Child(kxui::text_input().Bind(input)))
+        .Child(kxui::button("Outside").OnClick([&] { clicks += 100; }))
+        .Build());
+    Press(kxui::Key::Tab);
+    Press(kxui::Key::Tab);
+    EXPECT_TRUE(mContext->WantsText());
+
+    group->SetEnabled(false);
+    EXPECT_FALSE(input->IsEnabled());
+    EXPECT_FALSE(mContext->WantsKeyboard());
+    Drag({10.f, 10.f}, {10.f, 10.f});
+    EXPECT_EQ(clicks, 0);
+    // The application below the interface must not get the click either.
+    EXPECT_TRUE(mContext->WantsMouse());
+    EXPECT_EQ(mContext->GetCursorShape(), kxui::CursorShape::Arrow);
+    EXPECT_LT(mContext->GetDrawData().vertices.front().color.a, 255);
+    Press(kxui::Key::Tab);
+    Press(kxui::Key::Enter);
+    EXPECT_EQ(clicks, 100);
+
+    group->SetEnabled(true);
+    Drag({10.f, 10.f}, {10.f, 10.f});
+    EXPECT_EQ(clicks, 101);
+}

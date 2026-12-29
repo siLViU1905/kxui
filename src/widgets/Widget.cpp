@@ -14,6 +14,7 @@ namespace kxui
                        mOffset(Vec2{}),
                        mArranged(false),
                        mVisible(true),
+                       mEnabled(true),
                        mLeaving(false)
     {
     }
@@ -38,7 +39,10 @@ namespace kxui
         if (!mVisible || mOpacity.Get() <= 0.f)
             return;
 
-        painter.PushLayer(mOffset.Get(), mOpacity.Get());
+        // Disabled widgets inside of a disabled one must not fade twice.
+        const bool  fades{!mEnabled && (!mParent || mParent->IsEnabled())};
+        const float opacity{mOpacity.Get() * (fades ? painter.GetTheme().disabledOpacity : 1.f)};
+        painter.PushLayer(mOffset.Get(), opacity);
         PaintContent(painter);
         painter.PopLayer();
     }
@@ -84,7 +88,7 @@ namespace kxui
 
         for (const auto& child : GetChildren() | std::views::reverse)
             if (auto* hit{child->HitTest(position)})
-                return hit;
+                return mEnabled ? hit : this;
 
         const bool reacts{!mTooltip.empty() || mOnContextMenu || mDragSource || !mDropTargets.empty()};
         return IsOpaque() || reacts ? this : nullptr;
@@ -145,6 +149,25 @@ namespace kxui
     {
         for (auto* ancestor{mParent}; ancestor; ancestor = ancestor->mParent)
             ancestor->Reveal(area, transition);
+    }
+
+    bool Widget::IsEnabled() const
+    {
+        const auto* widget{this};
+        while (widget && widget->mEnabled)
+            widget = widget->mParent;
+        return !widget;
+    }
+
+    void Widget::SetEnabled(bool enabled)
+    {
+        if (mEnabled == enabled)
+            return;
+
+        mEnabled = enabled;
+        if (!enabled && mContext)
+            mContext->ReleaseInteraction(*this);
+        InvalidatePaint();
     }
 
     const std::string& Widget::GetTooltip() const
@@ -323,7 +346,7 @@ namespace kxui
 
     bool Widget::IsHovered() const
     {
-        return mContext && mContext->mHovered == this;
+        return mContext && mContext->mHovered == this && IsEnabled();
     }
 
     bool Widget::IsPressed() const
