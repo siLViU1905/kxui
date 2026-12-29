@@ -9,6 +9,8 @@ namespace kxui
         float fontSize{16.f};
         float buttonRadius{6.f};
         float focusRingWidth{2.f};
+        // Seconds a button takes to react to hover, press and focus. Zero turns the animation off.
+        float interactionDuration{0.12f};
         Edges buttonPadding{Edges::symmetric(16.f, 8.f)};
 
         Color text{230, 232, 238};

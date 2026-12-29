@@ -146,6 +146,11 @@ namespace kxui
     {
     }
 
+    Context* Widget::GetContext() const
+    {
+        return mContext;
+    }
+
     bool Widget::IsHovered() const
     {
         return mContext && mContext->mHovered == this;

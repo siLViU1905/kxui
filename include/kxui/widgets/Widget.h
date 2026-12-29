@@ -62,6 +62,9 @@ namespace kxui
         // Called when hover, press or focus changed for this widget.
         virtual void HandleInteractionChanged();
 
+        // Null while the widget is not in a tree.
+        Context* GetContext() const;
+
         bool IsHovered() const;
         bool IsPressed() const;
         bool HasVisibleFocus() const;

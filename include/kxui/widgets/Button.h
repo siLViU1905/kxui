@@ -24,10 +24,16 @@ namespace kxui
     protected:
         Vec2 MeasureContent(const LayoutContext& layout) override;
         void PaintContent(Painter& painter) const override;
+        bool AnimateContent(float deltaTime) override;
+        void HandleInteractionChanged() override;
 
     private:
-        std::string mText;
-        Vec2        mTextSize;
-        OnClick     mOnClick;
+        std::string     mText;
+        Vec2            mTextSize;
+        OnClick         mOnClick;
+        // Each goes from 0 to 1 as the state becomes active.
+        Animated<float> mHover{0.f};
+        Animated<float> mPress{0.f};
+        Animated<float> mFocus{0.f};
     };
 }

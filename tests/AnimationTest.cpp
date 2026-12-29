@@ -82,3 +82,25 @@ TEST_F(AnimationTest, RemovingAnAnimatedWidgetStopsIt)
     EXPECT_FALSE(mContext->IsAnimating());
     Step(0.1f);
 }
+
+TEST_F(AnimationTest, ButtonBlendsIntoTheHoverColor)
+{
+    kxui::Theme theme;
+    theme.button = {0, 0, 0};
+    theme.buttonHovered = {200, 200, 200};
+    theme.interactionDuration = 1.f;
+    mContext->SetTheme(theme);
+    mContext->SetRoot(kxui::button("Hover").Build());
+    Step(0.f);
+    const auto background{[this] { return mContext->GetDrawData().vertices.front().color.r; }};
+    EXPECT_EQ(background(), 0);
+
+    mContext->PushEvent(kxui::MouseMoved{{50.f, 50.f}});
+    Step(0.f);
+    EXPECT_EQ(background(), 0);
+    Step(0.5f);
+    EXPECT_EQ(background(), 175);
+    Step(0.5f);
+    EXPECT_EQ(background(), 200);
+    EXPECT_FALSE(mContext->IsAnimating());
+}
