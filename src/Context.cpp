@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
+#include <ranges>
 #include <utility>
 
 #include "Utf8.h"
@@ -39,6 +41,8 @@ namespace kxui
 
     Context::Context(std::unique_ptr<FontAtlas> font, const Theme& theme) : mFont(std::move(font)),
                                                                            mTheme(theme),
+                                                                           mDragCandidate(nullptr),
+                                                                           mDropTarget(nullptr),
                                                                            mHovered(nullptr),
                                                                            mPressed(nullptr),
                                                                            mFocused(nullptr),
@@ -408,9 +412,14 @@ namespace kxui
                 SetInteraction(*reference, nullptr);
     }
 
+    const DragPayload* Context::GetDragPayload() const
+    {
+        return mDragPayload ? &*mDragPayload : nullptr;
+    }
+
     bool Context::WantsMouse() const
     {
-        return mHovered || mPressed || !mPopups.empty();
+        return mHovered || mPressed || !mPopups.empty() || mDragPayload;
     }
 
     bool Context::WantsKeyboard() const
@@ -468,6 +477,11 @@ namespace kxui
                        {
                            mMousePosition = moved.position;
                            mMouseViewport = moved.viewport;
+                           if (mDragCandidate || mDragPayload)
+                               UpdateDrag();
+                           if (mDragPayload)
+                               return;
+
                            RefreshHover();
                            if (mPressed)
                                mPressed->HandleDrag(moved.position);
@@ -477,7 +491,7 @@ namespace kxui
                        [this](const MouseLeftWindow& left)
                        {
                            // Entering the next window can be reported first, and a drag continues outside.
-                           if (left.viewport != mMouseViewport || mPressed)
+                           if (left.viewport != mMouseViewport || mPressed || mDragPayload)
                                return;
                            mMousePosition.reset();
                            RefreshHover();
@@ -491,7 +505,11 @@ namespace kxui
                            if (mFocused)
                                mFocused->HandleText(entered.codepoint);
                        },
-                       [this](const WindowFocusLost&) { SetInteraction(mPressed, nullptr); }
+                       [this](const WindowFocusLost&)
+                       {
+                           FinishDrag(false);
+                           SetInteraction(mPressed, nullptr);
+                       }
                    }, event);
     }
 
@@ -530,10 +548,139 @@ namespace kxui
 
         TrackClicks();
         SetInteraction(mPressed, mHovered && mHovered->IsInteractive() ? mHovered : nullptr);
+        PrepareDrag();
         if (!mPressed || mPressed->IsFocusable())
             SetFocus(mPressed, false);
         if (mPressed && mMousePosition)
             mPressed->HandlePress(*mMousePosition, mClickCount);
+    }
+
+    void Context::PrepareDrag()
+    {
+        const bool taken{mPressed && mPressed->HandlesDragging()};
+        mDragCandidate = taken ? nullptr : mHovered;
+        mDragStart = mMousePosition.value_or(Vec2{});
+    }
+
+    void Context::UpdateDrag()
+    {
+        constexpr float kThreshold{5.f};
+
+        if (!mDragPayload)
+        {
+            const Vec2 moved{*mMousePosition - mDragStart};
+            if (std::hypot(moved.x, moved.y) < kThreshold)
+                return;
+
+            auto* source{std::exchange(mDragCandidate, nullptr)};
+            for (; source && !mDragPayload; source = source->GetParent())
+                mDragPayload = source->StartDrag(mDragStart);
+            if (!mDragPayload)
+                return;
+
+            // The press now belongs to the drag, so releasing must not click anything.
+            SetInteraction(mPressed, nullptr);
+            SetInteraction(mHovered, nullptr);
+            HideTooltip();
+            mDragLabel = {.widget = column()
+                .Padding(Edges::symmetric(10.f, 6.f))
+                .Background(mTheme.buttonHovered, mTheme.fieldRadius)
+                .Child(label(mDragPayload->label).Wrap(false))
+                .Build()};
+            mDragLabel.widget->SetContext(this);
+        }
+        UpdateDropArea();
+        LayoutDragLabel();
+    }
+
+    void Context::UpdateDropArea()
+    {
+        mPaintDirty = true;
+        mDropTarget = nullptr;
+        if (!mMousePosition)
+            return;
+
+        mMouseViewport = FindViewportAt(*mMousePosition);
+        for (auto* widget{FindHovered()}; widget; widget = widget->GetParent())
+            if (const auto area{widget->GetDropArea(*mDragPayload, *mMousePosition)})
+            {
+                mDropTarget = widget;
+                mDropArea = *area;
+                return;
+            }
+    }
+
+    void Context::FinishDrag(bool drop)
+    {
+        mDragCandidate = nullptr;
+        if (!mDragPayload)
+            return;
+
+        // The state is cleared first, because the handler can change the tree or start something else.
+        const auto payload{std::move(*mDragPayload)};
+        auto*      target{std::exchange(mDropTarget, nullptr)};
+        mDragPayload.reset();
+        Retire(std::move(mDragLabel.widget));
+        mPaintDirty = true;
+        if (drop && target && mMousePosition)
+            target->HandleDrop(payload, *mMousePosition);
+        RefreshHover();
+    }
+
+    void Context::LayoutDragLabel()
+    {
+        constexpr Vec2 kPointerOffset{14.f, 14.f};
+
+        const Vec2 size{mDragLabel.widget->Measure(GetLayoutContext(), std::numeric_limits<float>::max())};
+        const Vec2 position{*mMousePosition + kPointerOffset};
+        const Rect bounds{position.x, position.y, size.x, size.y};
+        const bool inside{mMouseViewport == ViewportId::Main && GetViewportRect(ViewportId::Main).Contains(bounds)};
+        const bool detached{!inside && SupportsViewports()};
+        if (detached && !mDragLabel.detached)
+            mDragLabel.viewport = CreateViewportId();
+        else if (!detached)
+            mDragLabel.viewport = ViewportId::Main;
+        mDragLabel.detached = detached;
+        mDragLabel.widget->Arrange(bounds);
+    }
+
+    void Context::PaintDrag(Painter& painter) const
+    {
+        if (!mDragPayload)
+            return;
+
+        if (mDropTarget)
+        {
+            constexpr float kLine{2.f};
+
+            painter.ResumeViewport(FindViewport(mDropTarget));
+            // Keeps the highlight inside of scroll views.
+            size_t clips{};
+            for (const auto* ancestor{mDropTarget->GetParent()}; ancestor; ancestor = ancestor->GetParent(), ++clips)
+                painter.PushClip(ancestor->GetBounds());
+
+            const auto& area{mDropArea};
+            auto        fill{mTheme.accent};
+            fill.a = 40;
+            painter.FillRect(area, fill);
+            painter.FillRect({area.x, area.y, area.width, kLine}, mTheme.accent);
+            painter.FillRect({area.x, area.y + area.height - kLine, area.width, kLine}, mTheme.accent);
+            painter.FillRect({area.x, area.y, kLine, area.height}, mTheme.accent);
+            painter.FillRect({area.x + area.width - kLine, area.y, kLine, area.height}, mTheme.accent);
+
+            for (; clips > 0; --clips)
+                painter.PopClip();
+            painter.PopViewport();
+        }
+        PaintPopup(painter, mDragLabel, *mDragLabel.widget, ViewportKind::Overlay);
+    }
+
+    ViewportId Context::FindViewportAt(Vec2 position) const
+    {
+        for (const auto& viewport : mViewports | std::views::reverse)
+            if (viewport.kind != ViewportKind::Overlay && viewport.rect.Contains(position))
+                return viewport.id;
+        return ViewportId::Main;
     }
 
     void Context::TrackClicks()
@@ -555,7 +702,12 @@ namespace kxui
 
     void Context::HandleMouseReleased(MouseButton button)
     {
-        if (button != MouseButton::Left || !mPressed)
+        if (button != MouseButton::Left)
+            return;
+
+        const bool wasDragging{mDragPayload.has_value()};
+        FinishDrag(true);
+        if (wasDragging || !mPressed)
             return;
 
         auto* pressed{mPressed};
@@ -573,7 +725,7 @@ namespace kxui
     void Context::HandleMouseScrolled(Vec2 lines)
     {
         HideTooltip();
-        for (auto* widget{mHovered}; widget; widget = widget->GetParent())
+        for (auto* widget{mDragPayload ? FindHovered() : mHovered}; widget; widget = widget->GetParent())
             if (widget->HandleScroll(lines))
                 break;
         RefreshHover();
@@ -582,6 +734,12 @@ namespace kxui
     void Context::HandleKeyPressed(const KeyPressed& event)
     {
         HideTooltip();
+        if (mDragPayload)
+        {
+            if (event.key == Key::Escape)
+                FinishDrag(false);
+            return;
+        }
         if (mFocused && mFocused->HandleKey(event))
             return;
 
@@ -597,6 +755,12 @@ namespace kxui
 
     void Context::RefreshHover()
     {
+        // Content can move below the pointer, for example while a list scrolls.
+        if (mDragPayload)
+        {
+            UpdateDropArea();
+            return;
+        }
         SetInteraction(mHovered, FindHovered());
 
         const Widget* owner{mHovered};
@@ -728,6 +892,10 @@ namespace kxui
         std::erase(mAnimated, &widget);
         std::erase(mAwaitingLayout, &widget);
 
+        if (mDragCandidate == &widget)
+            mDragCandidate = nullptr;
+        if (mDropTarget == &widget)
+            mDropTarget = nullptr;
         if (mClickedWidget == &widget)
             mClickedWidget = nullptr;
         if (mTooltipOwner == &widget)
@@ -874,6 +1042,7 @@ namespace kxui
             }
             if (mTooltip.widget)
                 PaintPopup(painter, mTooltip, *mTooltip.widget, ViewportKind::Overlay);
+            PaintDrag(painter);
             painter.Finish();
         }
         while (atlasHeight != mFont->GetTexture().height);

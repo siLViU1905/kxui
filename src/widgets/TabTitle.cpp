@@ -73,6 +73,11 @@ namespace kxui::details
         mDragging = false;
     }
 
+    bool TabTitle::HandlesDragging() const
+    {
+        return true;
+    }
+
     void TabTitle::HandleDrag(Vec2 position)
     {
         if (!mCallbacks.onDrag)

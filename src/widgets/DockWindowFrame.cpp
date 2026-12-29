@@ -57,6 +57,11 @@ namespace kxui::details
         mPressRect = window->rect;
     }
 
+    bool DockWindowFrame::HandlesDragging() const
+    {
+        return true;
+    }
+
     void DockWindowFrame::HandleDrag(Vec2 position)
     {
         auto* window{FindWindow()};

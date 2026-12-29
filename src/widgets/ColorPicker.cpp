@@ -132,6 +132,11 @@ namespace kxui
         HandleDrag(position);
     }
 
+    bool ColorPicker::HandlesDragging() const
+    {
+        return true;
+    }
+
     void ColorPicker::HandleDrag(Vec2 position)
     {
         auto        hsv{mHsv};

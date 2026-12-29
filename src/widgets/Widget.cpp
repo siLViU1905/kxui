@@ -86,7 +86,8 @@ namespace kxui
             if (auto* hit{child->HitTest(position)})
                 return hit;
 
-        return IsOpaque() || !mTooltip.empty() || mOnContextMenu ? this : nullptr;
+        const bool reacts{!mTooltip.empty() || mOnContextMenu || mDragSource || !mDropTargets.empty()};
+        return IsOpaque() || reacts ? this : nullptr;
     }
 
     Widget* Widget::HitTestViewport(ViewportId id, Vec2 position)
@@ -161,6 +162,16 @@ namespace kxui
         mOnContextMenu = std::move(onContextMenu);
     }
 
+    void Widget::SetDragSource(std::function<std::optional<DragPayload>()> dragSource)
+    {
+        mDragSource = std::move(dragSource);
+    }
+
+    void Widget::AddDropTarget(DropTarget target)
+    {
+        mDropTargets.push_back(std::move(target));
+    }
+
     float Widget::GetGrow() const
     {
         return mGrow;
@@ -233,6 +244,42 @@ namespace kxui
 
     void Widget::HandleRelease(Vec2 position)
     {
+    }
+
+    bool Widget::HandlesDragging() const
+    {
+        return false;
+    }
+
+    std::optional<DragPayload> Widget::StartDrag(Vec2 position)
+    {
+        return mDragSource ? mDragSource() : std::nullopt;
+    }
+
+    std::optional<Rect> Widget::GetDropArea(const DragPayload& payload, Vec2 position) const
+    {
+        return FindDropTarget(payload) ? std::optional{mBounds} : std::nullopt;
+    }
+
+    void Widget::HandleDrop(const DragPayload& payload, Vec2 position)
+    {
+        if (const auto* target{FindDropTarget(payload)})
+        {
+            // Copied because the handler may destroy this widget.
+            const auto onDrop{target->onDrop};
+            onDrop(payload);
+        }
+    }
+
+    const DropTarget* Widget::FindDropTarget(const DragPayload& payload) const
+    {
+        const auto found{
+            std::ranges::find_if(mDropTargets, [&payload](const DropTarget& target)
+            {
+                return target.type == payload.type && target.onDrop && (!target.accepts || target.accepts(payload));
+            })
+        };
+        return found != mDropTargets.end() ? &*found : nullptr;
     }
 
     void Widget::HandleDescendantPress(const Widget& target)

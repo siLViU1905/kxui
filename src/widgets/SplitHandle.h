@@ -24,6 +24,7 @@ namespace kxui::details
         Vec2 MeasureContent(const LayoutContext& layout, float maxWidth) override;
         void PaintContent(Painter& painter) const override;
         void HandleDrag(Vec2 position) override;
+        bool HandlesDragging() const override;
 
     private:
         bool   mVertical;

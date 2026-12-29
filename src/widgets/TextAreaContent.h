@@ -30,6 +30,7 @@ namespace kxui::details
         void PaintContent(Painter& painter) const override;
         void HandlePress(Vec2 position, int clickCount) override;
         void HandleDrag(Vec2 position) override;
+        bool HandlesDragging() const override;
         bool HandleKey(const KeyPressed& event) override;
         void HandleText(char32_t codepoint) override;
         bool ShowsFocus() const override;

@@ -36,6 +36,11 @@ namespace kxui::details
             painter.FillRect({bounds.x, bounds.y + (bounds.height - kLine) / 2.f, bounds.width, kLine}, color);
     }
 
+    bool SplitHandle::HandlesDragging() const
+    {
+        return true;
+    }
+
     void SplitHandle::HandleDrag(Vec2 position)
     {
         mOnDrag(position);

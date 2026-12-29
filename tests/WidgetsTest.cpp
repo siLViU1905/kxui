@@ -1,6 +1,8 @@
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -851,4 +853,149 @@ TEST_F(WidgetsTest, WindowsOnlyDockAreaLeavesTheRestFree)
     // The center of the area would be a docking marker otherwise.
     Drag({130.f, 120.f}, {400.f, 300.f});
     EXPECT_TRUE(area->IsFloating("Tool"));
+}
+
+class DragDropTest : public WidgetsTest
+{
+protected:
+    void SetUp() override
+    {
+        WidgetsTest::SetUp();
+        Show(kxui::column()
+            .Spacing(10.f)
+            .Child(kxui::button("Source").Bind(mSource).OnClick([this] { ++mClicks; }).Draggable([]
+            {
+                return kxui::DragPayload{"number", 42, "Forty-two"};
+            }))
+            .Child(kxui::label("Number target").Bind(mNumbers).OnDrop("number", [this](const kxui::DragPayload& payload)
+            {
+                mDropped = *payload.Get<int>();
+            }, [this](const kxui::DragPayload&) { return mAccepts; }))
+            .Child(kxui::label("Text target").Bind(mTexts).OnDrop("text", [this](const kxui::DragPayload&) { mDropped = -1; }))
+            .Child(kxui::slider(0.f, 1.f).Bind(mSlider).Draggable([] { return kxui::DragPayload{"number", 1, ""}; }))
+            .Build());
+    }
+
+    static kxui::Vec2 GetCenter(const kxui::Widget& widget)
+    {
+        return widget.GetBounds().Position() + widget.GetBounds().Size() * 0.5f;
+    }
+
+    kxui::Button* mSource{};
+    kxui::Label*  mNumbers{};
+    kxui::Label*  mTexts{};
+    kxui::Slider* mSlider{};
+    int           mClicks{};
+    int           mDropped{};
+    bool          mAccepts{true};
+};
+
+TEST_F(DragDropTest, DropsOnTargetsOfTheSameType)
+{
+    Drag(GetCenter(*mSource), GetCenter(*mTexts));
+    EXPECT_EQ(mDropped, 0);
+    Drag(GetCenter(*mSource), GetCenter(*mNumbers));
+    EXPECT_EQ(mDropped, 42);
+    EXPECT_EQ(mClicks, 0);
+    EXPECT_FALSE(mContext->GetDragPayload());
+
+    Drag(GetCenter(*mSource), GetCenter(*mSource));
+    EXPECT_EQ(mClicks, 1);
+}
+
+TEST_F(DragDropTest, CanBeRefusedOrCancelled)
+{
+    mAccepts = false;
+    Drag(GetCenter(*mSource), GetCenter(*mNumbers));
+    EXPECT_EQ(mDropped, 0);
+    mAccepts = true;
+
+    mContext->PushEvent(kxui::MouseMoved{GetCenter(*mSource)});
+    mContext->PushEvent(kxui::MousePressed{});
+    mContext->PushEvent(kxui::MouseMoved{GetCenter(*mNumbers)});
+    mContext->Update();
+    ASSERT_TRUE(mContext->GetDragPayload());
+    EXPECT_EQ(mContext->GetDragPayload()->label, "Forty-two");
+    EXPECT_TRUE(mContext->WantsMouse());
+    Press(kxui::Key::Escape);
+    mContext->PushEvent(kxui::MouseReleased{});
+    mContext->Update();
+    EXPECT_FALSE(mContext->GetDragPayload());
+    EXPECT_EQ(mDropped, 0);
+    EXPECT_EQ(mClicks, 0);
+}
+
+TEST_F(DragDropTest, WidgetsKeepTheirOwnDragging)
+{
+    const auto& bounds{mSlider->GetBounds()};
+    Drag({bounds.x + 10.f, GetCenter(*mSlider).y}, {bounds.x + bounds.width, GetCenter(*mSlider).y});
+    EXPECT_FLOAT_EQ(mSlider->GetValue(), 1.f);
+}
+
+TEST_F(DragDropTest, TargetsMayBeRemovedMeanwhileOrByTheirHandler)
+{
+    mContext->PushEvent(kxui::MouseMoved{GetCenter(*mSource)});
+    mContext->PushEvent(kxui::MousePressed{});
+    mContext->PushEvent(kxui::MouseMoved{GetCenter(*mNumbers)});
+    mContext->Update();
+    kxui::Label* target{};
+    mContext->SetRoot(kxui::label("New target").Bind(target).OnDrop("number", [this](const kxui::DragPayload&)
+    {
+        mDropped = 7;
+        mContext->SetRoot(kxui::label("Done").Build());
+    }).Build());
+    mContext->Update();
+    mContext->PushEvent(kxui::MouseMoved{{20.f, 20.f}});
+    mContext->PushEvent(kxui::MouseReleased{});
+    mContext->Update();
+    EXPECT_EQ(mDropped, 7);
+}
+
+TEST_F(DragDropTest, TreeNodesCanBeDraggedOntoEachOther)
+{
+    std::vector<std::pair<uint64_t, std::optional<uint64_t>>> drops;
+    kxui::TreeView*                                           tree{};
+    mContext->SetRoot(kxui::tree_view({{.id = 1, .text = "A"}, {.id = 2, .text = "B"}, {.id = 3, .text = "C"}})
+        .Bind(tree)
+        .DraggableNodes([](uint64_t id) { return kxui::DragPayload{"node", id, "Node"}; })
+        .OnNodeDrop({
+            .type = "node",
+            .onDrop = [&](std::optional<uint64_t> id, const kxui::DragPayload& payload)
+            {
+                drops.emplace_back(*payload.Get<uint64_t>(), id);
+            },
+            .accepts = [](std::optional<uint64_t> id, const kxui::DragPayload& payload) { return id != *payload.Get<uint64_t>(); }
+        })
+        .Build());
+    mContext->Update();
+    const float row{tree->GetDesiredSize().y / 3.f};
+    Drag({50.f, row * 0.5f}, {60.f, row * 2.5f});
+    Drag({50.f, row * 1.5f}, {90.f, row * 1.6f});
+    Drag({50.f, row * 1.5f}, {60.f, 250.f});
+    EXPECT_EQ(drops, (std::vector<std::pair<uint64_t, std::optional<uint64_t>>>{{1, 3}, {2, std::nullopt}}));
+}
+
+TEST_F(ViewportTest, DragsPayloadsBetweenWindows)
+{
+    int          dropped{};
+    kxui::Label* source{};
+    mArea->AddPanel("Source", kxui::label("Drag me").Bind(source).Draggable([]
+    {
+        return kxui::DragPayload{"number", 5, "Five"};
+    }).Build(), {.relativeTo = "Main"});
+    mTree->AddDropTarget({.type = "number", .onDrop = [&](const kxui::DragPayload& payload) { dropped = *payload.Get<int>(); }});
+    mContext->Update();
+    // The events keep coming from the window where the drag started.
+    const auto start{source->GetBounds().Position() + kxui::Vec2{5.f, 5.f}};
+    const auto end{mTree->GetBounds().Position() + kxui::Vec2{5.f, 5.f}};
+    mContext->PushEvent(kxui::MouseMoved{start});
+    mContext->PushEvent(kxui::MousePressed{});
+    mContext->PushEvent(kxui::MouseMoved{end});
+    mContext->Update();
+    ASSERT_EQ(mContext->GetViewports().size(), 2);
+    EXPECT_EQ(mContext->GetViewports()[1].kind, kxui::ViewportKind::Overlay);
+    mContext->PushEvent(kxui::MouseReleased{});
+    mContext->Update();
+    EXPECT_EQ(dropped, 5);
+    EXPECT_EQ(mContext->GetViewports().size(), 1);
 }

@@ -128,6 +128,11 @@ namespace kxui
         Apply(TextEditor::Result::Moved);
     }
 
+    bool TextInput::HandlesDragging() const
+    {
+        return true;
+    }
+
     void TextInput::HandleDrag(Vec2 position)
     {
         mEditor.MoveTo(GetPositionAt(position.x), true);

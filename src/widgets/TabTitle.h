@@ -34,6 +34,7 @@ namespace kxui::details
         void PaintContent(Painter& painter) const override;
         void HandlePress(Vec2 position, int clickCount) override;
         void HandleDrag(Vec2 position) override;
+        bool HandlesDragging() const override;
         void HandleRelease(Vec2 position) override;
         void HandleInteractionChanged() override;
 

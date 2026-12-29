@@ -20,6 +20,15 @@ namespace kxui
         bool                  expanded{};
     };
 
+    // The id is empty when the payload is dropped below the last node.
+    struct NodeDropTarget
+    {
+        std::string                                                             type;
+        std::function<void(std::optional<uint64_t> id, const DragPayload&)> onDrop;
+        // Optional, for refusing single nodes or payloads.
+        std::function<bool(std::optional<uint64_t> id, const DragPayload&)> accepts;
+    };
+
     // Up and Down select, Left and Right collapse and expand. Put it in a ScrollView when it can get long.
     class TreeView : public Control
     {
@@ -42,6 +51,9 @@ namespace kxui
         void                    SetOnSelect(OnSelect onSelect);
         // Called on a double click or Enter.
         void                    SetOnOpen(OnSelect onOpen);
+        // Makes nodes draggable. The function receives the id of the node and can refuse the drag.
+        void                    SetNodeDragSource(std::function<std::optional<DragPayload>(uint64_t)> dragSource);
+        void                    AddNodeDropTarget(NodeDropTarget target);
         // Called on a right click, after selecting the node.
         void                    SetOnNodeMenu(OnNodeMenu onNodeMenu);
 
@@ -51,6 +63,10 @@ namespace kxui
         void HandlePress(Vec2 position, int clickCount) override;
         void HandleHover(Vec2 position) override;
         bool HandleKey(const KeyPressed& event) override;
+
+        std::optional<DragPayload> StartDrag(Vec2 position) override;
+        std::optional<Rect>        GetDropArea(const DragPayload& payload, Vec2 position) const override;
+        void                       HandleDrop(const DragPayload& payload, Vec2 position) override;
 
     private:
         struct RowInfo
@@ -62,6 +78,8 @@ namespace kxui
         void                  CollectRows(std::vector<TreeNode>& nodes, size_t depth);
         void                  RefreshRows();
         TreeNode*             Find(uint64_t id) const;
+        std::optional<uint64_t> GetNodeAt(float y) const;
+        const NodeDropTarget*   FindNodeDropTarget(std::optional<uint64_t> id, const DragPayload& payload) const;
         std::optional<size_t> GetRowAt(float y) const;
         std::optional<size_t> GetSelectedRow() const;
         float                 GetIndent(size_t depth) const;
@@ -76,5 +94,8 @@ namespace kxui
         OnSelect                mOnSelect;
         OnSelect                mOnOpen;
         OnNodeMenu              mOnNodeMenu;
+
+        std::function<std::optional<DragPayload>(uint64_t)> mNodeDragSource;
+        std::vector<NodeDropTarget>                         mNodeDropTargets;
     };
 }

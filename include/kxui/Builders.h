@@ -1,7 +1,9 @@
 #pragma once
 
 #include <concepts>
+#include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -88,6 +90,22 @@ namespace kxui
         Self&& Tooltip(this Self&& self, std::string tooltip)
         {
             self.mWidget->SetTooltip(std::move(tooltip));
+            return std::forward<Self>(self);
+        }
+
+        // The function returns the payload when a drag starts, or nothing to refuse it.
+        template<typename Self>
+        Self&& Draggable(this Self&& self, std::function<std::optional<DragPayload>()> dragSource)
+        {
+            self.mWidget->SetDragSource(std::move(dragSource));
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& OnDrop(this Self&& self, std::string type, std::function<void(const DragPayload&)> onDrop,
+                      std::function<bool(const DragPayload&)> accepts = {})
+        {
+            self.mWidget->AddDropTarget({std::move(type), std::move(onDrop), std::move(accepts)});
             return std::forward<Self>(self);
         }
 
@@ -643,6 +661,20 @@ namespace kxui
         Self&& OnOpen(this Self&& self, TreeView::OnSelect onOpen)
         {
             self.mWidget->SetOnOpen(std::move(onOpen));
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& DraggableNodes(this Self&& self, std::function<std::optional<DragPayload>(uint64_t)> dragSource)
+        {
+            self.mWidget->SetNodeDragSource(std::move(dragSource));
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& OnNodeDrop(this Self&& self, NodeDropTarget target)
+        {
+            self.mWidget->AddNodeDropTarget(std::move(target));
             return std::forward<Self>(self);
         }
 

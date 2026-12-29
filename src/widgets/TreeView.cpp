@@ -206,6 +206,65 @@ namespace kxui
         }
     }
 
+    void TreeView::SetNodeDragSource(std::function<std::optional<DragPayload>(uint64_t)> dragSource)
+    {
+        mNodeDragSource = std::move(dragSource);
+    }
+
+    void TreeView::AddNodeDropTarget(NodeDropTarget target)
+    {
+        mNodeDropTargets.push_back(std::move(target));
+    }
+
+    std::optional<DragPayload> TreeView::StartDrag(Vec2 position)
+    {
+        const auto id{GetNodeAt(position.y)};
+        return mNodeDragSource && id ? mNodeDragSource(*id) : Control::StartDrag(position);
+    }
+
+    std::optional<Rect> TreeView::GetDropArea(const DragPayload& payload, Vec2 position) const
+    {
+        const auto  id{GetNodeAt(position.y)};
+        const auto& bounds{GetBounds()};
+        if (!FindNodeDropTarget(id, payload))
+            return Control::GetDropArea(payload, position);
+        if (!id)
+            return bounds;
+        return Rect{bounds.x, bounds.y + static_cast<float>(*GetRowAt(position.y)) * mRowHeight, bounds.width, mRowHeight};
+    }
+
+    void TreeView::HandleDrop(const DragPayload& payload, Vec2 position)
+    {
+        const auto  id{GetNodeAt(position.y)};
+        const auto* target{FindNodeDropTarget(id, payload)};
+        if (!target)
+        {
+            Control::HandleDrop(payload, position);
+            return;
+        }
+
+        // Copied because the handler usually replaces the nodes and may destroy this widget.
+        const auto onDrop{target->onDrop};
+        onDrop(id, payload);
+    }
+
+    std::optional<uint64_t> TreeView::GetNodeAt(float y) const
+    {
+        const auto row{GetRowAt(y)};
+        return row ? std::optional{mRows[*row].node->id} : std::nullopt;
+    }
+
+    const NodeDropTarget* TreeView::FindNodeDropTarget(std::optional<uint64_t> id, const DragPayload& payload) const
+    {
+        const auto found{
+            std::ranges::find_if(mNodeDropTargets, [&](const NodeDropTarget& target)
+            {
+                return target.type == payload.type && target.onDrop && (!target.accepts || target.accepts(id, payload));
+            })
+        };
+        return found != mNodeDropTargets.end() ? &*found : nullptr;
+    }
+
     void TreeView::CollectRows(std::vector<TreeNode>& nodes, size_t depth)
     {
         for (auto& node : nodes)

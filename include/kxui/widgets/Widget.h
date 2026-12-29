@@ -5,9 +5,11 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <vector>
 
 #include "kxui/Animation.h"
 #include "kxui/Core.h"
+#include "kxui/DragDrop.h"
 #include "kxui/Geometry.h"
 #include "kxui/Input.h"
 #include "kxui/LayoutContext.h"
@@ -69,6 +71,11 @@ namespace kxui
         // Called with the pointer position on a right click, unless a child handles it.
         void               SetOnContextMenu(std::function<void(Vec2)> onContextMenu);
 
+        // Makes the widget draggable. The function is called when a drag starts and can refuse it with an empty result.
+        void SetDragSource(std::function<std::optional<DragPayload>()> dragSource);
+        // Can be called several times to accept different types.
+        void AddDropTarget(DropTarget target);
+
         // Share of the leftover main axis space taken inside a Row or Column, or given up when there is too little.
         // Zero keeps the desired size.
         float GetGrow() const;
@@ -104,6 +111,15 @@ namespace kxui
         // Follows every press, unless the window lost the focus meanwhile. Activate comes after it when the
         // pointer is still on the widget.
         virtual void HandleRelease(Vec2 position);
+        // True for widgets where dragging already has a meaning, like a slider. No payload is dragged from them.
+        virtual bool HandlesDragging() const;
+
+        // Called on the pressed widget, then on its ancestors, until one returns a payload.
+        virtual std::optional<DragPayload> StartDrag(Vec2 position);
+        // Called on the widget under the pointer, then on its ancestors, until one returns the area to highlight.
+        virtual std::optional<Rect>        GetDropArea(const DragPayload& payload, Vec2 position) const;
+        // Only called where GetDropArea returned an area.
+        virtual void                       HandleDrop(const DragPayload& payload, Vec2 position);
         // A mouse button is about to press target, which is a child of this widget or of one of its children.
         virtual void HandleDescendantPress(const Widget& target);
         // The user moved or closed the operating system window of a viewport opened by this widget.
@@ -142,6 +158,7 @@ namespace kxui
 
         void SetContext(Context* context);
         bool Animate(float deltaTime);
+        const DropTarget* FindDropTarget(const DragPayload& payload) const;
 
         Context*        mContext;
         Widget*         mParent;
@@ -156,5 +173,8 @@ namespace kxui
 
         std::string               mTooltip;
         std::function<void(Vec2)> mOnContextMenu;
+
+        std::function<std::optional<DragPayload>()> mDragSource;
+        std::vector<DropTarget>                     mDropTargets;
     };
 }

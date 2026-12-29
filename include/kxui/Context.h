@@ -116,6 +116,9 @@ namespace kxui
         // How long the host may wait for events before the next Update, in seconds. Empty means no limit.
         std::optional<float> GetWaitTimeout() const;
 
+        // The payload that is being dragged at the moment, or null.
+        const DragPayload* GetDragPayload() const;
+
         // True while the pointer is over the UI, so the host should ignore mouse input.
         bool WantsMouse() const;
         // True while a widget holds keyboard focus.
@@ -172,6 +175,15 @@ namespace kxui
         void Layout();
         void PushPopup(Popup popup);
         void ClosePopupsFrom(size_t index);
+        // Remembers where a payload could be dragged from after a press.
+        void PrepareDrag();
+        void UpdateDrag();
+        void UpdateDropArea();
+        void FinishDrag(bool drop);
+        void LayoutDragLabel();
+        void PaintDrag(Painter& painter) const;
+        // The topmost viewport at a position. While a button is held, the window system only reports the first one.
+        ViewportId FindViewportAt(Vec2 position) const;
         // Index of the popup containing widget, or nothing when it belongs to the root.
         std::optional<size_t> FindPopup(const Widget* widget) const;
         void LayoutPopup(Popup& popup);
@@ -201,6 +213,13 @@ namespace kxui
         std::unique_ptr<Widget>              mRoot;
         std::vector<Popup>                   mPopups;
         Popup                                mTooltip;
+        Popup                                mDragLabel;
+        std::optional<DragPayload>           mDragPayload;
+        // Set between the press and the start of the drag.
+        Widget*                              mDragCandidate;
+        Vec2                                 mDragStart;
+        Widget*                              mDropTarget;
+        Rect                                 mDropArea;
         std::vector<Viewport>                mViewports;
         std::vector<std::pair<ViewportId, Widget*>> mViewportOwners;
         std::vector<Rect>                    mMonitors;

@@ -82,6 +82,11 @@ namespace kxui
         HandleDrag(position);
     }
 
+    bool Slider::HandlesDragging() const
+    {
+        return true;
+    }
+
     void Slider::HandleDrag(Vec2 position)
     {
         const auto& bounds{GetBounds()};

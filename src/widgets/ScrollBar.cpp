@@ -54,6 +54,11 @@ namespace kxui::details
         HandleDrag(position);
     }
 
+    bool ScrollBar::HandlesDragging() const
+    {
+        return true;
+    }
+
     void ScrollBar::HandleDrag(Vec2 position)
     {
         const auto& bounds{GetBounds()};

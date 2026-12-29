@@ -123,6 +123,11 @@ namespace kxui::details
         Apply(TextEditor::Result::Moved);
     }
 
+    bool TextAreaContent::HandlesDragging() const
+    {
+        return true;
+    }
+
     void TextAreaContent::HandleDrag(Vec2 position)
     {
         mEditor.MoveTo(GetPositionAt(position - GetBounds().Position()), true);
