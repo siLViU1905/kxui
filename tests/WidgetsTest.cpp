@@ -649,3 +649,52 @@ TEST(TextEditor, SelectsWordsWithinOneLine)
     editor.SelectWord(9);
     EXPECT_EQ(editor.GetSelectedText(), "three");
 }
+
+TEST_F(DockAreaTest, RestoresASavedLayout)
+{
+    mArea->MovePanel("Log", {.floating = kxui::Rect{250.f, 50.f, 200.f, 150.f}});
+    mContext->Update();
+    const auto saved{mArea->SaveLayout()};
+    const auto treeBounds{mTree->GetBounds()};
+    const auto logBounds{mLog->GetBounds()};
+
+    mArea->MovePanel("Log", {.relativeTo = "Tree"});
+    mArea->MovePanel("Main", {.side = kxui::DockSide::Top});
+    mContext->Update();
+    ASSERT_NE(mArea->SaveLayout(), saved);
+
+    ASSERT_TRUE(mArea->LoadLayout(saved));
+    mContext->Update();
+    EXPECT_EQ(mArea->SaveLayout(), saved);
+    EXPECT_EQ(mTree->GetBounds(), treeBounds);
+    EXPECT_EQ(mLog->GetBounds(), logBounds);
+    EXPECT_TRUE(mArea->IsFloating("Log"));
+}
+
+TEST_F(DockAreaTest, LoadsLayoutsWithOtherPanels)
+{
+    const auto saved{mArea->SaveLayout()};
+    mArea->RemovePanel("Tree");
+    mArea->AddPanel("New \"one\"", kxui::label("New").Build(), {.side = kxui::DockSide::Right});
+    ASSERT_TRUE(mArea->LoadLayout(saved));
+    mContext->Update();
+    EXPECT_TRUE(mArea->HasPanel("New \"one\""));
+    EXPECT_FALSE(mArea->HasPanel("Tree"));
+
+    const auto quoted{mArea->SaveLayout()};
+    EXPECT_TRUE(mArea->LoadLayout(quoted));
+    EXPECT_EQ(mArea->SaveLayout(), quoted);
+}
+
+TEST_F(DockAreaTest, RejectsBrokenLayouts)
+{
+    const auto  saved{mArea->SaveLayout()};
+    std::string nested{"kxui-dock 1 main"};
+    for (int i{}; i < 100'000; ++i)
+        nested += " split row 5000";
+
+    for (const std::string& broken : {std::string{}, std::string{"kxui-dock 2"}, saved.substr(0, saved.size() / 2),
+                                      saved + " extra", std::string{"kxui-dock 1 main tabs 0 99999999999"}, nested})
+        EXPECT_FALSE(mArea->LoadLayout(broken)) << broken.substr(0, 60);
+    EXPECT_EQ(mArea->SaveLayout(), saved);
+}

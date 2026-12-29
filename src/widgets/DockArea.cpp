@@ -5,6 +5,7 @@
 #include <unordered_map>
 #include <utility>
 
+#include "DockLayout.h"
 #include "DockWindowFrame.h"
 #include "SplitHandle.h"
 #include "TabTitle.h"
@@ -20,6 +21,7 @@ namespace kxui
         constexpr float kMarkerSize{36.f};
         constexpr float kMarkerGap{4.f};
         constexpr float kDropRatio{0.5f};
+        constexpr float kMinRatio{0.05f};
         constexpr Vec2  kFloatingSize{320.f, 240.f};
         // How much of a floating window always stays inside the area.
         constexpr float kMinVisible{40.f};
@@ -420,24 +422,11 @@ namespace kxui
         auto       split{std::make_unique<Node>()};
         const bool before{side == DockSide::Left || side == DockSide::Top};
         split->sideBySide = side == DockSide::Left || side == DockSide::Right;
-        split->ratio = std::clamp(before ? ratio : 1.f - ratio, 0.05f, 0.95f);
+        split->ratio = std::clamp(before ? ratio : 1.f - ratio, details::kMinRatio, 1.f - details::kMinRatio);
         split->first = before ? std::move(leaf) : std::move(owner);
         split->second = before ? std::move(owner) : std::move(leaf);
 
-        auto handle{std::make_unique<details::SplitHandle>(split->sideBySide, [this, node = split.get()](Vec2 position)
-        {
-            constexpr float kMinRatio{0.05f};
-            const auto&     bounds{node->bounds};
-            const float     size{node->sideBySide ? bounds.width : bounds.height};
-            const float     offset{node->sideBySide ? position.x - bounds.x : position.y - bounds.y};
-            if (size > 0.f)
-                node->ratio = std::clamp(offset / size, kMinRatio, 1.f - kMinRatio);
-            InvalidateLayout();
-        })};
-        split->handle = handle.get();
-        Adopt(*handle);
-        mChildren.push_back(std::move(handle));
-
+        AddHandle(*split);
         owner = std::move(split);
         SortChildren();
     }
@@ -480,15 +469,128 @@ namespace kxui
         node = std::move(remaining);
     }
 
+    void DockArea::AddHandle(Node& node)
+    {
+        auto handle{std::make_unique<details::SplitHandle>(node.sideBySide, [this, &node](Vec2 position)
+        {
+            const auto& bounds{node.bounds};
+            const float size{node.sideBySide ? bounds.width : bounds.height};
+            const float offset{node.sideBySide ? position.x - bounds.x : position.y - bounds.y};
+            if (size > 0.f)
+                node.ratio = std::clamp(offset / size, details::kMinRatio, 1.f - details::kMinRatio);
+            InvalidateLayout();
+        })};
+        node.handle = handle.get();
+        Adopt(*handle);
+        mChildren.push_back(std::move(handle));
+    }
+
+    void DockArea::RemoveHandles(const Node& node)
+    {
+        if (node.IsLeaf())
+            return;
+
+        RemoveHandles(*node.first);
+        RemoveHandles(*node.second);
+        RemoveChild(node.handle);
+    }
+
     void DockArea::OpenWindow(Panel& panel, const Rect& rect)
     {
-        auto frame{std::make_unique<details::DockWindowFrame>(*this)};
         auto root{std::make_unique<Node>()};
         root->panels.push_back(&panel);
+        OpenWindow(std::move(root), rect);
+    }
+
+    void DockArea::OpenWindow(std::unique_ptr<Node> root, const Rect& rect)
+    {
+        auto frame{std::make_unique<details::DockWindowFrame>(*this)};
         mWindows.push_back({std::move(root), rect, frame.get()});
         Adopt(*frame);
         mChildren.push_back(std::move(frame));
         SortChildren();
+    }
+
+    std::string DockArea::SaveLayout() const
+    {
+        const auto describe{[](auto& self, const Node& node) -> details::DockLayoutNode
+        {
+            details::DockLayoutNode result;
+            if (node.IsLeaf())
+            {
+                result.selected = node.selected;
+                for (const auto* panel : node.panels)
+                    result.titles.push_back(panel->title);
+                return result;
+            }
+            result.sideBySide = node.sideBySide;
+            result.ratio = node.ratio;
+            result.children.push_back(self(self, *node.first));
+            result.children.push_back(self(self, *node.second));
+            return result;
+        }};
+
+        details::DockLayout layout{describe(describe, *mRoot), {}};
+        for (const auto& window : mWindows)
+            layout.windows.push_back({describe(describe, *window.root), window.rect});
+        return details::write_dock_layout(layout);
+    }
+
+    Result<void> DockArea::LoadLayout(std::string_view text)
+    {
+        const auto layout{details::read_dock_layout(text)};
+        if (!layout)
+            return std::unexpected(layout.error());
+
+        mDragged = nullptr;
+        RemoveHandles(*mRoot);
+        for (const auto& window : mWindows)
+        {
+            RemoveHandles(*window.root);
+            RemoveChild(window.frame);
+        }
+        mWindows.clear();
+
+        mRoot = BuildNode(layout->root);
+        Collapse(mRoot);
+        for (const auto& window : layout->windows)
+        {
+            auto root{BuildNode(window.root)};
+            Collapse(root);
+            if (!root->IsLeaf() || !root->panels.empty())
+                OpenWindow(std::move(root), window.rect);
+        }
+
+        for (const auto& panel : mPanels)
+            if (!FindLeaf(*panel))
+                Insert(*panel, {});
+        SortChildren();
+        return {};
+    }
+
+    std::unique_ptr<DockArea::Node> DockArea::BuildNode(const details::DockLayoutNode& layout)
+    {
+        auto node{std::make_unique<Node>()};
+        if (!layout.children.empty())
+        {
+            node->sideBySide = layout.sideBySide;
+            node->ratio = std::clamp(layout.ratio, details::kMinRatio, 1.f - details::kMinRatio);
+            node->first = BuildNode(layout.children[0]);
+            node->second = BuildNode(layout.children[1]);
+            AddHandle(*node);
+            return node;
+        }
+
+        for (size_t i{}; i < layout.titles.size(); ++i)
+        {
+            auto* panel{FindPanel(layout.titles[i])};
+            if (!panel || std::ranges::contains(node->panels, panel))
+                continue;
+            if (i == layout.selected)
+                node->selected = node->panels.size();
+            node->panels.push_back(panel);
+        }
+        return node;
     }
 
     void DockArea::Destroy(Panel& panel)

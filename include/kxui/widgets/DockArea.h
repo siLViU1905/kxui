@@ -13,6 +13,7 @@ namespace kxui
     namespace details
     {
         class DockWindowFrame;
+        struct DockLayoutNode;
         class TabTitle;
     }
 
@@ -60,6 +61,12 @@ namespace kxui
         void SelectPanel(std::string_view title);
         bool HasPanel(std::string_view title) const;
         bool IsFloating(std::string_view title) const;
+        // Describes the arrangement as text, which the host can store and pass to LoadLayout later.
+        std::string  SaveLayout() const;
+        // Rearranges the existing panels. Unknown titles are ignored, and panels that the layout does not mention
+        // become tabs of the main area. Changes nothing when the text is invalid.
+        Result<void> LoadLayout(std::string_view layout);
+
         // Called after the user closed a panel.
         void SetOnClose(OnClose onClose);
 
@@ -121,6 +128,12 @@ namespace kxui
         Node*       FindLeaf(const Panel& panel) const;
         Node*       FindLeafAt(Vec2 position) const;
         DropTarget  FindDropTarget(Vec2 position) const;
+
+        // Creates the handle of a node whose children and direction are set.
+        void AddHandle(Node& node);
+        std::unique_ptr<Node> BuildNode(const details::DockLayoutNode& layout);
+        void OpenWindow(std::unique_ptr<Node> root, const Rect& rect);
+        void RemoveHandles(const Node& node);
 
         void Insert(Panel& panel, const DockOptions& options);
         void InsertInto(std::unique_ptr<Node>& root, Node* target, Panel& panel, DockSide side, float ratio);

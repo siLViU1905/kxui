@@ -48,6 +48,7 @@ add_library(kxui_core STATIC
         src/widgets/Container.cpp
         src/widgets/Control.cpp
         src/widgets/DockArea.cpp
+        src/widgets/DockLayout.cpp
         src/widgets/DockWindowFrame.cpp
         src/widgets/Dropdown.cpp
         src/widgets/Icon.cpp
