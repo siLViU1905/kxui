@@ -4,10 +4,12 @@
 #include <memory>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "kxui/widgets/Button.h"
 #include "kxui/widgets/Checkbox.h"
 #include "kxui/widgets/ColorPicker.h"
+#include "kxui/widgets/Dropdown.h"
 #include "kxui/widgets/Image.h"
 #include "kxui/widgets/Label.h"
 #include "kxui/widgets/LinearLayout.h"
@@ -131,6 +133,40 @@ namespace kxui
 
         template<typename Self>
         Self&& OnChange(this Self&& self, Checkbox::OnChange onChange)
+        {
+            self.mWidget->SetOnChange(std::move(onChange));
+            return std::forward<Self>(self);
+        }
+    };
+
+    class DropdownBuilder : public WidgetBuilder<Dropdown>
+    {
+    public:
+        using WidgetBuilder::WidgetBuilder;
+
+        template<typename Self>
+        Self&& Selected(this Self&& self, size_t index)
+        {
+            self.mWidget->SetSelected(index);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& Placeholder(this Self&& self, std::string placeholder)
+        {
+            self.mWidget->SetPlaceholder(std::move(placeholder));
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& Width(this Self&& self, float width)
+        {
+            self.mWidget->SetWidth(width);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& OnChange(this Self&& self, Dropdown::OnChange onChange)
         {
             self.mWidget->SetOnChange(std::move(onChange));
             return std::forward<Self>(self);
@@ -339,6 +375,11 @@ namespace kxui
     inline CheckboxBuilder checkbox(std::string text)
     {
         return CheckboxBuilder{std::in_place, std::move(text)};
+    }
+
+    inline DropdownBuilder dropdown(std::vector<std::string> options)
+    {
+        return DropdownBuilder{std::in_place, std::move(options)};
     }
 
     inline ImageBuilder image(TextureId texture, Vec2 size)

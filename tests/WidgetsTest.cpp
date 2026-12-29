@@ -1,5 +1,6 @@
 #include <memory>
 #include <string>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -247,4 +248,45 @@ TEST_F(WidgetsTest, WrappedLabelsPushTheFollowingWidgetsDown)
     EXPECT_LE(wrapped->GetBounds().width, 400.f);
     EXPECT_LE(beside->GetBounds().x + beside->GetBounds().width, 400.f);
     EXPECT_FLOAT_EQ(after->GetBounds().y, beside->GetBounds().y + beside->GetBounds().height);
+}
+
+TEST_F(WidgetsTest, DropdownSelectsWithMouseAndKeyboard)
+{
+    kxui::Dropdown*     dropdown{};
+    std::vector<size_t> changes;
+    Show(kxui::dropdown({"One", "Two", "Three"})
+        .Bind(dropdown)
+        .OnChange([&](size_t index) { changes.push_back(index); })
+        .Build());
+    const auto& bounds{dropdown->GetBounds()};
+
+    Drag({10.f, 10.f}, {10.f, 10.f});
+    ASSERT_TRUE(mContext->HasPopup());
+    const kxui::Vec2 secondItem{20.f, bounds.height + 60.f};
+    Drag(secondItem, secondItem);
+    EXPECT_FALSE(mContext->HasPopup());
+    EXPECT_EQ(dropdown->GetSelected(), 1);
+
+    Press(kxui::Key::Enter);
+    ASSERT_TRUE(mContext->HasPopup());
+    Press(kxui::Key::Down);
+    Press(kxui::Key::Enter);
+    EXPECT_FALSE(mContext->HasPopup());
+
+    Press(kxui::Key::Up);
+    EXPECT_EQ(changes, (std::vector<size_t>{1, 2, 1}));
+}
+
+TEST_F(WidgetsTest, DropdownHandlerMayReplaceTheTree)
+{
+    kxui::Dropdown* dropdown{};
+    Show(kxui::dropdown({"One"})
+        .Bind(dropdown)
+        .OnChange([this](size_t) { mContext->SetRoot(kxui::label("Done").Build()); })
+        .Build());
+    Press(kxui::Key::Tab);
+    Press(kxui::Key::Enter);
+    Press(kxui::Key::Enter);
+    EXPECT_FALSE(mContext->HasPopup());
+    EXPECT_FALSE(mContext->WantsKeyboard());
 }

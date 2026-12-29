@@ -43,9 +43,11 @@ add_library(kxui_core STATIC
         src/widgets/ColorPicker.cpp
         src/widgets/Container.cpp
         src/widgets/Control.cpp
+        src/widgets/Dropdown.cpp
         src/widgets/Image.cpp
         src/widgets/Label.cpp
         src/widgets/LinearLayout.cpp
+        src/widgets/OptionItem.cpp
         src/widgets/ScrollBar.cpp
         src/widgets/ScrollView.cpp
         src/widgets/Slider.cpp
