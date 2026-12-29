@@ -1,0 +1,631 @@
+#include "kxui/widgets/DockArea.h"
+
+#include <algorithm>
+#include <array>
+#include <unordered_map>
+#include <utility>
+
+#include "DockWindowFrame.h"
+#include "SplitHandle.h"
+#include "TabTitle.h"
+#include "kxui/Context.h"
+#include "kxui/widgets/ScrollView.h"
+
+namespace kxui
+{
+    namespace details
+    {
+        constexpr float kDockPadding{8.f};
+        constexpr float kTabInset{4.f};
+        constexpr float kMarkerSize{36.f};
+        constexpr float kMarkerGap{4.f};
+        constexpr float kDropRatio{0.5f};
+        constexpr Vec2  kFloatingSize{320.f, 240.f};
+        // How much of a floating window always stays inside the area.
+        constexpr float kMinVisible{40.f};
+
+        constexpr std::array kDockSides{DockSide::Center, DockSide::Left, DockSide::Right, DockSide::Top, DockSide::Bottom};
+    }
+
+    DockArea::DockArea() : mRoot(std::make_unique<Node>()), mDragged(nullptr)
+    {
+    }
+
+    DockArea::~DockArea() = default;
+
+    bool DockArea::IsOpaque() const
+    {
+        return true;
+    }
+
+    std::span<const std::unique_ptr<Widget>> DockArea::GetChildren() const
+    {
+        return mChildren;
+    }
+
+    void DockArea::AddPanel(std::string title, std::unique_ptr<Widget> content, const DockOptions& options)
+    {
+        if (!content || HasPanel(title))
+            return;
+
+        mPanels.push_back(std::make_unique<Panel>(std::move(title)));
+        auto& panel{*mPanels.back()};
+
+        details::TabTitleCallbacks callbacks;
+        callbacks.onSelect = [this, &panel] { SelectPanel(panel.title); };
+        callbacks.onDrag = [this, &panel](Vec2 position)
+        {
+            mDragged = &panel;
+            mDragPosition = position;
+            InvalidatePaint();
+        };
+        callbacks.onDrop = [this, &panel](Vec2 position) { Drop(panel, position); };
+        callbacks.onDragCancel = [this]
+        {
+            mDragged = nullptr;
+            InvalidatePaint();
+        };
+        if (options.closable)
+            callbacks.onClose = [this, &panel]
+            {
+                const auto closed{panel.title};
+                Destroy(panel);
+                // Copied because the handler may replace itself.
+                if (const auto onClose{mOnClose})
+                    onClose(closed);
+            };
+
+        auto tab{std::make_unique<details::TabTitle>(panel.title, std::move(callbacks))};
+        auto view{std::make_unique<ScrollView>(std::move(content))};
+        panel.tab = tab.get();
+        panel.content = view.get();
+        Adopt(*tab);
+        Adopt(*view);
+        mChildren.push_back(std::move(tab));
+        mChildren.push_back(std::move(view));
+        Insert(panel, options);
+    }
+
+    void DockArea::RemovePanel(std::string_view title)
+    {
+        if (auto* panel{FindPanel(title)})
+            Destroy(*panel);
+    }
+
+    void DockArea::MovePanel(std::string_view title, const DockOptions& options)
+    {
+        auto* panel{FindPanel(title)};
+        if (!panel || options.relativeTo == title)
+            return;
+
+        Detach(*panel);
+        Insert(*panel, options);
+    }
+
+    void DockArea::SelectPanel(std::string_view title)
+    {
+        auto* panel{FindPanel(title)};
+        if (!panel)
+            return;
+
+        auto* leaf{FindLeaf(*panel)};
+        leaf->selected = static_cast<size_t>(std::ranges::find(leaf->panels, panel) - leaf->panels.begin());
+        InvalidateLayout();
+    }
+
+    bool DockArea::HasPanel(std::string_view title) const
+    {
+        return FindPanel(title);
+    }
+
+    bool DockArea::IsFloating(std::string_view title) const
+    {
+        const auto* panel{FindPanel(title)};
+        if (!panel)
+            return false;
+
+        const auto* leaf{FindLeaf(*panel)};
+        return !visit_leaves(mRoot.get(), [leaf](const Node& candidate) { return &candidate == leaf; });
+    }
+
+    void DockArea::SetOnClose(OnClose onClose)
+    {
+        mOnClose = std::move(onClose);
+    }
+
+    Vec2 DockArea::MeasureContent(const LayoutContext& layout, float maxWidth)
+    {
+        constexpr Vec2 kSize{400.f, 300.f};
+        for (const auto& panel : mPanels)
+            panel->tab->Measure(layout, maxWidth);
+        return {std::min(kSize.x, maxWidth), kSize.y};
+    }
+
+    void DockArea::ArrangeContent(const Rect& bounds)
+    {
+        ArrangeNode(*mRoot, bounds);
+        for (auto& window : mWindows)
+        {
+            auto& rect{window.rect};
+            rect.x = std::clamp(rect.x, details::kMinVisible - rect.width, std::max(0.f, bounds.width - details::kMinVisible));
+            rect.y = std::clamp(rect.y, 0.f, std::max(0.f, bounds.height - details::kMinVisible));
+
+            const Rect absolute{bounds.x + rect.x, bounds.y + rect.y, rect.width, rect.height};
+            window.frame->Arrange(absolute);
+            constexpr float kBorder{details::DockWindowFrame::kBorder};
+            ArrangeNode(*window.root, absolute.Inset({kBorder, 1.f, kBorder, kBorder}));
+        }
+    }
+
+    void DockArea::ArrangeNode(Node& node, const Rect& bounds)
+    {
+        node.bounds = bounds;
+        if (!node.IsLeaf())
+        {
+            constexpr float kThickness{details::SplitHandle::kThickness};
+            const float     available{std::max(0.f, (node.sideBySide ? bounds.width : bounds.height) - kThickness)};
+            const float     first{available * node.ratio};
+            const auto      slice{[&](float start, float size)
+            {
+                return node.sideBySide ? Rect{bounds.x + start, bounds.y, size, bounds.height}
+                                       : Rect{bounds.x, bounds.y + start, bounds.width, size};
+            }};
+            ArrangeNode(*node.first, slice(0.f, first));
+            ArrangeNode(*node.second, slice(first + kThickness, available - first));
+            node.handle->Arrange(slice(first, kThickness));
+            return;
+        }
+
+        const auto layout{GetContext()->GetLayoutContext()};
+        float      x{bounds.x + details::kTabInset};
+        node.headerHeight = 0.f;
+        for (size_t i{}; i < node.panels.size(); ++i)
+        {
+            const auto& panel{*node.panels[i]};
+            const Vec2  size{panel.tab->GetDesiredSize()};
+            node.headerHeight = std::max(node.headerHeight, size.y + 2.f * details::kTabInset);
+            panel.tab->Arrange({x, bounds.y + details::kTabInset, size.x, size.y});
+            panel.tab->SetSelected(i == node.selected);
+            x += size.x + details::kTabInset;
+        }
+
+        const Rect content{
+            bounds.Inset({details::kDockPadding, node.headerHeight + details::kDockPadding, details::kDockPadding, details::kDockPadding})
+        };
+        const Rect available{content.x, content.y, std::max(0.f, content.width), std::max(0.f, content.height)};
+        for (size_t i{}; i < node.panels.size(); ++i)
+        {
+            auto& widget{*node.panels[i]->content};
+            // Changing the visibility requests another layout, so it must only happen on real changes.
+            widget.SetVisible(i == node.selected);
+            if (i != node.selected)
+                continue;
+            widget.Measure(layout, available.width);
+            widget.Arrange(available);
+        }
+    }
+
+    void DockArea::PaintContent(Painter& painter) const
+    {
+        painter.PushClip(GetBounds());
+        PaintNode(painter, *mRoot);
+        for (const auto& window : mWindows)
+        {
+            window.frame->Paint(painter);
+            PaintNode(painter, *window.root);
+        }
+        if (mDragged)
+            PaintDropMarkers(painter);
+        painter.PopClip();
+    }
+
+    void DockArea::PaintNode(Painter& painter, const Node& node) const
+    {
+        if (!node.IsLeaf())
+        {
+            PaintNode(painter, *node.first);
+            PaintNode(painter, *node.second);
+            node.handle->Paint(painter);
+            return;
+        }
+
+        const auto& theme{painter.GetTheme()};
+        painter.PushClip(node.bounds);
+        painter.FillRect(node.bounds, theme.popup, theme.fieldRadius);
+        for (const auto* panel : node.panels)
+            panel->tab->Paint(painter);
+        painter.FillRect({node.bounds.x, node.bounds.y + node.headerHeight - 1.f, node.bounds.width, 1.f}, theme.popupBorder);
+        for (const auto* panel : node.panels)
+            panel->content->Paint(painter);
+        painter.PopClip();
+    }
+
+    void DockArea::PaintDropMarkers(Painter& painter) const
+    {
+        const auto& theme{painter.GetTheme()};
+        const auto  target{FindDropTarget(mDragPosition)};
+        if (target.leaf)
+        {
+            auto preview{theme.accent};
+            preview.a = 70;
+            painter.FillRect(get_preview_bounds(*target.leaf, target.side), preview, theme.fieldRadius);
+        }
+
+        if (const auto* leaf{FindLeafAt(mDragPosition)})
+            for (const auto side : details::kDockSides)
+            {
+                const Rect marker{get_marker_bounds(*leaf, side)};
+                const bool active{target.leaf == leaf && target.side == side};
+                painter.FillRect(marker, active ? theme.accent : theme.popupBorder, theme.fieldRadius);
+
+                Rect half{marker.Inset(Edges::all(9.f))};
+                painter.FillRect(half, theme.field, 2.f);
+                if (side == DockSide::Left || side == DockSide::Right)
+                {
+                    half.width /= 2.f;
+                    half.x += side == DockSide::Right ? half.width : 0.f;
+                }
+                else if (side == DockSide::Top || side == DockSide::Bottom)
+                {
+                    half.height /= 2.f;
+                    half.y += side == DockSide::Bottom ? half.height : 0.f;
+                }
+                painter.FillRect(half, theme.thumb, 2.f);
+            }
+
+        const Vec2 text{GetContext()->GetLayoutContext().MeasureText(mDragged->title, theme.fontSize)};
+        const Vec2 size{text + theme.fieldPadding.Size()};
+        const Vec2 position{mDragPosition + Vec2{14.f, 14.f}};
+        painter.FillRect({position.x, position.y, size.x, size.y}, theme.buttonHovered, theme.fieldRadius);
+        painter.DrawString(position + Vec2{theme.fieldPadding.left, theme.fieldPadding.top}, mDragged->title, theme.fontSize,
+                           theme.text);
+    }
+
+    void DockArea::HandleDescendantPress(const Widget& target)
+    {
+        const auto* child{&target};
+        while (child->GetParent() != this)
+            child = child->GetParent();
+
+        for (size_t i{}; i < mWindows.size(); ++i)
+        {
+            const bool inside{
+                mWindows[i].frame == child || visit_leaves(mWindows[i].root.get(), [child](const Node& leaf)
+                {
+                    return std::ranges::any_of(leaf.panels, [child](const Panel* panel)
+                    {
+                        return panel->tab == child || panel->content == child;
+                    });
+                })
+            };
+            if (inside)
+            {
+                RaiseWindow(i);
+                return;
+            }
+        }
+    }
+
+    DockArea::Panel* DockArea::FindPanel(std::string_view title) const
+    {
+        const auto found{std::ranges::find_if(mPanels, [title](const auto& panel) { return panel->title == title; })};
+        return found != mPanels.end() ? found->get() : nullptr;
+    }
+
+    DockArea::Node* DockArea::FindLeaf(const Panel& panel) const
+    {
+        Node*      result{};
+        const auto visit{[&](Node& leaf)
+        {
+            if (!std::ranges::contains(leaf.panels, &panel))
+                return false;
+            result = &leaf;
+            return true;
+        }};
+        if (!visit_leaves(mRoot.get(), visit))
+            for (const auto& window : mWindows)
+                if (visit_leaves(window.root.get(), visit))
+                    break;
+        return result;
+    }
+
+    DockArea::Node* DockArea::FindLeafAt(Vec2 position) const
+    {
+        Node*      result{};
+        const auto visit{[&](Node& leaf)
+        {
+            if (!leaf.bounds.Contains(position))
+                return false;
+            result = &leaf;
+            return true;
+        }};
+
+        // A window that only holds the dragged panel moves along with it, so it is no target.
+        const auto* own{mDragged ? FindLeaf(*mDragged) : nullptr};
+        for (auto window{mWindows.rbegin()}; window != mWindows.rend(); ++window)
+            if ((window->root.get() != own || own->panels.size() > 1) && visit_leaves(window->root.get(), visit))
+                return result;
+        visit_leaves(mRoot.get(), visit);
+        return result;
+    }
+
+    DockArea::DropTarget DockArea::FindDropTarget(Vec2 position) const
+    {
+        auto* leaf{FindLeafAt(position)};
+        if (!leaf)
+            return {};
+
+        const auto* own{FindLeaf(*mDragged)};
+        const bool  alone{leaf == own && own->panels.size() == 1};
+        for (const auto side : details::kDockSides)
+            if (get_marker_bounds(*leaf, side).Contains(position))
+                return alone ? DropTarget{} : DropTarget{leaf, side};
+
+        const Rect header{leaf->bounds.x, leaf->bounds.y, leaf->bounds.width, leaf->headerHeight};
+        return header.Contains(position) ? DropTarget{leaf, DockSide::Center} : DropTarget{};
+    }
+
+    void DockArea::Insert(Panel& panel, const DockOptions& options)
+    {
+        if (options.floating)
+        {
+            OpenWindow(panel, *options.floating);
+            return;
+        }
+
+        const auto* neighbor{FindPanel(options.relativeTo)};
+        auto*       leaf{neighbor && neighbor != &panel ? FindLeaf(*neighbor) : nullptr};
+        if (!leaf)
+        {
+            InsertInto(mRoot, mRoot.get(), panel, options.side, options.ratio);
+            return;
+        }
+
+        for (auto& window : mWindows)
+            if (visit_leaves(window.root.get(), [leaf](const Node& candidate) { return &candidate == leaf; }))
+            {
+                InsertInto(window.root, leaf, panel, options.side, options.ratio);
+                return;
+            }
+        InsertInto(mRoot, leaf, panel, options.side, options.ratio);
+    }
+
+    void DockArea::InsertInto(std::unique_ptr<Node>& root, Node* target, Panel& panel, DockSide side, float ratio)
+    {
+        // Splits cannot hold tabs, and an empty leaf has nothing to be split from.
+        while (side == DockSide::Center && !target->IsLeaf())
+            target = target->first.get();
+        if (side == DockSide::Center || (target->IsLeaf() && target->panels.empty()))
+        {
+            target->panels.push_back(&panel);
+            target->selected = target->panels.size() - 1;
+            SortChildren();
+            return;
+        }
+
+        const auto findOwner{[target](auto& self, std::unique_ptr<Node>& node) -> std::unique_ptr<Node>*
+        {
+            if (node.get() == target)
+                return &node;
+            if (node->IsLeaf())
+                return nullptr;
+            auto* owner{self(self, node->first)};
+            return owner ? owner : self(self, node->second);
+        }};
+        auto& owner{*findOwner(findOwner, root)};
+
+        auto leaf{std::make_unique<Node>()};
+        leaf->panels.push_back(&panel);
+
+        auto       split{std::make_unique<Node>()};
+        const bool before{side == DockSide::Left || side == DockSide::Top};
+        split->sideBySide = side == DockSide::Left || side == DockSide::Right;
+        split->ratio = std::clamp(before ? ratio : 1.f - ratio, 0.05f, 0.95f);
+        split->first = before ? std::move(leaf) : std::move(owner);
+        split->second = before ? std::move(owner) : std::move(leaf);
+
+        auto handle{std::make_unique<details::SplitHandle>(split->sideBySide, [this, node = split.get()](Vec2 position)
+        {
+            constexpr float kMinRatio{0.05f};
+            const auto&     bounds{node->bounds};
+            const float     size{node->sideBySide ? bounds.width : bounds.height};
+            const float     offset{node->sideBySide ? position.x - bounds.x : position.y - bounds.y};
+            if (size > 0.f)
+                node->ratio = std::clamp(offset / size, kMinRatio, 1.f - kMinRatio);
+            InvalidateLayout();
+        })};
+        split->handle = handle.get();
+        Adopt(*handle);
+        mChildren.push_back(std::move(handle));
+
+        owner = std::move(split);
+        SortChildren();
+    }
+
+    void DockArea::Detach(Panel& panel)
+    {
+        auto*      leaf{FindLeaf(panel)};
+        const auto index{static_cast<size_t>(std::ranges::find(leaf->panels, &panel) - leaf->panels.begin())};
+        leaf->panels.erase(leaf->panels.begin() + static_cast<std::ptrdiff_t>(index));
+        if (leaf->selected > index || leaf->selected == leaf->panels.size())
+            leaf->selected = leaf->selected > 0 ? leaf->selected - 1 : 0;
+
+        Collapse(mRoot);
+        for (auto& window : mWindows)
+            Collapse(window.root);
+        std::erase_if(mWindows, [this](const Window& window)
+        {
+            if (!window.root->IsLeaf() || !window.root->panels.empty())
+                return false;
+            RemoveChild(window.frame);
+            return true;
+        });
+        InvalidateLayout();
+    }
+
+    void DockArea::Collapse(std::unique_ptr<Node>& node)
+    {
+        if (node->IsLeaf())
+            return;
+
+        Collapse(node->first);
+        Collapse(node->second);
+        const auto isEmpty{[](const Node& child) { return child.IsLeaf() && child.panels.empty(); }};
+        if (!isEmpty(*node->first) && !isEmpty(*node->second))
+            return;
+
+        RemoveChild(node->handle);
+        // Moved out first, because assigning to node destroys the split that owns both.
+        auto remaining{std::move(isEmpty(*node->first) ? node->second : node->first)};
+        node = std::move(remaining);
+    }
+
+    void DockArea::OpenWindow(Panel& panel, const Rect& rect)
+    {
+        auto frame{std::make_unique<details::DockWindowFrame>(*this)};
+        auto root{std::make_unique<Node>()};
+        root->panels.push_back(&panel);
+        mWindows.push_back({std::move(root), rect, frame.get()});
+        Adopt(*frame);
+        mChildren.push_back(std::move(frame));
+        SortChildren();
+    }
+
+    void DockArea::Destroy(Panel& panel)
+    {
+        if (mDragged == &panel)
+            mDragged = nullptr;
+
+        Detach(panel);
+        RemoveChild(panel.tab);
+        RemoveChild(panel.content);
+        std::erase_if(mPanels, [&panel](const auto& candidate) { return candidate.get() == &panel; });
+    }
+
+    void DockArea::Drop(Panel& panel, Vec2 position)
+    {
+        const auto  target{FindDropTarget(position)};
+        const auto* own{FindLeaf(panel)};
+        const bool  alone{own->panels.size() == 1};
+        mDragged = nullptr;
+        InvalidatePaint();
+
+        if (!target.leaf)
+        {
+            const Vec2 local{position - GetBounds().Position() - Vec2{details::kFloatingSize.x / 4.f, details::kTabInset * 3.f}};
+            for (auto& window : mWindows)
+                if (alone && window.root.get() == own)
+                {
+                    window.rect.x = local.x;
+                    window.rect.y = local.y;
+                    InvalidateLayout();
+                    return;
+                }
+            Detach(panel);
+            OpenWindow(panel, {local.x, local.y, details::kFloatingSize.x, details::kFloatingSize.y});
+            return;
+        }
+        if (target.leaf == own && target.side == DockSide::Center)
+            return;
+
+        // Leaves keep their address when others collapse, so the target survives detaching the panel.
+        Detach(panel);
+        for (auto& window : mWindows)
+            if (visit_leaves(window.root.get(), [&](const Node& leaf) { return &leaf == target.leaf; }))
+            {
+                InsertInto(window.root, target.leaf, panel, target.side, details::kDropRatio);
+                return;
+            }
+        InsertInto(mRoot, target.leaf, panel, target.side, details::kDropRatio);
+    }
+
+    void DockArea::RaiseWindow(size_t index)
+    {
+        if (index + 1 == mWindows.size())
+            return;
+
+        std::rotate(mWindows.begin() + static_cast<std::ptrdiff_t>(index),
+                    mWindows.begin() + static_cast<std::ptrdiff_t>(index) + 1, mWindows.end());
+        SortChildren();
+    }
+
+    void DockArea::SortChildren()
+    {
+        std::unordered_map<const Widget*, size_t> order;
+        const auto                                add{[&order](const Widget* widget) { order.emplace(widget, order.size()); }};
+        const auto                                addNode{[&add](auto& self, const Node& node) -> void
+        {
+            if (!node.IsLeaf())
+            {
+                self(self, *node.first);
+                self(self, *node.second);
+                add(node.handle);
+                return;
+            }
+            for (const auto* panel : node.panels)
+            {
+                add(panel->tab);
+                add(panel->content);
+            }
+        }};
+
+        addNode(addNode, *mRoot);
+        for (const auto& window : mWindows)
+        {
+            add(window.frame);
+            addNode(addNode, *window.root);
+        }
+        std::ranges::sort(mChildren, {}, [&order](const auto& child) { return order[child.get()]; });
+        InvalidateLayout();
+    }
+
+    void DockArea::RemoveChild(const Widget* child)
+    {
+        const auto found{std::ranges::find(mChildren, child, &std::unique_ptr<Widget>::get)};
+        if (found == mChildren.end())
+            return;
+
+        auto removed{std::move(*found)};
+        mChildren.erase(found);
+        Retire(std::move(removed));
+    }
+
+    Rect DockArea::get_marker_bounds(const Node& leaf, DockSide side)
+    {
+        constexpr float kSize{details::kMarkerSize};
+        constexpr float kStep{kSize + details::kMarkerGap};
+
+        const auto& bounds{leaf.bounds};
+        Vec2        position{bounds.Position() + (bounds.Size() - Vec2{kSize, kSize}) * 0.5f};
+        switch (side)
+        {
+            case DockSide::Center: break;
+            case DockSide::Left: position.x -= kStep; break;
+            case DockSide::Right: position.x += kStep; break;
+            case DockSide::Top: position.y -= kStep; break;
+            case DockSide::Bottom: position.y += kStep; break;
+        }
+        return {position.x, position.y, kSize, kSize};
+    }
+
+    Rect DockArea::get_preview_bounds(const Node& leaf, DockSide side)
+    {
+        auto       bounds{leaf.bounds};
+        const Vec2 taken{bounds.Size() * details::kDropRatio};
+        switch (side)
+        {
+            case DockSide::Center: break;
+            case DockSide::Left: bounds.width = taken.x; break;
+            case DockSide::Right:
+                bounds.x += bounds.width - taken.x;
+                bounds.width = taken.x;
+                break;
+            case DockSide::Top: bounds.height = taken.y; break;
+            case DockSide::Bottom:
+                bounds.y += bounds.height - taken.y;
+                bounds.height = taken.y;
+                break;
+        }
+        return bounds;
+    }
+}

@@ -13,6 +13,7 @@
 #include "kxui/widgets/Collapsible.h"
 #include "kxui/widgets/ColorEdit.h"
 #include "kxui/widgets/ColorPicker.h"
+#include "kxui/widgets/DockArea.h"
 #include "kxui/widgets/Dropdown.h"
 #include "kxui/widgets/Icon.h"
 #include "kxui/widgets/Image.h"
@@ -714,6 +715,31 @@ namespace kxui
         {
             return std::unique_ptr<Widget>{buildRow(index).Build()};
         }};
+    }
+
+    class DockAreaBuilder : public WidgetBuilder<DockArea>
+    {
+    public:
+        using WidgetBuilder::WidgetBuilder;
+
+        template<typename Self, BuildsWidget Builder>
+        Self&& Panel(this Self&& self, std::string title, Builder content, const DockOptions& options = {})
+        {
+            self.mWidget->AddPanel(std::move(title), content.Build(), options);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& OnClose(this Self&& self, DockArea::OnClose onClose)
+        {
+            self.mWidget->SetOnClose(std::move(onClose));
+            return std::forward<Self>(self);
+        }
+    };
+
+    inline DockAreaBuilder dock_area()
+    {
+        return DockAreaBuilder{std::in_place};
     }
 
     class IconBuilder : public WidgetBuilder<Icon>

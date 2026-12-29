@@ -47,6 +47,8 @@ add_library(kxui_core STATIC
         src/widgets/ColorPicker.cpp
         src/widgets/Container.cpp
         src/widgets/Control.cpp
+        src/widgets/DockArea.cpp
+        src/widgets/DockWindowFrame.cpp
         src/widgets/Dropdown.cpp
         src/widgets/Icon.cpp
         src/widgets/Image.cpp

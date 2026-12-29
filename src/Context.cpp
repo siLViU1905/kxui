@@ -385,6 +385,10 @@ namespace kxui
             }
         }
 
+        if (mHovered)
+            for (auto* ancestor{mHovered->GetParent()}; ancestor; ancestor = ancestor->GetParent())
+                ancestor->HandleDescendantPress(*mHovered);
+
         if (button == MouseButton::Right && mMousePosition)
         {
             for (auto* widget{mHovered}; widget; widget = widget->GetParent())

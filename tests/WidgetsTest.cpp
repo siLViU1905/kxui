@@ -557,3 +557,83 @@ TEST_F(WidgetsTest, ListViewOnlyBuildsVisibleRows)
     Drag({10.f, 30.f}, {10.f, 30.f});
     EXPECT_EQ(clicked, 1);
 }
+
+class DockAreaTest : public WidgetsTest
+{
+protected:
+    void SetUp() override
+    {
+        WidgetsTest::SetUp();
+        mContext->SetDisplay({800.f, 600.f}, 1.f);
+        mContext->SetRoot(kxui::dock_area()
+            .Bind(mArea)
+            .Panel("Main", kxui::label("Main").Bind(mMain))
+            .Panel("Tree", kxui::label("Tree").Bind(mTree), {.side = kxui::DockSide::Left, .ratio = 0.25f})
+            .Panel("Log", kxui::label("Log").Bind(mLog), {.side = kxui::DockSide::Bottom, .relativeTo = "Main"})
+            .OnClose([this](const std::string& title) { mClosed = title; })
+            .Build());
+        mContext->Update();
+    }
+
+    kxui::DockArea* mArea{};
+    kxui::Label*    mMain{};
+    kxui::Label*    mTree{};
+    kxui::Label*    mLog{};
+    std::string     mClosed;
+};
+
+TEST_F(DockAreaTest, ArrangesDockedPanels)
+{
+    EXPECT_LT(mTree->GetBounds().x, 20.f);
+    EXPECT_GT(mMain->GetBounds().x, 200.f);
+    EXPECT_FLOAT_EQ(mLog->GetBounds().x, mMain->GetBounds().x);
+    EXPECT_GT(mLog->GetBounds().y, 400.f);
+}
+
+TEST_F(DockAreaTest, DraggingATabFloatsAndDocksThePanel)
+{
+    Drag({30.f, 20.f}, {500.f, 120.f});
+    EXPECT_TRUE(mArea->IsFloating("Tree"));
+    EXPECT_LT(mMain->GetBounds().x, 20.f);
+
+    // The title bar next to the tab moves the window.
+    const float before{mTree->GetBounds().x};
+    Drag({650.f, 125.f}, {600.f, 145.f});
+    EXPECT_FLOAT_EQ(mTree->GetBounds().x, before - 50.f);
+
+    // Dropping on the marker in the middle of the main panel adds a tab to it.
+    const float mainHeight{mLog->GetBounds().y - 60.f};
+    Drag({450.f, 145.f}, {400.f, mainHeight / 2.f + 5.f});
+    EXPECT_FALSE(mArea->IsFloating("Tree"));
+    EXPECT_FLOAT_EQ(mTree->GetBounds().x, mMain->GetBounds().x);
+}
+
+TEST_F(DockAreaTest, ClosesPanels)
+{
+    const auto* tab{mArea->GetChildren()[0].get()};
+    const auto& bounds{tab->GetBounds()};
+    const kxui::Vec2 close{bounds.x + bounds.width - 15.f, bounds.y + bounds.height / 2.f};
+    Drag(close, close);
+    EXPECT_EQ(mClosed, "Tree");
+    EXPECT_FALSE(mArea->HasPanel("Tree"));
+    EXPECT_LT(mMain->GetBounds().x, 20.f);
+
+    mArea->RemovePanel("Main");
+    mArea->RemovePanel("Log");
+    mContext->Update();
+    EXPECT_TRUE(mArea->GetChildren().empty());
+    EXPECT_FALSE(mContext->Update());
+}
+
+TEST_F(DockAreaTest, WindowsCoverWhatLiesBelow)
+{
+    mArea->MovePanel("Log", {.floating = kxui::Rect{250.f, 50.f, 200.f, 200.f}});
+    mArea->MovePanel("Tree", {.floating = kxui::Rect{300.f, 100.f, 200.f, 200.f}});
+    mContext->Update();
+    EXPECT_TRUE(mArea->IsFloating("Log"));
+    EXPECT_EQ(mArea->GetChildren().back()->GetChildren()[0].get(), mTree);
+
+    // Pressing the lower window raises it.
+    Drag({400.f, 65.f}, {400.f, 65.f});
+    EXPECT_EQ(mArea->GetChildren().back()->GetChildren()[0].get(), mLog);
+}

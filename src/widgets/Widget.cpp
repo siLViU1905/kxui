@@ -216,6 +216,10 @@ namespace kxui
     {
     }
 
+    void Widget::HandleDescendantPress(const Widget& target)
+    {
+    }
+
     void Widget::HandleHover(Vec2 position)
     {
     }

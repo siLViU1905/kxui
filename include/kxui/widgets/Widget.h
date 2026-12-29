@@ -95,6 +95,8 @@ namespace kxui
         // Follows every press, unless the window lost the focus meanwhile. Activate comes after it when the
         // pointer is still on the widget.
         virtual void HandleRelease(Vec2 position);
+        // A mouse button is about to press target, which is a child of this widget or of one of its children.
+        virtual void HandleDescendantPress(const Widget& target);
         // The pointer moved inside the widget.
         virtual void HandleHover(Vec2 position);
         // Called on the focused widget. Return true to skip the default, which is moving focus with Tab and
