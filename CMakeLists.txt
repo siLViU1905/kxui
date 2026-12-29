@@ -81,6 +81,10 @@ if(KXUI_BUILD_VULKAN)
     target_link_libraries(kxui_vulkan PUBLIC kxui::core Vulkan::Vulkan)
 endif()
 
+if(KXUI_BUILD_EXAMPLES AND KXUI_BUILD_GLFW AND KXUI_BUILD_VULKAN)
+    add_subdirectory(examples/basic)
+endif()
+
 if(KXUI_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
