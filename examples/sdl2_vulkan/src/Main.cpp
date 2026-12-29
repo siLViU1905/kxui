@@ -1,8 +1,9 @@
 #include <cstdio>
 #include <filesystem>
+#include <format>
 #include <memory>
 #include <print>
-#include <string>
+#include <string_view>
 #include <vector>
 
 #include <kxui/kxui.h>
@@ -42,10 +43,10 @@ namespace sdl2_vulkan
 
     using WindowPointer = std::unique_ptr<SDL_Window, WindowDeleter>;
 
-    std::unexpected<kxui::Error> make_error(const char* operation)
+    std::unexpected<kxui::Error> make_error(std::string_view operation)
     {
         return std::unexpected(kxui::Error{
-            kxui::ErrorCode::PlatformFailure, std::string{operation} + " failed: " + SDL_GetError()
+            kxui::ErrorCode::PlatformFailure, std::format("{} failed: {}", operation, SDL_GetError())
         });
     }
 

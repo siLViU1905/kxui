@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <format>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 
 #include "OpenGlFunctions.h"
@@ -15,7 +16,7 @@ namespace kxui
 {
     namespace details
     {
-        constexpr const char* kGlslVertexShader{R"(#version 330 core
+        constexpr std::string_view kGlslVertexShader{R"(#version 330 core
 layout(location = 0) in vec2 inPosition;
 layout(location = 1) in vec2 inUv;
 layout(location = 2) in vec4 inColor;
@@ -34,7 +35,7 @@ void main()
 }
 )"};
 
-        constexpr const char* kGlslFragmentShader{R"(#version 330 core
+        constexpr std::string_view kGlslFragmentShader{R"(#version 330 core
 in vec2 fragmentUv;
 in vec4 fragmentColor;
 
@@ -75,7 +76,7 @@ void main()
         void RenderViewports(std::span<const Viewport> viewports);
 
     private:
-        Result<details::GLuint> CompileShader(details::GLenum type, const char* source) const;
+        Result<details::GLuint> CompileShader(details::GLenum type, std::string_view source) const;
         Result<void>            CreateProgram();
         details::GLuint         CreateTextureObject() const;
         void                    PrepareUpload() const;
@@ -143,10 +144,12 @@ void main()
         });
     }
 
-    Result<details::GLuint> OpenGlRenderer::Impl::CompileShader(details::GLenum type, const char* source) const
+    Result<details::GLuint> OpenGlRenderer::Impl::CompileShader(details::GLenum type, std::string_view source) const
     {
         const auto shader{mGl.createShader(type)};
-        mGl.shaderSource(shader, 1, &source, nullptr);
+        const char* const    text{source.data()};
+        const details::GLint length{static_cast<details::GLint>(source.size())};
+        mGl.shaderSource(shader, 1, &text, &length);
         mGl.compileShader(shader);
 
         details::GLint compiled{};

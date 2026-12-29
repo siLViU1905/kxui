@@ -4,6 +4,8 @@
 #include <format>
 #include <fstream>
 #include <iterator>
+#include <string>
+#include <string_view>
 #include <utility>
 
 namespace demo
@@ -12,6 +14,10 @@ namespace demo
     {
         constexpr kxui::Color kAccent{92, 140, 245};
         constexpr kxui::Color kMuted{128, 136, 156};
+
+        // Types of the payloads on the drag and drop page.
+        constexpr std::string_view kColorType{"color"};
+        constexpr std::string_view kNodeType{"node"};
 
         kxui::LabelBuilder section(std::string text)
         {
@@ -79,11 +85,11 @@ namespace demo
             return {std::istreambuf_iterator<char>{file}, {}};
         }
 
-        auto make_transform_row(const char* name, float value)
+        auto make_transform_row(std::string_view name, float value)
         {
             auto fields{kxui::row().Spacing(6.f).AlignItems(kxui::Align::Center)};
-            fields.Child(kxui::column().MinWidth(64.f).Child(kxui::label(name)));
-            for (const char* axis : {"X", "Y", "Z"})
+            fields.Child(kxui::column().MinWidth(64.f).Child(kxui::label(std::string{name})));
+            for (const std::string_view axis : {"X", "Y", "Z"})
                 fields.Child(kxui::number_input(value).Step(0.05f).Width(68.f).Tooltip(std::format("{} {}", name, axis)));
             return fields;
         }
@@ -198,7 +204,7 @@ namespace demo
                 .OnOpen([selected](uint64_t id) { selected->SetText(std::format("Opened node {}", id)); })
                 .OnNodeMenu([this, selected](uint64_t id, kxui::Vec2 position)
                 {
-                    const auto report{[selected, id](const char* action)
+                    const auto report{[selected, id](std::string_view action)
                     {
                         return [selected, id, action] { selected->SetText(std::format("{} node {}", action, id)); };
                     }};
@@ -221,7 +227,7 @@ namespace demo
 
     std::unique_ptr<kxui::Widget> DemoUi::BuildIconsPage()
     {
-        constexpr std::pair<const char*, kxui::IconId> icons[]{
+        constexpr std::pair<std::string_view, kxui::IconId> icons[]{
             {"Check", kxui::IconId::Check}, {"Close", kxui::IconId::Close}, {"Plus", kxui::IconId::Plus},
             {"Minus", kxui::IconId::Minus}, {"ChevronUp", kxui::IconId::ChevronUp},
             {"ChevronDown", kxui::IconId::ChevronDown}, {"ChevronLeft", kxui::IconId::ChevronLeft},
@@ -239,7 +245,7 @@ namespace demo
         {
             auto line{kxui::row().Spacing(28.f)};
             for (size_t i{start}; i < std::min(start + kPerRow, std::size(icons)); ++i)
-                line.Child(kxui::icon(icons[i].second).Size(28.f).Tooltip(icons[i].first));
+                line.Child(kxui::icon(icons[i].second).Size(28.f).Tooltip(std::string{icons[i].first}));
             grid.Child(std::move(line));
         }
 
@@ -320,9 +326,7 @@ namespace demo
 
     std::unique_ptr<kxui::Widget> DemoUi::BuildDragDropPage()
     {
-        constexpr const char* kColorType{"color"};
-        constexpr const char* kNodeType{"node"};
-        constexpr std::pair<const char*, kxui::Color> colors[]{
+        constexpr std::pair<std::string_view, kxui::Color> colors[]{
             {"Red", {222, 88, 88}}, {"Green", {58, 166, 104}}, {"Blue", {92, 140, 245}}, {"Yellow", {232, 190, 80}}
         };
         constexpr kxui::Color kEmptySlot{58, 64, 82};
@@ -335,8 +339,8 @@ namespace demo
             palette.Child(kxui::column()
                 .Padding(kxui::Edges::symmetric(16.f, 10.f))
                 .Background(color, 6.f)
-                .Draggable([name, color] { return kxui::DragPayload{kColorType, color, name}; })
-                .Child(kxui::label(name).TextColor({20, 22, 30})));
+                .Draggable([name, color] { return kxui::DragPayload{std::string{details::kColorType}, color, std::string{name}}; })
+                .Child(kxui::label(std::string{name}).TextColor({20, 22, 30})));
 
         auto slots{kxui::row().Spacing(8.f)};
         for (int i{1}; i <= 3; ++i)
@@ -345,7 +349,7 @@ namespace demo
             auto          builder{
                 kxui::column().Bind(slot).Padding(24.f).Background(kEmptySlot, 6.f).Child(kxui::label(std::format("Slot {}", i)))
             };
-            builder.OnDrop(kColorType, [slot, status, i](const kxui::DragPayload& payload)
+            builder.OnDrop(std::string{details::kColorType}, [slot, status, i](const kxui::DragPayload& payload)
             {
                 slot->SetBackground(*payload.Get<kxui::Color>(), 6.f);
                 status->SetText(std::format("{} dropped on slot {}", payload.label, i));
@@ -361,10 +365,10 @@ namespace demo
             .DraggableNodes([this](uint64_t id) -> std::optional<kxui::DragPayload>
             {
                 const auto* node{details::find_node(mDragScene, id)};
-                return kxui::DragPayload{kNodeType, id, node->text};
+                return kxui::DragPayload{std::string{details::kNodeType}, id, node->text};
             })
             .OnNodeDrop({
-                .type = kNodeType,
+                .type = std::string{details::kNodeType},
                 .onDrop = [this, tree, status](std::optional<uint64_t> id, const kxui::DragPayload& payload)
                 {
                     auto  moved{details::take_node(mDragScene, *payload.Get<uint64_t>())};
@@ -395,7 +399,7 @@ namespace demo
             .Child(kxui::row()
                 .Child(kxui::button("Drop a node here to delete it")
                     .Icon(kxui::IconId::Trash)
-                    .OnDrop(kNodeType, [this, tree, status](const kxui::DragPayload& payload)
+                    .OnDrop(std::string{details::kNodeType}, [this, tree, status](const kxui::DragPayload& payload)
                     {
                         details::take_node(mDragScene, *payload.Get<uint64_t>());
                         tree->SetNodes(mDragScene);

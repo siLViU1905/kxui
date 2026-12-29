@@ -102,8 +102,8 @@ namespace demo
     {
         struct Group
         {
-            const char*                                       title{};
-            std::vector<std::pair<const char*, PageBuilder>> pages;
+            std::string_view                                       title;
+            std::vector<std::pair<std::string_view, PageBuilder>> pages;
         };
         const std::vector<Group> groups{
             {"Basics", {
@@ -136,15 +136,15 @@ namespace demo
             }}
         };
 
-        std::vector<std::pair<const char*, PageBuilder>> pages;
-        std::vector<kxui::TreeNode>                      nodes;
+        std::vector<std::pair<std::string_view, PageBuilder>> pages;
+        std::vector<kxui::TreeNode>                           nodes;
         for (const auto& [title, groupPages] : groups)
         {
             // Groups have no page, so their ids lie outside of the page indices.
-            kxui::TreeNode node{.id = details::kFirstGroupId + nodes.size(), .text = title, .expanded = true};
+            kxui::TreeNode node{.id = details::kFirstGroupId + nodes.size(), .text = std::string{title}, .expanded = true};
             for (const auto& page : groupPages)
             {
-                node.children.push_back({.id = pages.size(), .text = page.first});
+                node.children.push_back({.id = pages.size(), .text = std::string{page.first}});
                 pages.push_back(page);
             }
             nodes.push_back(std::move(node));
@@ -160,7 +160,7 @@ namespace demo
             .Child(kxui::scroll_view(kxui::tree_view(std::move(nodes)).Selected(0).OnSelect([this, pages](uint64_t id)
             {
                 if (id < pages.size())
-                    ShowPage(pages[id].first, pages[id].second);
+                    ShowPage(std::string{pages[id].first}, pages[id].second);
             })).Height(0.f).Grow())
         };
 
@@ -336,7 +336,7 @@ namespace demo
                 .Placeholder("Choose a drink")
                 .OnChange([order](size_t index)
                 {
-                    constexpr const char* drinks[]{"Coffee", "Tea", "Hot chocolate"};
+                    constexpr std::string_view drinks[]{"Coffee", "Tea", "Hot chocolate"};
                     order->SetText(std::format("{}, coming right up", drinks[index]));
                 }))
             .Child(std::move(orderLabel))
@@ -723,7 +723,7 @@ namespace demo
 
     std::unique_ptr<kxui::Widget> DemoUi::BuildAnimationPage()
     {
-        constexpr std::pair<const char*, kxui::Easing> easings[]{
+        constexpr std::pair<std::string_view, kxui::Easing> easings[]{
             {"Linear", kxui::Easing::Linear},
             {"EaseIn", kxui::Easing::EaseIn},
             {"EaseOut", kxui::Easing::EaseOut},
@@ -735,11 +735,11 @@ namespace demo
 
         auto track{kxui::column().Spacing(4.f)};
         for (const auto& [name, easing] : easings)
-            track.Child(kxui::label(name).Bind(runners.emplace_back(nullptr, easing).first));
+            track.Child(kxui::label(std::string{name}).Bind(runners.emplace_back(nullptr, easing).first));
 
         auto sentence{kxui::row().Spacing(8.f)};
-        for (const auto* word : {"Every", "word", "has", "its", "own", "delay"})
-            sentence.Child(kxui::label(word).FontSize(20.f).Bind(words.emplace_back()));
+        for (const std::string_view word : {"Every", "word", "has", "its", "own", "delay"})
+            sentence.Child(kxui::label(std::string{word}).FontSize(20.f).Bind(words.emplace_back()));
 
         const auto race{[runners](float distance)
         {

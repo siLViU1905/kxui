@@ -1,5 +1,6 @@
 #include <cstdio>
 #include <print>
+#include <string_view>
 
 #include <kxui/kxui.h>
 
@@ -23,7 +24,7 @@ namespace test_package
 {
     // Fails in a predictable way, so that no display or GPU is needed.
     template<typename Result>
-    bool expect_error(const char* name, const Result& result, kxui::ErrorCode expected)
+    bool expect_error(std::string_view name, const Result& result, kxui::ErrorCode expected)
     {
         const bool passed{!result && result.error().code == expected};
         std::println("{}: {}", name, passed ? "ok" : "unexpected result");
@@ -32,7 +33,7 @@ namespace test_package
 
     // The platforms need a window. Reading the address through volatile keeps the linker from skipping the library.
     template<typename Function>
-    bool expect_linked(const char* name, Function* function)
+    bool expect_linked(std::string_view name, Function* function)
     {
         Function* const volatile address{function};
         std::println("{}: {}", name, address ? "ok" : "not linked");

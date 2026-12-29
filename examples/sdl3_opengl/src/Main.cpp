@@ -1,7 +1,9 @@
 #include <cstdio>
 #include <filesystem>
+#include <format>
 #include <memory>
 #include <print>
+#include <string_view>
 #include <type_traits>
 
 #include <SDL3/SDL.h>
@@ -48,10 +50,10 @@ namespace sdl3_opengl
     using WindowPointer = std::unique_ptr<SDL_Window, WindowDeleter>;
     using ContextPointer = std::unique_ptr<std::remove_pointer_t<SDL_GLContext>, ContextDeleter>;
 
-    std::unexpected<kxui::Error> make_error(const char* operation)
+    std::unexpected<kxui::Error> make_error(std::string_view operation)
     {
         return std::unexpected(kxui::Error{
-            kxui::ErrorCode::PlatformFailure, std::string{operation} + " failed: " + SDL_GetError()
+            kxui::ErrorCode::PlatformFailure, std::format("{} failed: {}", operation, SDL_GetError())
         });
     }
 
