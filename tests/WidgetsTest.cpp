@@ -637,3 +637,15 @@ TEST_F(DockAreaTest, WindowsCoverWhatLiesBelow)
     Drag({400.f, 65.f}, {400.f, 65.f});
     EXPECT_EQ(mArea->GetChildren().back()->GetChildren()[0].get(), mLog);
 }
+
+TEST(TextEditor, SelectsWordsWithinOneLine)
+{
+    kxui::TextEditor editor{"one two\n\nthree", kxui::TextEditor::Mode::MultiLine};
+    editor.SelectWord(7);
+    EXPECT_EQ(editor.GetSelectedText(), "two");
+    editor.SelectWord(8);
+    EXPECT_FALSE(editor.HasSelection());
+    EXPECT_EQ(editor.GetCaret(), 8);
+    editor.SelectWord(9);
+    EXPECT_EQ(editor.GetSelectedText(), "three");
+}

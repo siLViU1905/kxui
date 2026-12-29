@@ -106,12 +106,22 @@ namespace kxui
         if (mText.empty())
             return;
 
-        size_t     start{std::min(position, mText.size() - 1)};
-        const auto wanted{details::classify(mText[start])};
-        size_t     end{start};
-        while (start > 0 && details::classify(mText[start - 1]) == wanted)
+        size_t start{std::min(position, mText.size() - 1)};
+        // At the end of a line the word before the line break is meant.
+        if (mText[start] == '\n' && start > 0)
             --start;
-        while (end < mText.size() && details::classify(mText[end]) == wanted)
+        if (mText[start] == '\n')
+        {
+            MoveTo(position, false);
+            return;
+        }
+
+        const auto wanted{details::classify(mText[start])};
+        const auto belongs{[&](char byte) { return byte != '\n' && details::classify(byte) == wanted; }};
+        size_t     end{start};
+        while (start > 0 && belongs(mText[start - 1]))
+            --start;
+        while (end < mText.size() && belongs(mText[end]))
             ++end;
         MoveTo(start, false);
         MoveTo(end, true);
