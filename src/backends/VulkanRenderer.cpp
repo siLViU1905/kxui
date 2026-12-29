@@ -1,0 +1,607 @@
+#include "kxui/backends/VulkanRenderer.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstring>
+#include <format>
+#include <optional>
+#include <string_view>
+#include <vector>
+
+#include "VulkanHandle.h"
+
+namespace kxui
+{
+    namespace details
+    {
+        constexpr uint32_t kVertexShader[]{
+#include "kxui.vert.inc"
+        };
+
+        constexpr uint32_t kFragmentShader[]{
+#include "kxui.frag.inc"
+        };
+
+        constexpr VkDeviceSize kMinBufferSize{16 * 1024};
+
+        Result<void> check(VkResult result, std::string_view operation)
+        {
+            if (result == VK_SUCCESS)
+                return {};
+            return std::unexpected(Error{
+                ErrorCode::RendererFailure, std::format("{} failed with VkResult {}", operation, static_cast<int>(result))
+            });
+        }
+
+        // Memory is declared first so that it outlives the object bound to it.
+        struct Buffer
+        {
+            VulkanHandle<vkFreeMemory>    memory;
+            VulkanHandle<vkDestroyBuffer> buffer;
+            void*                         mapped{};
+            VkDeviceSize                  size{};
+        };
+
+        struct Texture
+        {
+            VulkanHandle<vkFreeMemory>       memory;
+            VulkanHandle<vkDestroyImage>     image;
+            VulkanHandle<vkDestroyImageView> view;
+            uint32_t                         width{};
+            uint32_t                         height{};
+            uint64_t                         version{};
+        };
+
+        struct Frame
+        {
+            Buffer   vertices;
+            Buffer   indices;
+            uint64_t version{};
+        };
+    }
+
+    class VulkanRenderer::Impl
+    {
+    public:
+        explicit Impl(const VulkanRendererInfo& info) : mInfo(info),
+                                                       mDescriptorSet(VK_NULL_HANDLE),
+                                                       mFrames(info.framesInFlight),
+                                                       mFrameIndex(0)
+        {
+        }
+
+        Result<void> Initialize();
+        Result<void> Render(const DrawData& drawData, VkCommandBuffer commandBuffer);
+
+    private:
+        Result<void> CreateDescriptors();
+        Result<void> CreatePipeline();
+        Result<void> CreateUploadObjects();
+
+        // Wraps a vkCreate function: Create(vkCreateSampler, createInfo, mSampler, "vkCreateSampler").
+        template<typename CreateFunction, typename CreateInfo, typename T,
+                 void (VKAPI_PTR* Destroy)(VkDevice, T, const VkAllocationCallbacks*)>
+        Result<void> Create(CreateFunction create, const CreateInfo& createInfo,
+                            details::VulkanHandle<Destroy>& target, std::string_view operation) const
+        {
+            T handle{VK_NULL_HANDLE};
+            return details::check(create(mInfo.device, &createInfo, mInfo.allocator, &handle), operation)
+                .transform([&] { target = {mInfo.device, handle, mInfo.allocator}; });
+        }
+
+        std::optional<uint32_t> FindMemoryType(uint32_t typeBits, VkMemoryPropertyFlags properties) const;
+        Result<void>            Allocate(const VkMemoryRequirements& requirements, VkMemoryPropertyFlags properties,
+                                         details::VulkanHandle<vkFreeMemory>& memory) const;
+        Result<details::Buffer>  CreateBuffer(VkDeviceSize size, VkBufferUsageFlags usage) const;
+        Result<details::Texture> CreateTexture(uint32_t width, uint32_t height) const;
+
+        Result<void> Upload(details::Buffer& buffer, const void* data, VkDeviceSize size, VkBufferUsageFlags usage) const;
+        Result<void> UploadFontTexture(const FontTexture& source);
+        void         RecordTextureCopy(VkBuffer staging, const details::Texture& texture, bool initialized) const;
+
+        VulkanRendererInfo mInfo;
+
+        details::VulkanHandle<vkDestroySampler>             mSampler;
+        details::VulkanHandle<vkDestroyDescriptorSetLayout> mDescriptorSetLayout;
+        details::VulkanHandle<vkDestroyDescriptorPool>      mDescriptorPool;
+        details::VulkanHandle<vkDestroyPipelineLayout>      mPipelineLayout;
+        details::VulkanHandle<vkDestroyPipeline>            mPipeline;
+        details::VulkanHandle<vkDestroyCommandPool>         mUploadPool;
+        details::VulkanHandle<vkDestroyFence>               mUploadFence;
+        VkDescriptorSet                                     mDescriptorSet;
+        VkCommandBuffer                                     mUploadCommands{VK_NULL_HANDLE};
+
+        details::Texture            mFontTexture;
+        std::vector<details::Frame> mFrames;
+        size_t                      mFrameIndex;
+    };
+
+    Result<void> VulkanRenderer::Impl::Initialize()
+    {
+        return CreateDescriptors()
+            .and_then([this] { return CreatePipeline(); })
+            .and_then([this] { return CreateUploadObjects(); });
+    }
+
+    Result<void> VulkanRenderer::Impl::CreateDescriptors()
+    {
+        VkSamplerCreateInfo samplerInfo{.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+        samplerInfo.magFilter = VK_FILTER_LINEAR;
+        samplerInfo.minFilter = VK_FILTER_LINEAR;
+        samplerInfo.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+        samplerInfo.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+        samplerInfo.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+        if (auto result{Create(vkCreateSampler, samplerInfo, mSampler, "vkCreateSampler")}; !result)
+            return result;
+
+        VkDescriptorSetLayoutBinding binding{};
+        binding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        binding.descriptorCount = 1;
+        binding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+
+        VkDescriptorSetLayoutCreateInfo layoutInfo{.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+        layoutInfo.bindingCount = 1;
+        layoutInfo.pBindings = &binding;
+        if (auto result{
+            Create(vkCreateDescriptorSetLayout, layoutInfo, mDescriptorSetLayout, "vkCreateDescriptorSetLayout")
+        }; !result)
+            return result;
+
+        const VkDescriptorPoolSize poolSize{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1};
+        VkDescriptorPoolCreateInfo poolInfo{.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+        poolInfo.maxSets = 1;
+        poolInfo.poolSizeCount = 1;
+        poolInfo.pPoolSizes = &poolSize;
+        if (auto result{Create(vkCreateDescriptorPool, poolInfo, mDescriptorPool, "vkCreateDescriptorPool")}; !result)
+            return result;
+
+        const VkDescriptorSetLayout layout{mDescriptorSetLayout.Get()};
+        VkDescriptorSetAllocateInfo allocateInfo{.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+        allocateInfo.descriptorPool = mDescriptorPool.Get();
+        allocateInfo.descriptorSetCount = 1;
+        allocateInfo.pSetLayouts = &layout;
+        return details::check(vkAllocateDescriptorSets(mInfo.device, &allocateInfo, &mDescriptorSet),
+                              "vkAllocateDescriptorSets");
+    }
+
+    Result<void> VulkanRenderer::Impl::CreatePipeline()
+    {
+        const VkDescriptorSetLayout setLayout{mDescriptorSetLayout.Get()};
+        const VkPushConstantRange   pushConstants{VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(Vec2)};
+        VkPipelineLayoutCreateInfo  layoutInfo{.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+        layoutInfo.setLayoutCount = 1;
+        layoutInfo.pSetLayouts = &setLayout;
+        layoutInfo.pushConstantRangeCount = 1;
+        layoutInfo.pPushConstantRanges = &pushConstants;
+        if (auto result{Create(vkCreatePipelineLayout, layoutInfo, mPipelineLayout, "vkCreatePipelineLayout")}; !result)
+            return result;
+
+        details::VulkanHandle<vkDestroyShaderModule> vertexShader;
+        details::VulkanHandle<vkDestroyShaderModule> fragmentShader;
+
+        VkShaderModuleCreateInfo shaderInfo{.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
+        shaderInfo.codeSize = sizeof(details::kVertexShader);
+        shaderInfo.pCode = details::kVertexShader;
+        if (auto result{Create(vkCreateShaderModule, shaderInfo, vertexShader, "vkCreateShaderModule")}; !result)
+            return result;
+
+        shaderInfo.codeSize = sizeof(details::kFragmentShader);
+        shaderInfo.pCode = details::kFragmentShader;
+        if (auto result{Create(vkCreateShaderModule, shaderInfo, fragmentShader, "vkCreateShaderModule")}; !result)
+            return result;
+
+        std::array<VkPipelineShaderStageCreateInfo, 2> stages{};
+        stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+        stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
+        stages[0].module = vertexShader.Get();
+        stages[0].pName = "main";
+        stages[1] = stages[0];
+        stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+        stages[1].module = fragmentShader.Get();
+
+        const VkVertexInputBindingDescription vertexBinding{0, sizeof(DrawVertex), VK_VERTEX_INPUT_RATE_VERTEX};
+        const std::array                      attributes{
+            VkVertexInputAttributeDescription{0, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(DrawVertex, position)},
+            VkVertexInputAttributeDescription{1, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(DrawVertex, uv)},
+            VkVertexInputAttributeDescription{2, 0, VK_FORMAT_R8G8B8A8_UNORM, offsetof(DrawVertex, color)}
+        };
+        VkPipelineVertexInputStateCreateInfo vertexInput{
+            .sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO
+        };
+        vertexInput.vertexBindingDescriptionCount = 1;
+        vertexInput.pVertexBindingDescriptions = &vertexBinding;
+        vertexInput.vertexAttributeDescriptionCount = static_cast<uint32_t>(attributes.size());
+        vertexInput.pVertexAttributeDescriptions = attributes.data();
+
+        VkPipelineInputAssemblyStateCreateInfo inputAssembly{
+            .sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO
+        };
+        inputAssembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+
+        VkPipelineViewportStateCreateInfo viewport{.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
+        viewport.viewportCount = 1;
+        viewport.scissorCount = 1;
+
+        VkPipelineRasterizationStateCreateInfo rasterization{
+            .sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO
+        };
+        rasterization.polygonMode = VK_POLYGON_MODE_FILL;
+        rasterization.cullMode = VK_CULL_MODE_NONE;
+        rasterization.lineWidth = 1.f;
+
+        VkPipelineMultisampleStateCreateInfo multisample{
+            .sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO
+        };
+        multisample.rasterizationSamples = mInfo.sampleCount;
+
+        // Needed when the host renders with a depth attachment.
+        const VkPipelineDepthStencilStateCreateInfo depthStencil{
+            .sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO
+        };
+
+        VkPipelineColorBlendAttachmentState blendAttachment{};
+        blendAttachment.blendEnable = VK_TRUE;
+        blendAttachment.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+        blendAttachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+        blendAttachment.colorBlendOp = VK_BLEND_OP_ADD;
+        blendAttachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+        blendAttachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+        blendAttachment.alphaBlendOp = VK_BLEND_OP_ADD;
+        blendAttachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
+                                         VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+        VkPipelineColorBlendStateCreateInfo blend{.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
+        blend.attachmentCount = 1;
+        blend.pAttachments = &blendAttachment;
+
+        constexpr std::array             dynamicStates{VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
+        VkPipelineDynamicStateCreateInfo dynamicState{.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
+        dynamicState.dynamicStateCount = static_cast<uint32_t>(dynamicStates.size());
+        dynamicState.pDynamicStates = dynamicStates.data();
+
+        VkPipelineRenderingCreateInfo renderingInfo{.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO};
+        renderingInfo.colorAttachmentCount = 1;
+        renderingInfo.pColorAttachmentFormats = &mInfo.colorFormat;
+        renderingInfo.depthAttachmentFormat = mInfo.depthFormat;
+        renderingInfo.stencilAttachmentFormat = mInfo.stencilFormat;
+
+        VkGraphicsPipelineCreateInfo pipelineInfo{.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
+        pipelineInfo.pNext = mInfo.renderPass == VK_NULL_HANDLE ? &renderingInfo : nullptr;
+        pipelineInfo.stageCount = static_cast<uint32_t>(stages.size());
+        pipelineInfo.pStages = stages.data();
+        pipelineInfo.pVertexInputState = &vertexInput;
+        pipelineInfo.pInputAssemblyState = &inputAssembly;
+        pipelineInfo.pViewportState = &viewport;
+        pipelineInfo.pRasterizationState = &rasterization;
+        pipelineInfo.pMultisampleState = &multisample;
+        pipelineInfo.pDepthStencilState = &depthStencil;
+        pipelineInfo.pColorBlendState = &blend;
+        pipelineInfo.pDynamicState = &dynamicState;
+        pipelineInfo.layout = mPipelineLayout.Get();
+        pipelineInfo.renderPass = mInfo.renderPass;
+        pipelineInfo.subpass = mInfo.subpass;
+
+        VkPipeline pipeline{VK_NULL_HANDLE};
+        return details::check(vkCreateGraphicsPipelines(mInfo.device, mInfo.pipelineCache, 1, &pipelineInfo,
+                                                        mInfo.allocator, &pipeline), "vkCreateGraphicsPipelines")
+            .transform([&] { mPipeline = {mInfo.device, pipeline, mInfo.allocator}; });
+    }
+
+    Result<void> VulkanRenderer::Impl::CreateUploadObjects()
+    {
+        VkCommandPoolCreateInfo poolInfo{.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
+        poolInfo.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;
+        poolInfo.queueFamilyIndex = mInfo.queueFamily;
+        if (auto result{Create(vkCreateCommandPool, poolInfo, mUploadPool, "vkCreateCommandPool")}; !result)
+            return result;
+
+        const VkFenceCreateInfo fenceInfo{.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+        if (auto result{Create(vkCreateFence, fenceInfo, mUploadFence, "vkCreateFence")}; !result)
+            return result;
+
+        VkCommandBufferAllocateInfo allocateInfo{.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
+        allocateInfo.commandPool = mUploadPool.Get();
+        allocateInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+        allocateInfo.commandBufferCount = 1;
+        return details::check(vkAllocateCommandBuffers(mInfo.device, &allocateInfo, &mUploadCommands),
+                              "vkAllocateCommandBuffers");
+    }
+
+    std::optional<uint32_t> VulkanRenderer::Impl::FindMemoryType(uint32_t typeBits,
+                                                                 VkMemoryPropertyFlags properties) const
+    {
+        VkPhysicalDeviceMemoryProperties memory;
+        vkGetPhysicalDeviceMemoryProperties(mInfo.physicalDevice, &memory);
+
+        for (uint32_t i{}; i < memory.memoryTypeCount; ++i)
+            if ((typeBits & (1u << i)) && (memory.memoryTypes[i].propertyFlags & properties) == properties)
+                return i;
+        return std::nullopt;
+    }
+
+    Result<void> VulkanRenderer::Impl::Allocate(const VkMemoryRequirements& requirements,
+                                                VkMemoryPropertyFlags properties,
+                                                details::VulkanHandle<vkFreeMemory>& memory) const
+    {
+        const auto type{FindMemoryType(requirements.memoryTypeBits, properties)};
+        if (!type)
+            return std::unexpected(Error{ErrorCode::RendererFailure, "No suitable Vulkan memory type"});
+
+        VkMemoryAllocateInfo allocateInfo{.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+        allocateInfo.allocationSize = requirements.size;
+        allocateInfo.memoryTypeIndex = *type;
+        return Create(vkAllocateMemory, allocateInfo, memory, "vkAllocateMemory");
+    }
+
+    Result<details::Buffer> VulkanRenderer::Impl::CreateBuffer(VkDeviceSize size, VkBufferUsageFlags usage) const
+    {
+        details::Buffer buffer;
+        buffer.size = size;
+
+        VkBufferCreateInfo bufferInfo{.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
+        bufferInfo.size = size;
+        bufferInfo.usage = usage;
+        bufferInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+        if (auto result{Create(vkCreateBuffer, bufferInfo, buffer.buffer, "vkCreateBuffer")}; !result)
+            return std::unexpected(std::move(result.error()));
+
+        VkMemoryRequirements requirements;
+        vkGetBufferMemoryRequirements(mInfo.device, buffer.buffer.Get(), &requirements);
+
+        return Allocate(requirements, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                        buffer.memory)
+            .and_then([&]
+            {
+                return details::check(vkBindBufferMemory(mInfo.device, buffer.buffer.Get(), buffer.memory.Get(), 0),
+                                      "vkBindBufferMemory");
+            })
+            .and_then([&]
+            {
+                return details::check(vkMapMemory(mInfo.device, buffer.memory.Get(), 0, VK_WHOLE_SIZE, 0,
+                                                  &buffer.mapped), "vkMapMemory");
+            })
+            .transform([&] { return std::move(buffer); });
+    }
+
+    Result<details::Texture> VulkanRenderer::Impl::CreateTexture(uint32_t width, uint32_t height) const
+    {
+        details::Texture texture;
+        texture.width = width;
+        texture.height = height;
+
+        VkImageCreateInfo imageInfo{.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+        imageInfo.imageType = VK_IMAGE_TYPE_2D;
+        imageInfo.format = VK_FORMAT_R8_UNORM;
+        imageInfo.extent = {width, height, 1};
+        imageInfo.mipLevels = 1;
+        imageInfo.arrayLayers = 1;
+        imageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
+        imageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
+        imageInfo.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+        if (auto result{Create(vkCreateImage, imageInfo, texture.image, "vkCreateImage")}; !result)
+            return std::unexpected(std::move(result.error()));
+
+        VkMemoryRequirements requirements;
+        vkGetImageMemoryRequirements(mInfo.device, texture.image.Get(), &requirements);
+
+        return Allocate(requirements, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, texture.memory)
+            .and_then([&]
+            {
+                return details::check(vkBindImageMemory(mInfo.device, texture.image.Get(), texture.memory.Get(), 0),
+                                      "vkBindImageMemory");
+            })
+            .and_then([&]
+            {
+                VkImageViewCreateInfo viewInfo{.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+                viewInfo.image = texture.image.Get();
+                viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
+                viewInfo.format = VK_FORMAT_R8_UNORM;
+                viewInfo.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+                return Create(vkCreateImageView, viewInfo, texture.view, "vkCreateImageView");
+            })
+            .transform([&] { return std::move(texture); });
+    }
+
+    Result<void> VulkanRenderer::Impl::Upload(details::Buffer& buffer, const void* data, VkDeviceSize size,
+                                              VkBufferUsageFlags usage) const
+    {
+        if (buffer.size < size)
+        {
+            auto grown{CreateBuffer(std::max({size, buffer.size * 2, details::kMinBufferSize}), usage)};
+            if (!grown)
+                return std::unexpected(std::move(grown.error()));
+            buffer = std::move(*grown);
+        }
+        std::memcpy(buffer.mapped, data, size);
+        return {};
+    }
+
+    void VulkanRenderer::Impl::RecordTextureCopy(VkBuffer staging, const details::Texture& texture,
+                                                 bool initialized) const
+    {
+        VkImageMemoryBarrier barrier{.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+        barrier.srcAccessMask = 0;
+        barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        barrier.oldLayout = initialized ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED;
+        barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        barrier.image = texture.image.Get();
+        barrier.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+
+        // Earlier frames may still be sampling the texture.
+        vkCmdPipelineBarrier(mUploadCommands, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                             0, 0, nullptr, 0, nullptr, 1, &barrier);
+
+        VkBufferImageCopy region{};
+        region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        region.imageExtent = {texture.width, texture.height, 1};
+        vkCmdCopyBufferToImage(mUploadCommands, staging, texture.image.Get(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                               1, &region);
+
+        barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+        barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        vkCmdPipelineBarrier(mUploadCommands, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+                             0, 0, nullptr, 0, nullptr, 1, &barrier);
+    }
+
+    Result<void> VulkanRenderer::Impl::UploadFontTexture(const FontTexture& source)
+    {
+        auto staging{CreateBuffer(source.pixels.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT)};
+        if (!staging)
+            return std::unexpected(std::move(staging.error()));
+        std::memcpy(staging->mapped, source.pixels.data(), source.pixels.size());
+
+        const bool       reuse{mFontTexture.width == source.width && mFontTexture.height == source.height};
+        details::Texture resized;
+        if (!reuse)
+        {
+            auto created{CreateTexture(source.width, source.height)};
+            if (!created)
+                return std::unexpected(std::move(created.error()));
+            resized = std::move(*created);
+        }
+
+        if (auto result{details::check(vkResetCommandPool(mInfo.device, mUploadPool.Get(), 0), "vkResetCommandPool")};
+            !result)
+            return result;
+
+        VkCommandBufferBeginInfo beginInfo{.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+        beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+        if (auto result{details::check(vkBeginCommandBuffer(mUploadCommands, &beginInfo), "vkBeginCommandBuffer")};
+            !result)
+            return result;
+
+        RecordTextureCopy(staging->buffer.Get(), reuse ? mFontTexture : resized, reuse);
+
+        if (auto result{details::check(vkEndCommandBuffer(mUploadCommands), "vkEndCommandBuffer")}; !result)
+            return result;
+
+        VkSubmitInfo submitInfo{.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO};
+        submitInfo.commandBufferCount = 1;
+        submitInfo.pCommandBuffers = &mUploadCommands;
+        if (auto result{
+            details::check(vkQueueSubmit(mInfo.queue, 1, &submitInfo, mUploadFence.Get()), "vkQueueSubmit")
+        }; !result)
+            return result;
+
+        // The fence also covers every earlier submission to this queue, so afterwards no frame in flight
+        // uses the old texture or its descriptor.
+        const VkFence fence{mUploadFence.Get()};
+        if (auto result{
+            details::check(vkWaitForFences(mInfo.device, 1, &fence, VK_TRUE, UINT64_MAX), "vkWaitForFences")
+                .and_then([&] { return details::check(vkResetFences(mInfo.device, 1, &fence), "vkResetFences"); })
+        }; !result)
+            return result;
+
+        if (!reuse)
+        {
+            mFontTexture = std::move(resized);
+
+            const VkDescriptorImageInfo imageInfo{
+                mSampler.Get(), mFontTexture.view.Get(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
+            };
+            VkWriteDescriptorSet write{.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+            write.dstSet = mDescriptorSet;
+            write.descriptorCount = 1;
+            write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            write.pImageInfo = &imageInfo;
+            vkUpdateDescriptorSets(mInfo.device, 1, &write, 0, nullptr);
+        }
+
+        mFontTexture.version = source.version;
+        return {};
+    }
+
+    Result<void> VulkanRenderer::Impl::Render(const DrawData& drawData, VkCommandBuffer commandBuffer)
+    {
+        if (drawData.commands.empty() || drawData.displaySize.x <= 0.f || drawData.displaySize.y <= 0.f)
+            return {};
+
+        if (mFontTexture.version != drawData.fontTexture.version)
+            if (auto result{UploadFontTexture(drawData.fontTexture)}; !result)
+                return result;
+
+        mFrameIndex = (mFrameIndex + 1) % mFrames.size();
+        auto& frame{mFrames[mFrameIndex]};
+        if (frame.version != drawData.version)
+        {
+            auto result{
+                Upload(frame.vertices, drawData.vertices.data(), drawData.vertices.size() * sizeof(DrawVertex),
+                       VK_BUFFER_USAGE_VERTEX_BUFFER_BIT)
+                .and_then([&]
+                {
+                    return Upload(frame.indices, drawData.indices.data(), drawData.indices.size() * sizeof(uint32_t),
+                                  VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
+                })
+            };
+            if (!result)
+                return result;
+            frame.version = drawData.version;
+        }
+
+        const Vec2       framebuffer{drawData.displaySize * drawData.scale};
+        const VkViewport viewport{0.f, 0.f, framebuffer.x, framebuffer.y, 0.f, 1.f};
+        vkCmdSetViewport(commandBuffer, 0, 1, &viewport);
+
+        const VkBuffer         vertexBuffer{frame.vertices.buffer.Get()};
+        constexpr VkDeviceSize vertexOffset{};
+        vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, mPipeline.Get());
+        vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, mPipelineLayout.Get(), 0, 1,
+                                &mDescriptorSet, 0, nullptr);
+        vkCmdBindVertexBuffers(commandBuffer, 0, 1, &vertexBuffer, &vertexOffset);
+        vkCmdBindIndexBuffer(commandBuffer, frame.indices.buffer.Get(), 0, VK_INDEX_TYPE_UINT32);
+        vkCmdPushConstants(commandBuffer, mPipelineLayout.Get(), VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(Vec2),
+                           &drawData.displaySize);
+
+        for (const auto& command : drawData.commands)
+        {
+            const auto toPixel{[&](float value, float limit)
+            {
+                return static_cast<int32_t>(std::round(std::clamp(value * drawData.scale, 0.f, limit)));
+            }};
+            const auto&   clip{command.clipRect};
+            const int32_t left{toPixel(clip.x, framebuffer.x)};
+            const int32_t top{toPixel(clip.y, framebuffer.y)};
+            const int32_t right{toPixel(clip.x + clip.width, framebuffer.x)};
+            const int32_t bottom{toPixel(clip.y + clip.height, framebuffer.y)};
+            if (right <= left || bottom <= top)
+                continue;
+
+            const VkRect2D scissor{
+                {left, top}, {static_cast<uint32_t>(right - left), static_cast<uint32_t>(bottom - top)}
+            };
+            vkCmdSetScissor(commandBuffer, 0, 1, &scissor);
+            vkCmdDrawIndexed(commandBuffer, command.indexCount, 1, command.indexOffset, 0, 0);
+        }
+        return {};
+    }
+
+    VulkanRenderer::VulkanRenderer(std::unique_ptr<Impl> impl) : mImpl(std::move(impl))
+    {
+    }
+
+    VulkanRenderer::~VulkanRenderer() = default;
+
+    Result<std::unique_ptr<VulkanRenderer>> VulkanRenderer::create(const VulkanRendererInfo& info)
+    {
+        if (!info.physicalDevice || !info.device || !info.queue || !info.framesInFlight)
+            return std::unexpected(Error{ErrorCode::InvalidArgument, "VulkanRendererInfo is missing a required field"});
+        if (info.renderPass == VK_NULL_HANDLE && info.colorFormat == VK_FORMAT_UNDEFINED)
+            return std::unexpected(Error{ErrorCode::InvalidArgument, "Set either renderPass or colorFormat"});
+
+        auto impl{std::make_unique<Impl>(info)};
+        if (auto result{impl->Initialize()}; !result)
+            return std::unexpected(std::move(result.error()));
+
+        return std::unique_ptr<VulkanRenderer>{new VulkanRenderer(std::move(impl))};
+    }
+
+    Result<void> VulkanRenderer::RenderDrawData(const DrawData& drawData, VkCommandBuffer commandBuffer)
+    {
+        return mImpl->Render(drawData, commandBuffer);
+    }
+}

@@ -56,6 +56,31 @@ if(KXUI_BUILD_GLFW)
     target_link_libraries(kxui_glfw PUBLIC kxui::core glfw)
 endif()
 
+if(KXUI_BUILD_VULKAN)
+    find_package(Vulkan 1.3 REQUIRED COMPONENTS glslc)
+
+    set(KXUI_SHADER_OUTPUTS)
+    foreach(shader kxui.vert kxui.frag)
+        set(source "${CMAKE_CURRENT_SOURCE_DIR}/src/backends/shaders/${shader}")
+        set(output "${CMAKE_CURRENT_BINARY_DIR}/shaders/${shader}.inc")
+        add_custom_command(
+                OUTPUT "${output}"
+                COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/shaders"
+                COMMAND Vulkan::glslc -O -mfmt=num -o "${output}" "${source}"
+                DEPENDS "${source}"
+                COMMENT "Compiling ${shader}"
+                VERBATIM
+        )
+        list(APPEND KXUI_SHADER_OUTPUTS "${output}")
+    endforeach()
+
+    add_library(kxui_vulkan STATIC src/backends/VulkanRenderer.cpp ${KXUI_SHADER_OUTPUTS})
+    add_library(kxui::vulkan ALIAS kxui_vulkan)
+    kxui_configure_target(kxui_vulkan)
+    target_include_directories(kxui_vulkan PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/shaders")
+    target_link_libraries(kxui_vulkan PUBLIC kxui::core Vulkan::Vulkan)
+endif()
+
 if(KXUI_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
