@@ -1,0 +1,139 @@
+#include <memory>
+
+#include <gtest/gtest.h>
+
+#include <kxui/kxui.h>
+
+class ContextTest : public testing::Test
+{
+protected:
+    void SetUp() override
+    {
+        auto context{kxui::Context::create({.fontPath = KXUI_TEST_FONT})};
+        ASSERT_TRUE(context) << context.error().message;
+        mContext = std::move(*context);
+        mContext->SetDisplay({400.f, 300.f}, 1.f);
+    }
+
+    void Click(const kxui::Widget& widget)
+    {
+        const auto& bounds{widget.GetBounds()};
+        mContext->PushEvent(kxui::MouseMoved{bounds.Position() + bounds.Size() * 0.5f});
+        mContext->PushEvent(kxui::MousePressed{});
+        mContext->PushEvent(kxui::MouseReleased{});
+        mContext->Update();
+    }
+
+    std::unique_ptr<kxui::Context> mContext;
+};
+
+TEST_F(ContextTest, ReportsMissingFont)
+{
+    const auto context{kxui::Context::create({.fontPath = "missing.ttf"})};
+    ASSERT_FALSE(context);
+    EXPECT_EQ(context.error().code, kxui::ErrorCode::FileNotFound);
+}
+
+TEST_F(ContextTest, ReusesDrawDataUntilSomethingChanges)
+{
+    kxui::Label* label{};
+    mContext->SetRoot(kxui::column().Child(kxui::label("One").Bind(label)).Build());
+
+    EXPECT_TRUE(mContext->Update());
+    const auto version{mContext->GetDrawData().version};
+    EXPECT_FALSE(mContext->Update());
+    EXPECT_EQ(mContext->GetDrawData().version, version);
+
+    label->SetText("One");
+    EXPECT_FALSE(mContext->Update());
+    label->SetText("Two");
+    EXPECT_TRUE(mContext->Update());
+}
+
+TEST_F(ContextTest, ArrangesColumn)
+{
+    kxui::Button* first{};
+    kxui::Button* second{};
+    mContext->SetRoot(kxui::column()
+        .Padding(10.f)
+        .Spacing(5.f)
+        .AlignItems(kxui::Align::Stretch)
+        .Child(kxui::button("First").Bind(first))
+        .Child(kxui::button("Second").Bind(second).Grow())
+        .Build());
+    mContext->Update();
+
+    EXPECT_FLOAT_EQ(first->GetBounds().x, 10.f);
+    EXPECT_FLOAT_EQ(first->GetBounds().width, 380.f);
+    EXPECT_FLOAT_EQ(second->GetBounds().y, first->GetBounds().y + first->GetBounds().height + 5.f);
+    EXPECT_FLOAT_EQ(second->GetBounds().y + second->GetBounds().height, 290.f);
+}
+
+TEST_F(ContextTest, ClicksOnlyWhenReleasedOverTheSameButton)
+{
+    int           clicks{};
+    kxui::Button* button{};
+    mContext->SetRoot(kxui::column().Child(kxui::button("Go").Bind(button).OnClick([&] { ++clicks; })).Build());
+    mContext->Update();
+
+    Click(*button);
+    EXPECT_EQ(clicks, 1);
+    EXPECT_TRUE(mContext->WantsMouse());
+
+    mContext->PushEvent(kxui::MousePressed{});
+    mContext->PushEvent(kxui::MouseMoved{{399.f, 299.f}});
+    mContext->PushEvent(kxui::MouseReleased{});
+    mContext->Update();
+    EXPECT_EQ(clicks, 1);
+    EXPECT_FALSE(mContext->WantsMouse());
+}
+
+TEST_F(ContextTest, KeyboardMovesFocusAndActivates)
+{
+    int first{};
+    int second{};
+    mContext->SetRoot(kxui::row()
+        .Child(kxui::button("A").OnClick([&] { ++first; }))
+        .Child(kxui::button("B").OnClick([&] { ++second; }))
+        .Build());
+    mContext->PushEvent(kxui::KeyPressed{kxui::Key::Tab});
+    mContext->PushEvent(kxui::KeyPressed{kxui::Key::Tab});
+    mContext->PushEvent(kxui::KeyPressed{kxui::Key::Enter});
+    mContext->PushEvent(kxui::KeyPressed{kxui::Key::Tab, true});
+    mContext->PushEvent(kxui::KeyPressed{kxui::Key::Space});
+    mContext->Update();
+    EXPECT_EQ(first, 1);
+    EXPECT_EQ(second, 1);
+}
+
+TEST_F(ContextTest, HandlerMayReplaceTheWholeTree)
+{
+    kxui::Button* button{};
+    auto          token{std::make_shared<int>(0)};
+    mContext->SetRoot(kxui::column()
+        .Child(kxui::button("Replace").Bind(button).OnClick([this, token]
+        {
+            mContext->SetRoot(kxui::label("Done").Build());
+            ++*token;
+        }))
+        .Build());
+    mContext->Update();
+
+    Click(*button);
+    EXPECT_EQ(*token, 1);
+    EXPECT_EQ(token.use_count(), 1);
+    EXPECT_FALSE(mContext->WantsKeyboard());
+}
+
+TEST_F(ContextTest, GrowsTheFontAtlas)
+{
+    const auto initialHeight{(mContext->Update(), mContext->GetDrawData().fontTexture.height)};
+    mContext->SetRoot(kxui::label("The quick brown fox jumps over the lazy dog").FontSize(150.f).Build());
+    mContext->Update();
+
+    const auto& drawData{mContext->GetDrawData()};
+    EXPECT_GT(drawData.fontTexture.height, initialHeight);
+    EXPECT_EQ(drawData.fontTexture.pixels.size(), size_t{drawData.fontTexture.width} * drawData.fontTexture.height);
+    for (const auto& vertex : drawData.vertices)
+        EXPECT_TRUE(vertex.uv.x >= 0.f && vertex.uv.x <= 1.f && vertex.uv.y >= 0.f && vertex.uv.y <= 1.f);
+}

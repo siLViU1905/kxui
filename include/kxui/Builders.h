@@ -1,0 +1,161 @@
+#pragma once
+
+#include <concepts>
+#include <memory>
+#include <string>
+#include <utility>
+
+#include "kxui/widgets/Button.h"
+#include "kxui/widgets/Label.h"
+#include "kxui/widgets/LinearLayout.h"
+
+namespace kxui
+{
+    template<std::derived_from<Widget> T>
+    class WidgetBuilder
+    {
+    public:
+        template<typename... Args>
+        explicit WidgetBuilder(std::in_place_t, Args&&... args) : mWidget(std::make_unique<T>(std::forward<Args>(args)...))
+        {
+        }
+
+        template<typename Self>
+        Self&& Grow(this Self&& self, float grow = 1.f)
+        {
+            self.mWidget->SetGrow(grow);
+            return std::forward<Self>(self);
+        }
+
+        // Stores a non-owning pointer for changing the widget later. It is valid while the widget is in the tree.
+        template<typename Self>
+        Self&& Bind(this Self&& self, T*& target)
+        {
+            target = self.mWidget.get();
+            return std::forward<Self>(self);
+        }
+
+        std::unique_ptr<T> Build()
+        {
+            return std::move(mWidget);
+        }
+
+    protected:
+        std::unique_ptr<T> mWidget;
+    };
+
+    class LabelBuilder : public WidgetBuilder<Label>
+    {
+    public:
+        using WidgetBuilder::WidgetBuilder;
+
+        template<typename Self>
+        Self&& FontSize(this Self&& self, float fontSize)
+        {
+            self.mWidget->SetFontSize(fontSize);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& TextColor(this Self&& self, Color color)
+        {
+            self.mWidget->SetColor(color);
+            return std::forward<Self>(self);
+        }
+    };
+
+    class ButtonBuilder : public WidgetBuilder<Button>
+    {
+    public:
+        using WidgetBuilder::WidgetBuilder;
+
+        template<typename Self>
+        Self&& OnClick(this Self&& self, Button::OnClick onClick)
+        {
+            self.mWidget->SetOnClick(std::move(onClick));
+            return std::forward<Self>(self);
+        }
+    };
+
+    template<std::derived_from<LinearLayout> T>
+    class LinearLayoutBuilder : public WidgetBuilder<T>
+    {
+    public:
+        using WidgetBuilder<T>::WidgetBuilder;
+
+        template<typename Self>
+        Self&& Padding(this Self&& self, float padding)
+        {
+            return std::forward<Self>(self).Padding(Edges::all(padding));
+        }
+
+        template<typename Self>
+        Self&& Padding(this Self&& self, const Edges& padding)
+        {
+            self.mWidget->SetPadding(padding);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& Spacing(this Self&& self, float spacing)
+        {
+            self.mWidget->SetSpacing(spacing);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& AlignItems(this Self&& self, Align align)
+        {
+            self.mWidget->SetAlign(align);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& JustifyItems(this Self&& self, Justify justify)
+        {
+            self.mWidget->SetJustify(justify);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& Background(this Self&& self, Color color, float radius = 0.f)
+        {
+            self.mWidget->SetBackground(color, radius);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& Child(this Self&& self, std::unique_ptr<Widget> child)
+        {
+            self.mWidget->AddChild(std::move(child));
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self, typename Builder>
+            requires requires(Builder builder) { { builder.Build() } -> std::convertible_to<std::unique_ptr<Widget>>; }
+        Self&& Child(this Self&& self, Builder child)
+        {
+            return std::forward<Self>(self).Child(std::unique_ptr<Widget>{child.Build()});
+        }
+    };
+
+    inline LabelBuilder label(std::string text)
+    {
+        return LabelBuilder{std::in_place, std::move(text)};
+    }
+
+    inline ButtonBuilder button(std::string text)
+    {
+        return ButtonBuilder{std::in_place, std::move(text)};
+    }
+
+    inline LinearLayoutBuilder<Row> row()
+    {
+        return LinearLayoutBuilder<Row>{std::in_place};
+    }
+
+    inline LinearLayoutBuilder<Column> column()
+    {
+        return LinearLayoutBuilder<Column>{std::in_place};
+    }
+}

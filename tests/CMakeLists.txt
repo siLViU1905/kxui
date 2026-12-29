@@ -1,8 +1,11 @@
 find_package(GTest REQUIRED CONFIG)
 
-add_executable(kxui_tests Utf8Test.cpp)
+add_executable(kxui_tests ContextTest.cpp Utf8Test.cpp)
 kxui_configure_target(kxui_tests)
 target_include_directories(kxui_tests PRIVATE "${PROJECT_SOURCE_DIR}/src")
+target_compile_definitions(kxui_tests PRIVATE
+        KXUI_TEST_FONT="${PROJECT_SOURCE_DIR}/examples/basic/assets/Inter-Regular.ttf"
+)
 target_link_libraries(kxui_tests PRIVATE kxui::core GTest::gtest_main)
 
 include(GoogleTest)
