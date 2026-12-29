@@ -26,6 +26,7 @@
 #include "kxui/widgets/Tabs.h"
 #include "kxui/widgets/TextArea.h"
 #include "kxui/widgets/TextInput.h"
+#include "kxui/widgets/TreeView.h"
 
 namespace kxui
 {
@@ -613,6 +614,45 @@ namespace kxui
     inline TabsBuilder tabs()
     {
         return TabsBuilder{std::in_place};
+    }
+
+    class TreeViewBuilder : public WidgetBuilder<TreeView>
+    {
+    public:
+        using WidgetBuilder::WidgetBuilder;
+
+        template<typename Self>
+        Self&& Selected(this Self&& self, uint64_t id)
+        {
+            self.mWidget->SetSelected(id);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& OnSelect(this Self&& self, TreeView::OnSelect onSelect)
+        {
+            self.mWidget->SetOnSelect(std::move(onSelect));
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& OnOpen(this Self&& self, TreeView::OnSelect onOpen)
+        {
+            self.mWidget->SetOnOpen(std::move(onOpen));
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& OnNodeMenu(this Self&& self, TreeView::OnNodeMenu onNodeMenu)
+        {
+            self.mWidget->SetOnNodeMenu(std::move(onNodeMenu));
+            return std::forward<Self>(self);
+        }
+    };
+
+    inline TreeViewBuilder tree_view(std::vector<TreeNode> nodes)
+    {
+        return TreeViewBuilder{std::in_place, std::move(nodes)};
     }
 
     class IconBuilder : public WidgetBuilder<Icon>

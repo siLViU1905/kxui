@@ -1,0 +1,80 @@
+#pragma once
+
+#include <functional>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "kxui/widgets/Control.h"
+#include "kxui/widgets/Icon.h"
+
+namespace kxui
+{
+    struct TreeNode
+    {
+        // Chosen by the host and unique within the tree.
+        uint64_t              id{};
+        std::string           text;
+        std::vector<TreeNode> children;
+        std::optional<IconId> icon;
+        bool                  expanded{};
+    };
+
+    // Up and Down select, Left and Right collapse and expand. Put it in a ScrollView when it can get long.
+    class TreeView : public Control
+    {
+    public:
+        using OnSelect = std::function<void(uint64_t)>;
+        using OnNodeMenu = std::function<void(uint64_t, Vec2)>;
+
+        explicit TreeView(std::vector<TreeNode> nodes);
+
+        CursorShape GetCursorShape() const override;
+
+        // Keeps the selection if the node still exists. Expansion comes from the new nodes.
+        void                    SetNodes(std::vector<TreeNode> nodes);
+        std::optional<uint64_t> GetSelected() const;
+        // Does not call OnSelect.
+        void                    SetSelected(std::optional<uint64_t> id);
+        bool                    IsExpanded(uint64_t id) const;
+        void                    SetExpanded(uint64_t id, bool expanded);
+        // Called when the user selects a node.
+        void                    SetOnSelect(OnSelect onSelect);
+        // Called on a double click or Enter.
+        void                    SetOnOpen(OnSelect onOpen);
+        // Called on a right click, after selecting the node.
+        void                    SetOnNodeMenu(OnNodeMenu onNodeMenu);
+
+    protected:
+        Vec2 MeasureContent(const LayoutContext& layout, float maxWidth) override;
+        void PaintContent(Painter& painter) const override;
+        void HandlePress(Vec2 position, int clickCount) override;
+        void HandleHover(Vec2 position) override;
+        bool HandleKey(const KeyPressed& event) override;
+
+    private:
+        struct RowInfo
+        {
+            TreeNode* node{};
+            size_t    depth{};
+        };
+
+        void                  CollectRows(std::vector<TreeNode>& nodes, size_t depth);
+        void                  RefreshRows();
+        TreeNode*             Find(uint64_t id) const;
+        std::optional<size_t> GetRowAt(float y) const;
+        std::optional<size_t> GetSelectedRow() const;
+        float                 GetIndent(size_t depth) const;
+        void                  Select(size_t row);
+
+        std::vector<TreeNode>   mNodes;
+        // The visible nodes from top to bottom.
+        std::vector<RowInfo>    mRows;
+        std::optional<uint64_t> mSelected;
+        std::optional<size_t>   mHoveredRow;
+        float                   mRowHeight;
+        OnSelect                mOnSelect;
+        OnSelect                mOnOpen;
+        OnNodeMenu              mOnNodeMenu;
+    };
+}

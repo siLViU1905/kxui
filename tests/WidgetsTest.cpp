@@ -489,3 +489,28 @@ TEST_F(WidgetsTest, TabsShowOneContent)
     EXPECT_FALSE(first->IsVisible());
     EXPECT_TRUE(second->IsVisible());
 }
+
+TEST_F(WidgetsTest, TreeViewExpandsAndSelects)
+{
+    kxui::TreeView*       tree{};
+    std::vector<uint64_t> selected;
+    std::vector<uint64_t> opened;
+    Show(kxui::tree_view({
+            {.id = 1, .text = "Root", .children = {{.id = 2, .text = "Child"}, {.id = 3, .text = "Other"}}},
+            {.id = 4, .text = "Last"}
+        })
+        .Bind(tree)
+        .OnSelect([&](uint64_t id) { selected.push_back(id); })
+        .OnOpen([&](uint64_t id) { opened.push_back(id); })
+        .Build());
+    Press(kxui::Key::Tab);
+    for (const auto key : {kxui::Key::Down, kxui::Key::Right, kxui::Key::Down, kxui::Key::Enter})
+        Press(key);
+    EXPECT_EQ(selected, (std::vector<uint64_t>{1, 2}));
+    EXPECT_EQ(opened, std::vector<uint64_t>{2});
+
+    Drag({12.f, 10.f}, {12.f, 10.f});
+    EXPECT_FALSE(tree->IsExpanded(1));
+    Drag({60.f, 40.f}, {60.f, 40.f});
+    EXPECT_EQ(tree->GetSelected(), 4);
+}
