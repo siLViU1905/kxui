@@ -1,31 +1,49 @@
+import os
+
 from conan import ConanFile
+from conan.tools.build import can_run, check_min_cppstd
 from conan.tools.cmake import CMake, CMakeDeps, CMakeToolchain, cmake_layout
+from conan.tools.files import copy
 
 
 class Kxui(ConanFile):
     name = "kxui"
     version = "0.1.0"
-    settings = "os", "compiler", "build_type", "arch"
+    license = "MIT"
+    description = "Retained-mode GUI library in C++23 with GLFW, SDL, Vulkan and OpenGL backends"
+    topics = ("gui", "ui", "vulkan", "opengl", "glfw", "sdl")
 
+    package_type = "static-library"
+    settings = "os", "compiler", "build_type", "arch"
     options = {
+        "fPIC": [True, False],
         "glfw": [True, False],
         # Conan cannot install both versions together, because they are the same package.
         "sdl": ["none", "2", "3"],
         "vulkan": [True, False],
         "opengl": [True, False],
-        "examples": [True, False],
     }
     default_options = {
+        "fPIC": True,
         "glfw": True,
         "sdl": "none",
         "vulkan": True,
         "opengl": True,
-        "examples": True,
         "freetype/*:with_png": False,
         "freetype/*:with_zlib": False,
         "freetype/*:with_bzip2": False,
         "freetype/*:with_brotli": False,
     }
+
+    # The tests need the font of the demo.
+    exports_sources = "CMakeLists.txt", "LICENSE", "cmake/*", "include/*", "src/*", "tests/*", "examples/demo_ui/assets/*"
+
+    def config_options(self):
+        if self.settings.os == "Windows":
+            del self.options.fPIC
+
+    def validate(self):
+        check_min_cppstd(self, 23)
 
     def requirements(self):
         self.requires("freetype/2.13.2")
@@ -42,6 +60,11 @@ class Kxui(ConanFile):
     def layout(self):
         cmake_layout(self)
 
+        # Lets other projects use this folder directly after `conan editable add .`.
+        for component in self._components():
+            self.cpp.source.components[component].includedirs = ["include"]
+            self.cpp.build.components[component].libdirs = ["."]
+
     def generate(self):
         CMakeDeps(self).generate()
 
@@ -51,11 +74,46 @@ class Kxui(ConanFile):
         tc.cache_variables["KXUI_BUILD_SDL3"] = self.options.sdl == "3"
         tc.cache_variables["KXUI_BUILD_VULKAN"] = bool(self.options.vulkan)
         tc.cache_variables["KXUI_BUILD_OPENGL"] = bool(self.options.opengl)
-        tc.cache_variables["KXUI_BUILD_EXAMPLES"] = bool(self.options.examples)
         tc.generate()
 
     def build(self):
+        run_tests = not self.conf.get("tools.build:skip_test", default=False, check_type=bool)
+
         cmake = CMake(self)
-        cmake.configure()
+        cmake.configure(variables={"KXUI_BUILD_EXAMPLES": False, "KXUI_BUILD_TESTS": run_tests})
         cmake.build()
-        cmake.ctest()
+        if run_tests and can_run(self):
+            cmake.ctest(cli_args=["--output-on-failure"])
+
+    def package(self):
+        copy(self, "LICENSE", self.source_folder, os.path.join(self.package_folder, "licenses"))
+        CMake(self).install()
+
+    def package_info(self):
+        for name, requires in self._components().items():
+            component = self.cpp_info.components[name]
+            component.set_property("cmake_target_name", f"kxui::{name}")
+            component.libs = [f"kxui_{name}"]
+            component.requires = requires
+
+        if self.options.glfw and self.settings.os in ("Linux", "FreeBSD"):
+            self.cpp_info.components["glfw"].system_libs = ["dl"]
+        if self.options.vulkan:
+            module = os.path.join("cmake", "kxui-vulkan.cmake")
+            # Conan ignores this property on components.
+            self.cpp_info.set_property("cmake_build_modules", [module])
+
+    def _components(self):
+        """The libraries that are built, with the components they need."""
+        components = {"core": ["freetype::freetype"]}
+        if self.options.glfw:
+            components["glfw"] = ["core", "glfw::glfw"]
+        if self.options.sdl == "2":
+            components["sdl2"] = ["core", "sdl::libsdl2"]
+        elif self.options.sdl == "3":
+            components["sdl3"] = ["core", "sdl::sdl3"]
+        if self.options.vulkan:
+            components["vulkan"] = ["core"]
+        if self.options.opengl:
+            components["opengl"] = ["core"]
+        return components
