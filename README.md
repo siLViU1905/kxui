@@ -5,8 +5,9 @@ its window, graphics device and main loop.
 
 | Target | Contents |
 |---|---|
-| `kxui::core` | Widgets, layout, animations, input, font atlas. No GLFW or Vulkan. |
+| `kxui::core` | Widgets, layout, animations, input, font atlas. No window or graphics library. |
 | `kxui::glfw` | `GlfwPlatform` |
+| `kxui::sdl2`, `kxui::sdl3` | `Sdl2Platform` for SDL 2.26 or newer, `Sdl3Platform` |
 | `kxui::vulkan` | `VulkanRenderer`, for a render pass or dynamic rendering |
 | `kxui::opengl` | `OpenGlRenderer`, for OpenGL 3.3 core or newer. Loads its functions at runtime. |
 
@@ -57,6 +58,24 @@ auto renderer{kxui::VulkanRenderer::create(info)};
 also wait for events instead of polling, except while `Context::IsAnimating` returns true. `Context::GetWaitTimeout`
 limits the wait when a tooltip is about to show.
 
+### SDL
+
+Enable it with `-o sdl=2` or `-o sdl=3` in the `conan install` command. Conan cannot install both at once. Pass every event
+to the platform, the rest works as with GLFW:
+
+```cpp
+auto platform{kxui::Sdl3Platform::create(**context, window)};
+
+for (SDL_Event event; SDL_PollEvent(&event);)
+    (*platform)->ProcessEvent(event);
+(*platform)->NewFrame();
+```
+
+SDL3 can choose Wayland by itself. Start the application with `SDL_VIDEO_DRIVER=x11`, or set `SDL_HINT_VIDEO_DRIVER` before
+`SDL_Init`, if floating windows should be able to leave the main window there.
+
+SDL2 does not report the display scaling of Windows and X11. Set `Sdl2PlatformOptions::scale` there if you support it.
+
 ### OpenGL
 
 Create the renderer while the context is current. It restores the state it changes, so it can draw in the middle of a frame.
@@ -78,10 +97,10 @@ the main frame:
 ```
 
 With Vulkan, keep polling while `VulkanRenderer::NeedsViewportRedraw` returns true. To turn viewports off, set
-`GlfwPlatformOptions::viewports` to false. They are not available when GLFW runs on Wayland, because Wayland does not let
-applications position their windows. Everything then stays inside the main window.
+`GlfwPlatformOptions::viewports` to false. They are not available when GLFW or SDL runs on Wayland, because Wayland
+does not let applications position their windows. Everything then stays inside the main window.
 
 `DockArea::SaveLayout` and `DockArea::LoadLayout` convert the arrangement of the panels to text and back.
 
-The Vulkan and OpenGL examples show the same demo of every widget and layout feature, similar to the Dear ImGui demo
+The examples show the same demo of every widget and layout feature, similar to the Dear ImGui demo
 window. Its code is in `examples/demo_ui`.

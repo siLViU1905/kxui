@@ -395,11 +395,23 @@ namespace kxui
 
         int mainX{};
         int mainY{};
+        SDL_GetWindowPosition(mWindow, &mainX, &mainY);
+        const auto viewport{mWindows->list.FindViewport(window)};
+        if (mWindows->IsMousePressed())
+        {
+            // While a window is dragged, its position and the position inside of it can be out of step.
+            float globalX{};
+            float globalY{};
+            SDL_GetGlobalMouseState(&globalX, &globalY);
+            const Vec2 screen{globalX - static_cast<float>(mainX), globalY - static_cast<float>(mainY)};
+            mContext.PushEvent(MouseMoved{screen * toLogical, viewport});
+            return;
+        }
+
         int windowX{};
         int windowY{};
-        SDL_GetWindowPosition(mWindow, &mainX, &mainY);
         SDL_GetWindowPosition(window, &windowX, &windowY);
         const Vec2 screen{static_cast<float>(windowX - mainX) + x, static_cast<float>(windowY - mainY) + y};
-        mContext.PushEvent(MouseMoved{screen * toLogical, mWindows->list.FindViewport(window)});
+        mContext.PushEvent(MouseMoved{screen * toLogical, viewport});
     }
 }
