@@ -9,6 +9,7 @@
 #include "kxui/widgets/Image.h"
 #include "kxui/widgets/Label.h"
 #include "kxui/widgets/LinearLayout.h"
+#include "kxui/widgets/Slider.h"
 
 namespace kxui
 {
@@ -112,6 +113,40 @@ namespace kxui
         }
     };
 
+    class SliderBuilder : public WidgetBuilder<Slider>
+    {
+    public:
+        using WidgetBuilder::WidgetBuilder;
+
+        template<typename Self>
+        Self&& Step(this Self&& self, float step)
+        {
+            self.mWidget->SetStep(step);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& Value(this Self&& self, float value)
+        {
+            self.mWidget->SetValue(value);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& Width(this Self&& self, float width)
+        {
+            self.mWidget->SetWidth(width);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& OnChange(this Self&& self, Slider::OnChange onChange)
+        {
+            self.mWidget->SetOnChange(std::move(onChange));
+            return std::forward<Self>(self);
+        }
+    };
+
     template<std::derived_from<LinearLayout> T>
     class LinearLayoutBuilder : public WidgetBuilder<T>
     {
@@ -194,6 +229,11 @@ namespace kxui
     inline ImageBuilder image(TextureId texture, Vec2 size)
     {
         return ImageBuilder{std::in_place, texture, size};
+    }
+
+    inline SliderBuilder slider(float min, float max)
+    {
+        return SliderBuilder{std::in_place, min, max};
     }
 
     inline LinearLayoutBuilder<Row> row()

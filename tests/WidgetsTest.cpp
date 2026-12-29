@@ -22,6 +22,21 @@ protected:
         mContext->Update();
     }
 
+    void Press(kxui::Key key, bool shift = false, bool shortcut = false)
+    {
+        mContext->PushEvent(kxui::KeyPressed{key, shift, shortcut});
+        mContext->Update();
+    }
+
+    void Drag(kxui::Vec2 from, kxui::Vec2 to)
+    {
+        mContext->PushEvent(kxui::MouseMoved{from});
+        mContext->PushEvent(kxui::MousePressed{});
+        mContext->PushEvent(kxui::MouseMoved{to});
+        mContext->PushEvent(kxui::MouseReleased{});
+        mContext->Update();
+    }
+
     std::unique_ptr<kxui::Context> mContext;
 };
 
@@ -40,4 +55,21 @@ TEST_F(WidgetsTest, ImagesSplitDrawCommandsByTexture)
     EXPECT_EQ(drawData.commands[1].texture, texture);
     EXPECT_EQ(drawData.commands[1].indexCount, 6);
     EXPECT_EQ(drawData.commands[2].indexOffset + drawData.commands[2].indexCount, drawData.indices.size());
+}
+
+TEST_F(WidgetsTest, SliderFollowsDraggingAndKeys)
+{
+    kxui::Slider* slider{};
+    float         reported{-1.f};
+    Show(kxui::slider(0.f, 10.f).Step(1.f).Value(5.f).Bind(slider).OnChange([&](float value) { reported = value; }).Build());
+    EXPECT_FLOAT_EQ(reported, -1.f);
+
+    Drag({100.f, 12.f}, {900.f, 250.f});
+    EXPECT_FLOAT_EQ(slider->GetValue(), 10.f);
+    EXPECT_FLOAT_EQ(reported, 10.f);
+
+    Press(kxui::Key::Left);
+    EXPECT_FLOAT_EQ(reported, 9.f);
+    Press(kxui::Key::Home);
+    EXPECT_FLOAT_EQ(reported, 0.f);
 }
