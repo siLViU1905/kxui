@@ -158,7 +158,11 @@ namespace kxui
             return;
 
         mPaintDirty = true;
-        std::erase_if(mAnimated, [deltaTime](Widget* widget) { return !widget->Animate(deltaTime); });
+        // Taken out of the member because a widget may start animating its children.
+        for (auto* widget : std::exchange(mAnimated, {}))
+            if (widget->Animate(deltaTime))
+                StartAnimating(*widget);
+        RefreshHover();
     }
 
     void Context::SetInteraction(Widget*& current, Widget* next)

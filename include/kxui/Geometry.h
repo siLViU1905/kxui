@@ -38,6 +38,17 @@ namespace kxui
         float width{};
         float height{};
 
+        // Component-wise, for interpolation.
+        constexpr Rect operator+(const Rect& other) const
+        {
+            return {x + other.x, y + other.y, width + other.width, height + other.height};
+        }
+        constexpr Rect operator-(const Rect& other) const
+        {
+            return {x - other.x, y - other.y, width - other.width, height - other.height};
+        }
+        constexpr Rect operator*(float factor) const { return {x * factor, y * factor, width * factor, height * factor}; }
+
         constexpr Vec2 Position() const { return {x, y}; }
         constexpr Vec2 Size() const { return {width, height}; }
         constexpr bool Contains(Vec2 point) const

@@ -122,10 +122,10 @@ TEST_F(AnimationTest, LayoutTransitionGlidesFromTheOldPosition)
 
     row->RemoveChild(*first);
     Step(0.f);
+    EXPECT_FLOAT_EQ(second->GetBounds().x, before);
+    Step(0.5f);
+    EXPECT_FLOAT_EQ(second->GetBounds().x, before / 2.f);
+    Step(0.5f);
     EXPECT_FLOAT_EQ(second->GetBounds().x, 0.f);
-    EXPECT_FLOAT_EQ(second->GetOffset().x, before);
-    Step(0.5f);
-    EXPECT_FLOAT_EQ(second->GetOffset().x, before / 2.f);
-    Step(0.5f);
-    EXPECT_FLOAT_EQ(second->GetOffset().x, 0.f);
+    EXPECT_FALSE(mContext->IsAnimating());
 }

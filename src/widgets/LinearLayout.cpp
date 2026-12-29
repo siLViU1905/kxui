@@ -1,6 +1,7 @@
 #include "kxui/widgets/LinearLayout.h"
 
 #include <algorithm>
+#include <utility>
 
 namespace kxui
 {
@@ -50,7 +51,7 @@ namespace kxui
 
     void LinearLayout::ArrangeContent(const Rect& bounds)
     {
-        const Rect  content{bounds.Inset(GetPadding())};
+        const Rect  content{Rect{0.f, 0.f, bounds.width, bounds.height}.Inset(GetPadding())};
         const float availableCross{Cross(content.Size())};
 
         float used{GetTotalSpacing()};
@@ -66,6 +67,7 @@ namespace kxui
         if (totalGrow <= 0.f && mJustify != Justify::Start)
             position = mJustify == Justify::Center ? leftover / 2.f : leftover;
 
+        std::vector<Placement> placements;
         for (const auto& child : GetChildren())
         {
             const Vec2 desired{child->GetDesiredSize()};
@@ -82,16 +84,52 @@ namespace kxui
 
             const Vec2 origin{content.Position() + Compose(position, crossOffset)};
             const Vec2 size{Compose(main, cross)};
-            // Compared relative to this container, so that moving the container itself does not count.
-            const Vec2 previous{child->GetBounds().Position() - mPreviousOrigin};
-            const Vec2 moved{previous - (origin - bounds.Position())};
-            if (mLayoutTransition.duration > 0.f && child->IsArranged() && moved != Vec2{})
-                child->SlideIn(moved + child->GetOffset(), mLayoutTransition);
-
-            child->Arrange({origin.x, origin.y, size.x, size.y});
+            placements.push_back(Place(*child, {origin.x, origin.y, size.x, size.y}));
             position += main + mSpacing;
         }
-        mPreviousOrigin = bounds.Position();
+
+        mPlacements = std::move(placements);
+        ApplyPlacements();
+        if (std::ranges::any_of(mPlacements, [](const auto& placement) { return placement.rect.IsRunning(); }))
+            StartAnimating();
+    }
+
+    bool LinearLayout::AnimateContent(float deltaTime)
+    {
+        bool running{};
+        bool moved{};
+        for (auto& [widget, rect] : mPlacements)
+        {
+            moved |= rect.IsRunning();
+            rect.Advance(deltaTime);
+            running |= rect.IsRunning();
+        }
+        if (moved)
+            ApplyPlacements();
+        return running;
+    }
+
+    LinearLayout::Placement LinearLayout::Place(Widget& child, const Rect& target) const
+    {
+        const auto previous{std::ranges::find(mPlacements, &child, &Placement::widget)};
+        // A new widget can reuse the address of a destroyed one, but it has never been arranged.
+        if (previous == mPlacements.end() || !child.IsArranged())
+            return {&child, Animated{target}};
+
+        auto placement{*previous};
+        if (placement.rect.GetTarget() != target)
+            placement.rect.AnimateTo(target, mLayoutTransition);
+        return placement;
+    }
+
+    void LinearLayout::ApplyPlacements()
+    {
+        const Vec2 origin{GetBounds().Position()};
+        for (const auto& [widget, rect] : mPlacements)
+        {
+            const auto& local{rect.Get()};
+            widget->Arrange({origin.x + local.x, origin.y + local.y, local.width, local.height});
+        }
     }
 
     float LinearLayout::Main(Vec2 size) const

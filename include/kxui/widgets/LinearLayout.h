@@ -27,7 +27,7 @@ namespace kxui
         void SetAlign(Align align);
         // Placement along the layout direction. Has no effect while a child grows.
         void SetJustify(Justify justify);
-        // Makes children glide when layout moves them within this container.
+        // Makes children glide to their new place and size when the layout inside this container changes.
         void SetLayoutTransition(const Transition& transition);
 
     protected:
@@ -41,19 +41,30 @@ namespace kxui
 
         Vec2 MeasureContent(const LayoutContext& layout) override;
         void ArrangeContent(const Rect& bounds) override;
+        bool AnimateContent(float deltaTime) override;
 
     private:
+        struct Placement
+        {
+            Widget*        widget{};
+            // Relative to the container, so that moving the container itself does not animate.
+            Animated<Rect> rect;
+        };
+
+        Placement Place(Widget& child, const Rect& target) const;
+        void      ApplyPlacements();
+
         float Main(Vec2 size) const;
         float Cross(Vec2 size) const;
         Vec2  Compose(float main, float cross) const;
         float GetTotalSpacing() const;
 
-        Axis       mAxis;
-        Align      mAlign;
-        Justify    mJustify;
-        float      mSpacing;
-        Transition mLayoutTransition;
-        Vec2       mPreviousOrigin;
+        Axis                   mAxis;
+        Align                  mAlign;
+        Justify                mJustify;
+        float                  mSpacing;
+        Transition             mLayoutTransition;
+        std::vector<Placement> mPlacements;
     };
 
     class Row : public LinearLayout
