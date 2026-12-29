@@ -43,4 +43,4 @@ auto renderer{kxui::VulkanRenderer::create(info)};
 ```
 
 `Context::Update` returns false when nothing changed, so an application that only draws UI can skip the frame.
-See `examples/basic` for a complete program.
+`examples/basic` is a demo of every widget and layout feature, similar to the Dear ImGui demo window.
