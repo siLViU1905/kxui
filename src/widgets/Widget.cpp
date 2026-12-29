@@ -57,6 +57,11 @@ namespace kxui
         return IsInteractive();
     }
 
+    bool Widget::AcceptsText() const
+    {
+        return false;
+    }
+
     bool Widget::IsOpaque() const
     {
         return IsInteractive();

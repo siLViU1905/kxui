@@ -18,6 +18,7 @@ namespace kxui
         explicit TextInput(std::string text);
 
         CursorShape GetCursorShape() const override;
+        bool        AcceptsText() const override;
 
         const std::string& GetText() const;
         // Moves the caret to the end. Does not call OnChange.

@@ -23,6 +23,11 @@ namespace kxui
         return CursorShape::Text;
     }
 
+    bool TextInput::AcceptsText() const
+    {
+        return true;
+    }
+
     const std::string& TextInput::GetText() const
     {
         return mEditor.GetText();

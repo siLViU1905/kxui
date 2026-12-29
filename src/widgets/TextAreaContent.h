@@ -16,6 +16,7 @@ namespace kxui::details
         explicit TextAreaContent(std::string text);
 
         CursorShape GetCursorShape() const override;
+        bool        AcceptsText() const override;
 
         const std::string& GetText() const;
         void               SetText(std::string_view text);

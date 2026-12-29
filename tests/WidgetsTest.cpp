@@ -814,3 +814,16 @@ TEST_F(WidgetsTest, TextAreaScrollsThePageAroundIt)
         Press(kxui::Key::Enter);
     EXPECT_GT(page->GetScroll(), 0.f);
 }
+
+TEST_F(WidgetsTest, ReportsWhenTextIsWanted)
+{
+    kxui::TextInput* input{};
+    Show(kxui::column().Child(kxui::button("Button")).Child(kxui::text_input().Bind(input)).Build());
+    Press(kxui::Key::Tab);
+    EXPECT_FALSE(mContext->WantsText());
+    Press(kxui::Key::Tab);
+    EXPECT_TRUE(mContext->WantsText());
+    mContext->PushText("a\xC8\x99");
+    mContext->Update();
+    EXPECT_EQ(input->GetText(), "a\xC8\x99");
+}

@@ -4,6 +4,7 @@
 #include <cmath>
 #include <utility>
 
+#include "Utf8.h"
 #include "kxui/Builders.h"
 
 namespace kxui
@@ -197,6 +198,12 @@ namespace kxui
     void Context::PushEvent(const InputEvent& event)
     {
         mEvents.push_back(event);
+    }
+
+    void Context::PushText(std::string_view text)
+    {
+        while (!text.empty())
+            PushEvent(TextEntered{details::next_codepoint(text)});
     }
 
     void Context::SetDisplay(Vec2 logicalSize, float scale)
@@ -409,6 +416,11 @@ namespace kxui
     bool Context::WantsKeyboard() const
     {
         return mFocused;
+    }
+
+    bool Context::WantsText() const
+    {
+        return mFocused && mFocused->AcceptsText();
     }
 
     void Context::StartAnimating(Widget& widget)

@@ -6,6 +6,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -100,6 +101,9 @@ namespace kxui
         void          WriteClipboard(const std::string& text);
         LayoutContext GetLayoutContext() const;
 
+        // Splits UTF-8 text into TextEntered events, for platforms that deliver whole strings.
+        void PushText(std::string_view text);
+
         // Handles queued input, then runs layout and paint if something changed.
         // Returns true when GetDrawData() differs from the previous frame.
         bool            Update();
@@ -116,6 +120,8 @@ namespace kxui
         bool WantsMouse() const;
         // True while a widget holds keyboard focus.
         bool WantsKeyboard() const;
+        // True while the focused widget accepts typed text, for platforms that have to turn text input on.
+        bool WantsText() const;
 
         // For widgets that paint into their own viewports.
         bool       SupportsViewports() const;

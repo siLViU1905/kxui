@@ -32,6 +32,8 @@ namespace kxui
         virtual bool                                     IsInteractive() const;
         // Interactive widgets can opt out of keyboard focus.
         virtual bool                                     IsFocusable() const;
+        // True for widgets that use typed text while they have the focus.
+        virtual bool                                     AcceptsText() const;
         // Blocks the mouse from reaching whatever the host draws underneath.
         virtual bool                                     IsOpaque() const;
         virtual std::span<const std::unique_ptr<Widget>> GetChildren() const;
