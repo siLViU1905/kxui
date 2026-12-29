@@ -447,3 +447,24 @@ TEST_F(WidgetsTest, RadioGroupSelectsOneOption)
     EXPECT_EQ(group->GetSelected(), 1);
     EXPECT_EQ(changes, std::vector<size_t>{1});
 }
+
+TEST_F(WidgetsTest, CollapsibleShowsItsContent)
+{
+    kxui::Collapsible* section{};
+    kxui::Label*       after{};
+    Show(kxui::column()
+        .Child(kxui::collapsible("Section", kxui::button("Inside")).Bind(section))
+        .Child(kxui::label("After").Bind(after))
+        .Build());
+    const float collapsed{after->GetBounds().y};
+
+    Drag({10.f, 10.f}, {10.f, 10.f});
+    EXPECT_TRUE(section->IsExpanded());
+    for (int i{}; i < 3; ++i)
+    {
+        mContext->AdvanceTime(1.f);
+        mContext->Update();
+    }
+    EXPECT_GT(after->GetBounds().y, collapsed + 20.f);
+    EXPECT_FALSE(mContext->IsAnimating());
+}

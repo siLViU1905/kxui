@@ -9,6 +9,7 @@
 #include "kxui/Menu.h"
 #include "kxui/widgets/Button.h"
 #include "kxui/widgets/Checkbox.h"
+#include "kxui/widgets/Collapsible.h"
 #include "kxui/widgets/ColorEdit.h"
 #include "kxui/widgets/ColorPicker.h"
 #include "kxui/widgets/Dropdown.h"
@@ -560,6 +561,25 @@ namespace kxui
     inline RadioGroupBuilder radio_group(const std::vector<std::string>& options)
     {
         return RadioGroupBuilder{std::in_place, options};
+    }
+
+    class CollapsibleBuilder : public WidgetBuilder<Collapsible>
+    {
+    public:
+        using WidgetBuilder::WidgetBuilder;
+
+        template<typename Self>
+        Self&& Expanded(this Self&& self, bool expanded = true)
+        {
+            self.mWidget->SetExpanded(expanded);
+            return std::forward<Self>(self);
+        }
+    };
+
+    template<BuildsWidget Builder>
+    CollapsibleBuilder collapsible(std::string title, Builder content)
+    {
+        return CollapsibleBuilder{std::in_place, std::move(title), content.Build()};
     }
 
     class IconBuilder : public WidgetBuilder<Icon>
