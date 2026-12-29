@@ -44,6 +44,35 @@ namespace demo
             };
         }
 
+        kxui::TreeNode* find_node(std::vector<kxui::TreeNode>& nodes, uint64_t id)
+        {
+            for (auto& node : nodes)
+            {
+                if (node.id == id)
+                    return &node;
+                if (auto* found{find_node(node.children, id)})
+                    return found;
+            }
+            return nullptr;
+        }
+
+        // Removes a node together with its children and returns it.
+        kxui::TreeNode take_node(std::vector<kxui::TreeNode>& nodes, uint64_t id)
+        {
+            for (auto node{nodes.begin()}; node != nodes.end(); ++node)
+            {
+                if (node->id == id)
+                {
+                    auto taken{std::move(*node)};
+                    nodes.erase(node);
+                    return taken;
+                }
+                if (find_node(node->children, id))
+                    return take_node(node->children, id);
+            }
+            return {};
+        }
+
         std::string read_text(const std::filesystem::path& path)
         {
             std::ifstream file{path};
@@ -286,6 +315,93 @@ namespace demo
                 }))
                 .Child(std::move(statusLabel).Grow()))
             .Child(std::move(area).Grow())
+            .Build();
+    }
+
+    std::unique_ptr<kxui::Widget> DemoUi::BuildDragDropPage()
+    {
+        constexpr const char* kColorType{"color"};
+        constexpr const char* kNodeType{"node"};
+        constexpr std::pair<const char*, kxui::Color> colors[]{
+            {"Red", {222, 88, 88}}, {"Green", {58, 166, 104}}, {"Blue", {92, 140, 245}}, {"Yellow", {232, 190, 80}}
+        };
+        constexpr kxui::Color kEmptySlot{58, 64, 82};
+
+        kxui::Label* status{};
+        auto         statusLabel{kxui::label("Nothing dropped yet").Bind(status)};
+
+        auto palette{kxui::row().Spacing(8.f)};
+        for (const auto& [name, color] : colors)
+            palette.Child(kxui::column()
+                .Padding(kxui::Edges::symmetric(16.f, 10.f))
+                .Background(color, 6.f)
+                .Draggable([name, color] { return kxui::DragPayload{kColorType, color, name}; })
+                .Child(kxui::label(name).TextColor({20, 22, 30})));
+
+        auto slots{kxui::row().Spacing(8.f)};
+        for (int i{1}; i <= 3; ++i)
+        {
+            kxui::Column* slot{};
+            auto          builder{
+                kxui::column().Bind(slot).Padding(24.f).Background(kEmptySlot, 6.f).Child(kxui::label(std::format("Slot {}", i)))
+            };
+            builder.OnDrop(kColorType, [slot, status, i](const kxui::DragPayload& payload)
+            {
+                slot->SetBackground(*payload.Get<kxui::Color>(), 6.f);
+                status->SetText(std::format("{} dropped on slot {}", payload.label, i));
+            });
+            slots.Child(std::move(builder));
+        }
+
+        if (mDragScene.empty())
+            mDragScene = details::make_scene();
+        kxui::TreeView* tree{};
+        auto            treeBuilder{kxui::tree_view(mDragScene).Bind(tree)};
+        treeBuilder
+            .DraggableNodes([this](uint64_t id) -> std::optional<kxui::DragPayload>
+            {
+                const auto* node{details::find_node(mDragScene, id)};
+                return kxui::DragPayload{kNodeType, id, node->text};
+            })
+            .OnNodeDrop({
+                .type = kNodeType,
+                .onDrop = [this, tree, status](std::optional<uint64_t> id, const kxui::DragPayload& payload)
+                {
+                    auto  moved{details::take_node(mDragScene, *payload.Get<uint64_t>())};
+                    auto* parent{id ? details::find_node(mDragScene, *id) : nullptr};
+                    status->SetText(std::format("{} moved to {}", moved.text, parent ? parent->text : "the top level"));
+                    if (parent)
+                        parent->expanded = true;
+                    (parent ? parent->children : mDragScene).push_back(std::move(moved));
+                    tree->SetNodes(mDragScene);
+                },
+                // A node cannot become its own descendant.
+                .accepts = [this](std::optional<uint64_t> id, const kxui::DragPayload& payload)
+                {
+                    auto* moved{details::find_node(mDragScene, *payload.Get<uint64_t>())};
+                    return moved && (!id || (*id != moved->id && !details::find_node(moved->children, *id)));
+                }
+            });
+
+        return kxui::column()
+            .Spacing(12.f)
+            .AlignItems(kxui::Align::Stretch)
+            .Child(details::note("Escape cancels a drag. Only the places that accept what you drag light up."))
+            .Child(details::section("Colors"))
+            .Child(std::move(palette))
+            .Child(std::move(slots))
+            .Child(details::section("Scene"))
+            .Child(std::move(treeBuilder))
+            .Child(kxui::row()
+                .Child(kxui::button("Drop a node here to delete it")
+                    .Icon(kxui::IconId::Trash)
+                    .OnDrop(kNodeType, [this, tree, status](const kxui::DragPayload& payload)
+                    {
+                        details::take_node(mDragScene, *payload.Get<uint64_t>());
+                        tree->SetNodes(mDragScene);
+                        status->SetText(std::format("{} deleted", payload.label));
+                    })))
+            .Child(std::move(statusLabel))
             .Build();
     }
 }

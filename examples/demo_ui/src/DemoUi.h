@@ -60,6 +60,7 @@ namespace demo
         std::unique_ptr<kxui::Widget> BuildListsPage();
         std::unique_ptr<kxui::Widget> BuildIconsPage();
         std::unique_ptr<kxui::Widget> BuildDockingPage();
+        std::unique_ptr<kxui::Widget> BuildDragDropPage();
 
         // A button that applies change to the layout options, then refreshes its own text and the preview.
         std::unique_ptr<kxui::Widget> BuildLayoutOption(std::function<std::string()> describe,
@@ -91,7 +92,8 @@ namespace demo
         kxui::Label*        mDynamicCount{};
         kxui::Label*        mStats{};
 
-        LayoutOptions mLayoutOptions;
+        LayoutOptions               mLayoutOptions;
+        std::vector<kxui::TreeNode> mDragScene;
         kxui::Color   mPickedColor{92, 140, 245};
         int           mClickCount{};
         int           mNextItem{1};

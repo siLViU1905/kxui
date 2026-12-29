@@ -87,6 +87,19 @@ auto renderer{kxui::VulkanRenderer::create(info)};
 also wait for events instead of polling, except while `Context::IsAnimating` returns true. `Context::GetWaitTimeout`
 limits the wait when a tooltip is about to show.
 
+### Drag and drop
+
+Any widget can be a source or a target. A payload has a type, data of any kind and a text that follows the pointer.
+
+```cpp
+kxui::label("Texture").Draggable([] { return kxui::DragPayload{"asset", std::string{"wood.png"}, "wood.png"}; });
+
+kxui::label("Drop here").OnDrop("asset", [](const kxui::DragPayload& payload) { load(*payload.Get<std::string>()); });
+```
+
+`TreeView` does the same for single nodes with `DraggableNodes` and `OnNodeDrop`. Payloads can also be dragged between the
+main window and floating ones.
+
 ### SDL
 
 Enable it with `-o sdl=2` or `-o sdl=3` in the `conan install` command. Conan cannot install both at once. Pass every event

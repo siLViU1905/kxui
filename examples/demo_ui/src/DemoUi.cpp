@@ -128,6 +128,7 @@ namespace demo
                 {"Docking", &DemoUi::BuildDockingPage}
             }},
             {"Behavior", {
+                {"Drag and drop", &DemoUi::BuildDragDropPage},
                 {"Dynamic widgets", &DemoUi::BuildDynamicPage},
                 {"Animation", &DemoUi::BuildAnimationPage},
                 {"Theme", &DemoUi::BuildThemePage},
