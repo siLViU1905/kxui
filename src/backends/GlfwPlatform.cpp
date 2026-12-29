@@ -15,7 +15,8 @@
 
 namespace kxui
 {
-    namespace details
+    // Named after the backend, because an application can link several of them.
+    namespace details::glfw
     {
         // GLFW callbacks only carry the window, and the user pointer belongs to the host.
         std::vector<std::pair<GLFWwindow*, GlfwPlatform*>>& platforms()
@@ -118,7 +119,7 @@ namespace kxui
 
             if (openGl)
                 DisableVerticalSync(window);
-            details::platforms().emplace_back(window, &mPlatform);
+            details::glfw::platforms().emplace_back(window, &mPlatform);
             set_callbacks(window);
             mPlatform.ApplyCursor(window);
 
@@ -132,7 +133,7 @@ namespace kxui
 
         void Close(void* window) override
         {
-            std::erase_if(details::platforms(), [window](const auto& entry) { return entry.first == window; });
+            std::erase_if(details::glfw::platforms(), [window](const auto& entry) { return entry.first == window; });
             glfwDestroyWindow(static_cast<GLFWwindow*>(window));
         }
 
@@ -231,7 +232,7 @@ namespace kxui
                                                                       mLastFrameTime(glfwGetTime()),
                                                                       mFocusChanged(false)
     {
-        details::platforms().emplace_back(window, this);
+        details::glfw::platforms().emplace_back(window, this);
         context.SetClipboard({
             [window]
             {
@@ -262,7 +263,7 @@ namespace kxui
 
         mContext.SetClipboard({});
 
-        std::erase_if(details::platforms(), [this](const auto& entry) { return entry.second == this; });
+        std::erase_if(details::glfw::platforms(), [this](const auto& entry) { return entry.second == this; });
     }
 
     Result<std::unique_ptr<GlfwPlatform>> GlfwPlatform::create(Context& context, GLFWwindow* window,
@@ -293,7 +294,7 @@ namespace kxui
         glfwGetFramebufferSize(mWindow, &width, &height);
         if (width > 0 && height > 0)
         {
-            const float scale{details::get_content_scale(mWindow)};
+            const float scale{details::glfw::get_content_scale(mWindow)};
             mContext.SetDisplay({static_cast<float>(width) / scale, static_cast<float>(height) / scale}, scale);
             if (mWindows)
                 UpdateDesktop();
@@ -404,7 +405,7 @@ namespace kxui
         // Window coordinates are pixels on Windows and X11 but already scaled on macOS and Wayland.
         const float pixelsPerUnit{static_cast<float>(framebufferWidth) / static_cast<float>(windowWidth)};
         const Vec2  position{static_cast<float>(x), static_cast<float>(y)};
-        mContext.PushEvent(MouseMoved{position * (pixelsPerUnit / details::get_content_scale(mWindow))});
+        mContext.PushEvent(MouseMoved{position * (pixelsPerUnit / details::glfw::get_content_scale(mWindow))});
     }
 
     void GlfwPlatform::HandleCursorEnter(bool entered)
@@ -423,7 +424,7 @@ namespace kxui
 
     void GlfwPlatform::HandleMouseButton(int button, int action)
     {
-        const auto mapped{details::to_mouse_button(button)};
+        const auto mapped{details::glfw::to_mouse_button(button)};
         if (!mapped)
             return;
 
@@ -445,9 +446,9 @@ namespace kxui
 #else
         const bool shortcut{(mods & GLFW_MOD_CONTROL) != 0};
 #endif
-        auto mapped{details::to_key(key)};
+        auto mapped{details::glfw::to_key(key)};
         if (mapped == Key::Unknown && shortcut)
-            mapped = details::to_shortcut_key(key, scancode);
+            mapped = details::glfw::to_shortcut_key(key, scancode);
 
         const bool repeatable{mapped != Key::Enter && mapped != Key::Space};
         if (action == GLFW_PRESS || (action == GLFW_REPEAT && repeatable))
@@ -490,7 +491,7 @@ namespace kxui
 
     GlfwPlatform* GlfwPlatform::find(GLFWwindow* window)
     {
-        const auto& instances{details::platforms()};
+        const auto& instances{details::glfw::platforms()};
         const auto  found{std::ranges::find(instances, window, &std::pair<GLFWwindow*, GlfwPlatform*>::first)};
         return found != instances.end() ? found->second : nullptr;
     }

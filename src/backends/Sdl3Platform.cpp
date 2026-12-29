@@ -15,7 +15,8 @@
 
 namespace kxui
 {
-    namespace details
+    // Named after the backend, because an application can link several of them.
+    namespace details::sdl3
     {
         std::optional<MouseButton> to_mouse_button(Uint8 button)
         {
@@ -114,7 +115,7 @@ namespace kxui
             if (!window)
                 return nullptr;
 
-            const details::ScopedHint hint{SDL_HINT_WINDOW_ACTIVATE_WHEN_SHOWN, "0"};
+            const details::sdl3::ScopedHint hint{SDL_HINT_WINDOW_ACTIVATE_WHEN_SHOWN, "0"};
             SDL_SetWindowPosition(window, rect.x, rect.y);
             SDL_ShowWindow(window);
             // Some window managers ignore the position of a window that is not visible yet.
@@ -162,7 +163,7 @@ namespace kxui
 
         double GetTime() const override
         {
-            return details::get_time();
+            return details::sdl3::get_time();
         }
 
         float GetScreenScale() const override
@@ -187,12 +188,12 @@ namespace kxui
               {CursorShape::ResizeVertical, SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_NS_RESIZE)}
           },
           mCursorShape(CursorShape::Arrow),
-          mLastFrameTime(details::get_time()),
+          mLastFrameTime(details::sdl3::get_time()),
           mFocusLost(false),
           mUsesGlobalMouse(false),
           mTextWindow(nullptr)
     {
-        if (options.viewports && details::can_position_windows())
+        if (options.viewports && details::sdl3::can_position_windows())
         {
             SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
             mWindows = std::make_unique<Windows>(*this);
@@ -242,7 +243,7 @@ namespace kxui
                 break;
             case SDL_EVENT_MOUSE_BUTTON_DOWN:
             case SDL_EVENT_MOUSE_BUTTON_UP:
-                if (const auto button{details::to_mouse_button(event.button.button)})
+                if (const auto button{details::sdl3::to_mouse_button(event.button.button)})
                 {
                     // The pointer can reach a window without a motion event, for example when the window opens below it.
                     PushMousePosition(window, event.button.x, event.button.y);
@@ -263,7 +264,7 @@ namespace kxui
 #else
                 constexpr auto kShortcut{SDL_KMOD_CTRL};
 #endif
-                const auto key{details::to_key(event.key.key)};
+                const auto key{details::sdl3::to_key(event.key.key)};
                 const bool repeatable{key != Key::Enter && key != Key::Space};
                 if (!event.key.repeat || repeatable)
                     mContext.PushEvent(KeyPressed{
@@ -291,7 +292,7 @@ namespace kxui
 
     void Sdl3Platform::NewFrame()
     {
-        const double now{details::get_time()};
+        const double now{details::sdl3::get_time()};
         mContext.AdvanceTime(static_cast<float>(now - mLastFrameTime));
         mLastFrameTime = now;
 
