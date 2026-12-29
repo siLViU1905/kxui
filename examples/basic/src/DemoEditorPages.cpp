@@ -255,7 +255,9 @@ namespace basic
             .Panel("Console", kxui::label("Everything is fine."),
                    {.side = kxui::DockSide::Bottom, .relativeTo = "Viewport", .ratio = 0.3f})
             .Panel("Assets", kxui::label("Drag my tab somewhere else."), {.relativeTo = "Console"})
-            .Panel("Inspector", std::move(inspector), {.floating = kxui::Rect{330.f, 50.f, 220.f, 190.f}})
+            // Not closable, because the hierarchy writes into it.
+            .Panel("Inspector", std::move(inspector),
+                   {.floating = kxui::Rect{330.f, 50.f, 220.f, 190.f}, .closable = false})
         };
 
         const auto defaultLayout{docking->SaveLayout()};
