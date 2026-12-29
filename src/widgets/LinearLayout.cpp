@@ -38,16 +38,17 @@ namespace kxui
 
     Vec2 LinearLayout::MeasureContent(const LayoutContext& layout, float maxWidth)
     {
+        const auto  children{GetVisibleChildren()};
         const float contentWidth{maxWidth - GetPadding().Size().x};
         if (mAxis == Axis::Horizontal)
-            MeasureRowChildren(layout, contentWidth);
+            MeasureRowChildren(layout, contentWidth, children);
         else
-            for (const auto& child : GetChildren())
+            for (auto* child : children)
                 child->Measure(layout, contentWidth);
 
-        float main{GetTotalSpacing()};
+        float main{GetTotalSpacing(children.size())};
         float cross{};
-        for (const auto& child : GetChildren())
+        for (auto* child : children)
         {
             const Vec2 size{child->GetDesiredSize()};
             main += Main(size);
@@ -56,11 +57,12 @@ namespace kxui
         return Compose(main, cross) + GetPadding().Size();
     }
 
-    void LinearLayout::MeasureRowChildren(const LayoutContext& layout, float maxWidth)
+    void LinearLayout::MeasureRowChildren(const LayoutContext& layout, float maxWidth,
+                                          std::span<Widget* const> children)
     {
-        float remaining{maxWidth - GetTotalSpacing()};
+        float remaining{maxWidth - GetTotalSpacing(children.size())};
         float totalGrow{};
-        for (const auto& child : GetChildren())
+        for (auto* child : children)
         {
             totalGrow += child->GetGrow();
             if (child->GetGrow() <= 0.f)
@@ -70,26 +72,27 @@ namespace kxui
             return;
 
         float wanted{};
-        for (const auto& child : GetChildren())
+        for (auto* child : children)
             if (child->GetGrow() > 0.f)
                 wanted += child->Measure(layout, remaining).x;
         if (wanted <= remaining)
             return;
 
         // Growing children will be shrunk, so their text has to wrap at the width they end up with.
-        for (const auto& child : GetChildren())
+        for (auto* child : children)
             if (child->GetGrow() > 0.f)
                 child->Measure(layout, child->GetDesiredSize().x + (remaining - wanted) * child->GetGrow() / totalGrow);
     }
 
     void LinearLayout::ArrangeContent(const Rect& bounds)
     {
+        const auto  children{GetVisibleChildren()};
         const Rect  content{Rect{0.f, 0.f, bounds.width, bounds.height}.Inset(GetPadding())};
         const float availableCross{Cross(content.Size())};
 
-        float used{GetTotalSpacing()};
+        float used{GetTotalSpacing(children.size())};
         float totalGrow{};
-        for (const auto& child : GetChildren())
+        for (auto* child : children)
         {
             used += Main(child->GetDesiredSize());
             totalGrow += child->GetGrow();
@@ -101,7 +104,7 @@ namespace kxui
             position = std::max(0.f, mJustify == Justify::Center ? leftover / 2.f : leftover);
 
         std::vector<Placement> placements;
-        for (const auto& child : GetChildren())
+        for (auto* child : children)
         {
             const Vec2 desired{child->GetDesiredSize()};
             float      main{Main(desired)};
@@ -129,7 +132,7 @@ namespace kxui
 
     bool LinearLayout::AnimateContent(float deltaTime)
     {
-        bool running{};
+        bool running{Container::AnimateContent(deltaTime)};
         bool moved{};
         for (auto& [widget, rect] : mPlacements)
         {
@@ -165,6 +168,15 @@ namespace kxui
         }
     }
 
+    std::vector<Widget*> LinearLayout::GetVisibleChildren() const
+    {
+        std::vector<Widget*> result;
+        for (const auto& child : GetChildren())
+            if (child->IsVisible())
+                result.push_back(child.get());
+        return result;
+    }
+
     float LinearLayout::Main(Vec2 size) const
     {
         return mAxis == Axis::Horizontal ? size.x : size.y;
@@ -180,9 +192,8 @@ namespace kxui
         return mAxis == Axis::Horizontal ? Vec2{main, cross} : Vec2{cross, main};
     }
 
-    float LinearLayout::GetTotalSpacing() const
+    float LinearLayout::GetTotalSpacing(size_t count) const
     {
-        const auto count{GetChildren().size()};
         return count > 1 ? mSpacing * static_cast<float>(count - 1) : 0.f;
     }
 }

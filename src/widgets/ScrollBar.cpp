@@ -47,7 +47,7 @@ namespace kxui::details
                          mix(theme.fieldBorder, theme.placeholder, GetHoverAmount()), width / 2.f);
     }
 
-    void ScrollBar::HandlePress(Vec2 position)
+    void ScrollBar::HandlePress(Vec2 position, int clickCount)
     {
         const Rect thumb{GetThumbBounds()};
         mGrab = thumb.Contains(position) ? position.y - thumb.y : thumb.height / 2.f;

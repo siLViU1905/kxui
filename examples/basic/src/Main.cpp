@@ -79,7 +79,7 @@ namespace basic
             if ((*context)->IsAnimating())
                 (*window)->PollEvents();
             else
-                (*window)->WaitForEvents();
+                (*window)->WaitForEvents((*context)->GetWaitTimeout());
         }
         return {};
     }

@@ -77,7 +77,7 @@ namespace kxui
         painter.FillRect(thumb, theme.thumb, radius);
     }
 
-    void Slider::HandlePress(Vec2 position)
+    void Slider::HandlePress(Vec2 position, int clickCount)
     {
         HandleDrag(position);
     }

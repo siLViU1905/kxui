@@ -122,7 +122,7 @@ namespace kxui
         painter.PopClip();
     }
 
-    void TextInput::HandlePress(Vec2 position)
+    void TextInput::HandlePress(Vec2 position, int clickCount)
     {
         MoveCaret(GetPositionAt(position.x), false);
     }

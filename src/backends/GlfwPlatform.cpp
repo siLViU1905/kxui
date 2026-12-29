@@ -61,6 +61,8 @@ namespace kxui
                 case 'c': return Key::C;
                 case 'v': return Key::V;
                 case 'x': return Key::X;
+                case 'y': return Key::Y;
+                case 'z': return Key::Z;
                 default: return Key::Unknown;
             }
         }

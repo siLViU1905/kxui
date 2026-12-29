@@ -32,7 +32,9 @@ namespace kxui
         A,
         C,
         V,
-        X
+        X,
+        Y,
+        Z
     };
 
     enum class CursorShape : uint8_t

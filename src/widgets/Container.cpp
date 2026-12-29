@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <utility>
 
+#include "kxui/Context.h"
+
 namespace kxui
 {
     void Container::PaintContent(Painter& painter) const
@@ -43,6 +45,38 @@ namespace kxui
         mChildren.erase(found);
         Retire(std::move(removed));
         InvalidateLayout();
+    }
+
+    void Container::RemoveChild(Widget& child, const Transition& transition)
+    {
+        if (!GetContext() || child.GetParent() != this)
+        {
+            RemoveChild(child);
+            return;
+        }
+
+        child.mLeaving = true;
+        GetContext()->ReleaseInteraction(child);
+        child.SetOpacity(0.f, transition);
+        StartAnimating();
+    }
+
+    bool Container::AnimateContent(float deltaTime)
+    {
+        std::vector<Widget*> gone;
+        bool                 leaving{};
+        for (const auto& child : mChildren)
+            if (child->mLeaving)
+            {
+                if (child->mOpacity.IsRunning())
+                    leaving = true;
+                else
+                    gone.push_back(child.get());
+            }
+
+        for (const auto* child : gone)
+            RemoveChild(*child);
+        return leaving;
     }
 
     void Container::Clear()

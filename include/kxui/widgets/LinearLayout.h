@@ -54,11 +54,13 @@ namespace kxui
         Placement Place(Widget& child, const Rect& target) const;
         void      ApplyPlacements();
 
-        void  MeasureRowChildren(const LayoutContext& layout, float maxWidth);
+        std::vector<Widget*> GetVisibleChildren() const;
+
+        void  MeasureRowChildren(const LayoutContext& layout, float maxWidth, std::span<Widget* const> children);
         float Main(Vec2 size) const;
         float Cross(Vec2 size) const;
         Vec2  Compose(float main, float cross) const;
-        float GetTotalSpacing() const;
+        float GetTotalSpacing(size_t count) const;
 
         Axis                   mAxis;
         Align                  mAlign;

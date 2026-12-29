@@ -21,11 +21,14 @@ namespace kxui
     void Painter::FillRect(const Rect& rect, Color color, float radius)
     {
         color = Fade(color);
+        if (color.a == 0 || IsClipped(rect))
+            return;
+
         const Vec2 position{rect.Position() + mLayers.back().offset};
         const Vec2 min{Snap(position)};
         const Vec2 max{Snap(position + rect.Size())};
         const Rect snapped{min.x, min.y, max.x - min.x, max.y - min.y};
-        if (snapped.width <= 0.f || snapped.height <= 0.f || color.a == 0)
+        if (snapped.width <= 0.f || snapped.height <= 0.f)
             return;
 
         SelectTexture(TextureId::FontAtlas);
@@ -75,6 +78,9 @@ namespace kxui
 
     void Painter::FillGradient(const Rect& rect, const std::array<Color, 4>& corners)
     {
+        if (IsClipped(rect))
+            return;
+
         const Vec2 position{rect.Position() + mLayers.back().offset};
         const Vec2 min{Snap(position)};
         const Vec2 max{Snap(position + rect.Size())};
@@ -87,6 +93,9 @@ namespace kxui
 
     void Painter::DrawImage(const Rect& rect, TextureId texture, Color tint)
     {
+        if (IsClipped(rect))
+            return;
+
         const Vec2 position{rect.Position() + mLayers.back().offset};
         SelectTexture(texture);
         AddQuad({position.x, position.y, rect.width, rect.height}, {0.f, 0.f}, {1.f, 1.f}, Fade(tint));
@@ -137,6 +146,8 @@ namespace kxui
         const uint32_t pixelSize{details::to_pixel_size(fontSize, scale)};
         const auto     metrics{mFont.GetMetrics(pixelSize)};
         const Vec2     origin{std::round(position.x * scale), std::round(position.y * scale + metrics.ascender)};
+        const float    clipTop{mClips.back().y * scale};
+        const float    clipBottom{(mClips.back().y + mClips.back().height) * scale};
         Vec2           pen{origin};
 
         while (!text.empty())
@@ -148,9 +159,12 @@ namespace kxui
                 continue;
             }
 
+            if (pen.y - metrics.ascender > clipBottom)
+                return;
+            const bool  above{pen.y - metrics.ascender + metrics.lineHeight < clipTop};
             const auto  glyph{mFont.GetGlyph(codepoint, pixelSize)};
             const auto& atlasRect{glyph.atlasRect};
-            if (atlasRect.width > 0.f)
+            if (atlasRect.width > 0.f && !above)
             {
                 const Vec2 corner{(pen + glyph.bearing) * toLogical};
                 AddQuad({corner.x, corner.y, atlasRect.width * toLogical, atlasRect.height * toLogical},
@@ -214,6 +228,14 @@ namespace kxui
 
         auto& command{mDrawData.commands.back()};
         command.indexCount = static_cast<uint32_t>(mDrawData.indices.size()) - command.indexOffset;
+    }
+
+    bool Painter::IsClipped(const Rect& rect) const
+    {
+        const auto& clip{mClips.back()};
+        const Vec2  min{rect.Position() + mLayers.back().offset};
+        return min.x >= clip.x + clip.width || min.y >= clip.y + clip.height || min.x + rect.width <= clip.x ||
+               min.y + rect.height <= clip.y;
     }
 
     Color Painter::Fade(Color color) const

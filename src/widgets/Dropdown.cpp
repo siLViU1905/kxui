@@ -60,7 +60,7 @@ namespace kxui
                 .Background(theme.popup, radius - details::kDropdownBorder)
                 .Child(scroll_view(std::move(items)).MaxHeight(details::kPopupMaxHeight).Grow()))
         };
-        GetContext()->OpenPopup(popup.Build(), *this, selected);
+        GetContext()->OpenPopup(popup.Build(), *this, {.initialFocus = selected});
     }
 
     void Dropdown::SetOptions(std::vector<std::string> options)

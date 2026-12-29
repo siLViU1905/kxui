@@ -18,6 +18,8 @@ namespace kxui
         // from its own callback.
         void AddChild(std::unique_ptr<Widget> child);
         void RemoveChild(const Widget& child);
+        // Fades the child out first. Until it is gone it keeps its space but receives no input.
+        void RemoveChild(Widget& child, const Transition& transition);
         void Clear();
 
         const Edges& GetPadding() const;
@@ -26,6 +28,7 @@ namespace kxui
 
     protected:
         void PaintContent(Painter& painter) const override;
+        bool AnimateContent(float deltaTime) override;
 
     private:
         std::vector<std::unique_ptr<Widget>> mChildren;

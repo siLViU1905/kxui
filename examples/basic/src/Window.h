@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 
 #include <kxui/Core.h>
 
@@ -18,7 +19,8 @@ namespace basic
 
         bool        IsOpen() const;
         void        PollEvents() const;
-        void        WaitForEvents() const;
+        // Without a timeout, waits until something happens.
+        void        WaitForEvents(std::optional<float> timeout) const;
         GLFWwindow* GetGlfwWindow() const;
 
     private:

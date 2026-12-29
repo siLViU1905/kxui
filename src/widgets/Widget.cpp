@@ -12,7 +12,9 @@ namespace kxui
                        mGrow(0.f),
                        mOpacity(1.f),
                        mOffset(Vec2{}),
-                       mArranged(false)
+                       mArranged(false),
+                       mVisible(true),
+                       mLeaving(false)
     {
     }
 
@@ -33,6 +35,9 @@ namespace kxui
 
     void Widget::Paint(Painter& painter) const
     {
+        if (!mVisible || mOpacity.Get() <= 0.f)
+            return;
+
         painter.PushLayer(mOffset.Get(), mOpacity.Get());
         PaintContent(painter);
         painter.PopLayer();
@@ -69,14 +74,14 @@ namespace kxui
 
     Widget* Widget::HitTest(Vec2 position)
     {
-        if (!mBounds.Contains(position))
+        if (!IsReachable() || !mBounds.Contains(position))
             return nullptr;
 
         for (const auto& child : GetChildren() | std::views::reverse)
             if (auto* hit{child->HitTest(position)})
                 return hit;
 
-        return IsOpaque() ? this : nullptr;
+        return IsOpaque() || !mTooltip.empty() || mOnContextMenu ? this : nullptr;
     }
 
     const Rect& Widget::GetBounds() const
@@ -97,6 +102,42 @@ namespace kxui
     bool Widget::IsArranged() const
     {
         return mArranged;
+    }
+
+    bool Widget::IsVisible() const
+    {
+        return mVisible;
+    }
+
+    void Widget::SetVisible(bool visible)
+    {
+        if (mVisible == visible)
+            return;
+
+        mVisible = visible;
+        if (!visible && mContext)
+            mContext->ReleaseInteraction(*this);
+        InvalidateLayout();
+    }
+
+    bool Widget::IsReachable() const
+    {
+        return mVisible && !mLeaving;
+    }
+
+    const std::string& Widget::GetTooltip() const
+    {
+        return mTooltip;
+    }
+
+    void Widget::SetTooltip(std::string tooltip)
+    {
+        mTooltip = std::move(tooltip);
+    }
+
+    void Widget::SetOnContextMenu(std::function<void(Vec2)> onContextMenu)
+    {
+        mOnContextMenu = std::move(onContextMenu);
     }
 
     float Widget::GetGrow() const
@@ -157,7 +198,7 @@ namespace kxui
     {
     }
 
-    void Widget::HandlePress(Vec2 position)
+    void Widget::HandlePress(Vec2 position, int clickCount)
     {
     }
 

@@ -1,18 +1,32 @@
 #include "kxui/Context.h"
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
+
+#include "kxui/Builders.h"
 
 namespace kxui
 {
     namespace details
     {
+        constexpr float kPopupMargin{8.f};
+
         void collect_focusable(Widget& widget, std::vector<Widget*>& result)
         {
+            if (!widget.IsReachable())
+                return;
             if (widget.IsFocusable())
                 result.push_back(&widget);
             for (const auto& child : widget.GetChildren())
                 collect_focusable(*child, result);
+        }
+
+        bool contains(const Widget& ancestor, const Widget* widget)
+        {
+            while (widget && widget != &ancestor)
+                widget = widget->GetParent();
+            return widget;
         }
 
         template<typename... Overloads>
@@ -27,11 +41,16 @@ namespace kxui
                                                                            mHovered(nullptr),
                                                                            mPressed(nullptr),
                                                                            mFocused(nullptr),
-                                                                           mPopupAnchor(nullptr),
+                                                                           mTooltipOwner(nullptr),
+                                                                           mClickedWidget(nullptr),
+                                                                           mTime(0.0),
+                                                                           mTooltipTime(0.0),
+                                                                           mClickTime(0.0),
+                                                                           mClickCount(0),
                                                                            mDeltaTime(0.f),
                                                                            mFocusVisible(false),
                                                                            mWasAnimating(false),
-                                                                           mPopupOpened(false),
+                                                                           mTooltipPending(false),
                                                                            mLayoutDirty(true),
                                                                            mPaintDirty(true)
     {
@@ -64,37 +83,92 @@ namespace kxui
         return mRoot.get();
     }
 
-    void Context::OpenPopup(std::unique_ptr<Widget> popup, Widget& anchor, Widget* initialFocus)
+    void Context::OpenPopup(std::unique_ptr<Widget> popup, Widget& anchor, const PopupOptions& options)
     {
-        ClosePopup();
-        if (!popup)
-            return;
+        if (const auto parent{FindPopup(&anchor)})
+            ClosePopupsFrom(*parent + 1);
+        else
+            ClosePopups();
 
-        mPopup = std::move(popup);
-        mPopup->SetContext(this);
-        mPopupAnchor = &anchor;
-        mPopupOpened = true;
+        if (popup)
+            PushPopup({std::move(popup), &anchor, mFocused, options});
+    }
+
+    void Context::OpenDialog(std::unique_ptr<Widget> dialog, Widget* initialFocus)
+    {
+        ClosePopups();
+        if (dialog)
+            PushPopup({std::move(dialog), nullptr, mFocused, {.initialFocus = initialFocus}, true});
+    }
+
+    void Context::PushPopup(Popup popup)
+    {
+        popup.widget->SetContext(this);
         mLayoutDirty = true;
+        HideTooltip();
         SetInteraction(mPressed, nullptr);
-        SetFocus(initialFocus, mFocusVisible);
+        auto* focus{popup.options.initialFocus};
+        mPopups.push_back(std::move(popup));
+        SetFocus(focus, mFocusVisible);
     }
 
     void Context::ClosePopup()
     {
-        if (!mPopup)
+        if (!mPopups.empty())
+            ClosePopupsFrom(mPopups.size() - 1);
+    }
+
+    void Context::ClosePopups()
+    {
+        size_t first{mPopups.size()};
+        while (first > 0 && !mPopups[first - 1].modal)
+            --first;
+        ClosePopupsFrom(first);
+    }
+
+    void Context::CloseNestedPopups(const Widget& widget)
+    {
+        if (const auto index{FindPopup(&widget)})
+            ClosePopupsFrom(*index + 1);
+        else
+            ClosePopups();
+    }
+
+    void Context::ClosePopupsFrom(size_t index)
+    {
+        if (mPopups.size() <= index)
             return;
 
-        auto* anchor{std::exchange(mPopupAnchor, nullptr)};
-        Retire(std::move(mPopup));
-        if (anchor && anchor->IsFocusable())
-            SetFocus(anchor, mFocusVisible);
+        while (mPopups.size() > index)
+        {
+            auto popup{std::move(mPopups.back())};
+            mPopups.pop_back();
+
+            const bool hadFocus{!mFocused || details::contains(*popup.widget, mFocused)};
+            Retire(std::move(popup.widget));
+            if (hadFocus)
+                SetFocus(popup.previousFocus, mFocusVisible);
+        }
         mPaintDirty = true;
         RefreshHover();
     }
 
     bool Context::HasPopup() const
     {
-        return mPopup != nullptr;
+        return !mPopups.empty();
+    }
+
+    bool Context::HasPopupFrom(const Widget& anchor) const
+    {
+        return std::ranges::contains(mPopups, &anchor, &Popup::anchor);
+    }
+
+    std::optional<size_t> Context::FindPopup(const Widget* widget) const
+    {
+        for (size_t i{mPopups.size()}; i-- > 0;)
+            if (details::contains(*mPopups[i].widget, widget))
+                return i;
+        return std::nullopt;
     }
 
     const Theme& Context::GetTheme() const
@@ -160,6 +234,7 @@ namespace kxui
     bool Context::Update()
     {
         Animate();
+        TrackTooltip();
 
         for (const auto& event : std::exchange(mEvents, {}))
         {
@@ -191,9 +266,23 @@ namespace kxui
         return !mAnimated.empty();
     }
 
+    std::optional<float> Context::GetWaitTimeout() const
+    {
+        if (!mTooltipPending)
+            return std::nullopt;
+        return static_cast<float>(std::max(0.0, mTooltipTime + mTheme.tooltipDelay - mTime));
+    }
+
+    void Context::ReleaseInteraction(const Widget& widget)
+    {
+        for (auto** reference : {&mHovered, &mPressed, &mFocused})
+            if (*reference && details::contains(widget, *reference))
+                SetInteraction(*reference, nullptr);
+    }
+
     bool Context::WantsMouse() const
     {
-        return mHovered || mPressed || mPopup;
+        return mHovered || mPressed || !mPopups.empty();
     }
 
     bool Context::WantsKeyboard() const
@@ -212,6 +301,7 @@ namespace kxui
     {
         // The host may have slept before this frame, and that time must not skip animations that just started.
         const float elapsed{std::exchange(mDeltaTime, 0.f)};
+        mTime += elapsed;
         const float deltaTime{mWasAnimating ? elapsed : 0.f};
         if (mAnimated.empty())
             return;
@@ -219,7 +309,8 @@ namespace kxui
         mPaintDirty = true;
         // Taken out of the member because a widget may start animating its children.
         for (auto* widget : std::exchange(mAnimated, {}))
-            if (widget->Animate(deltaTime))
+            // An earlier widget may have removed this one from the tree.
+            if (widget->mContext == this && widget->Animate(deltaTime))
                 StartAnimating(*widget);
         RefreshHover();
     }
@@ -266,19 +357,56 @@ namespace kxui
 
     void Context::HandleMousePressed(MouseButton button)
     {
-        if (mPopup && !mHovered)
+        HideTooltip();
+        if (!mPopups.empty())
         {
-            ClosePopup();
-            return;
+            const auto index{FindPopup(mHovered)};
+            if (index)
+                ClosePopupsFrom(*index + 1);
+            else if (!mHovered)
+            {
+                ClosePopups();
+                // A right click may open the next context menu right away.
+                if (button != MouseButton::Right || !mPopups.empty())
+                    return;
+            }
+        }
+
+        if (button == MouseButton::Right && mMousePosition)
+        {
+            for (auto* widget{mHovered}; widget; widget = widget->GetParent())
+                if (const auto onContextMenu{widget->mOnContextMenu})
+                {
+                    onContextMenu(*mMousePosition);
+                    break;
+                }
         }
         if (button != MouseButton::Left)
             return;
 
+        TrackClicks();
         SetInteraction(mPressed, mHovered && mHovered->IsInteractive() ? mHovered : nullptr);
         if (!mPressed || mPressed->IsFocusable())
             SetFocus(mPressed, false);
         if (mPressed && mMousePosition)
-            mPressed->HandlePress(*mMousePosition);
+            mPressed->HandlePress(*mMousePosition, mClickCount);
+    }
+
+    void Context::TrackClicks()
+    {
+        constexpr double kMaxDelay{0.4};
+        constexpr float  kMaxDistance{4.f};
+
+        const Vec2 position{mMousePosition.value_or(Vec2{})};
+        const Vec2 moved{position - mClickPosition};
+        const bool repeated{
+            mHovered == mClickedWidget && mTime - mClickTime <= kMaxDelay && std::abs(moved.x) <= kMaxDistance &&
+            std::abs(moved.y) <= kMaxDistance
+        };
+        mClickCount = repeated ? mClickCount + 1 : 1;
+        mClickedWidget = mHovered;
+        mClickPosition = position;
+        mClickTime = mTime;
     }
 
     void Context::HandleMouseReleased(MouseButton button)
@@ -294,6 +422,7 @@ namespace kxui
 
     void Context::HandleMouseScrolled(Vec2 lines)
     {
+        HideTooltip();
         for (auto* widget{mHovered}; widget; widget = widget->GetParent())
             if (widget->HandleScroll(lines))
                 break;
@@ -302,14 +431,15 @@ namespace kxui
 
     void Context::HandleKeyPressed(const KeyPressed& event)
     {
+        HideTooltip();
         if (mFocused && mFocused->HandleKey(event))
             return;
 
         if (event.key == Key::Tab)
             MoveFocus(event.shift);
-        else if (mPopup && (event.key == Key::Up || event.key == Key::Down))
+        else if (!mPopups.empty() && (event.key == Key::Up || event.key == Key::Down))
             MoveFocus(event.key == Key::Up);
-        else if (mPopup && event.key == Key::Escape)
+        else if (!mPopups.empty() && event.key == Key::Escape)
             ClosePopup();
         else if (mFocused && (event.key == Key::Enter || event.key == Key::Space))
             mFocused->Activate();
@@ -317,8 +447,70 @@ namespace kxui
 
     void Context::RefreshHover()
     {
-        auto* root{mPopup ? mPopup.get() : mRoot.get()};
-        SetInteraction(mHovered, root && mMousePosition ? root->HitTest(*mMousePosition) : nullptr);
+        SetInteraction(mHovered, FindHovered());
+
+        const Widget* owner{mHovered};
+        while (owner && owner->GetTooltip().empty())
+            owner = owner->GetParent();
+        if (owner == mTooltipOwner)
+            return;
+
+        HideTooltip();
+        mTooltipOwner = owner;
+        mTooltipTime = mTime;
+        mTooltipPending = owner && !mPressed;
+    }
+
+    Widget* Context::FindHovered() const
+    {
+        if (!mMousePosition)
+            return nullptr;
+
+        for (size_t i{mPopups.size()}; i-- > 0;)
+        {
+            const auto& popup{mPopups[i]};
+            if (auto* hit{popup.widget->HitTest(*mMousePosition)})
+                return hit;
+            if (popup.modal)
+                return nullptr;
+            if (popup.options.companion)
+                if (auto* hit{popup.options.companion->HitTest(*mMousePosition)})
+                    return hit;
+        }
+        return mRoot && mPopups.empty() ? mRoot->HitTest(*mMousePosition) : nullptr;
+    }
+
+    void Context::TrackTooltip()
+    {
+        if (mTooltipPending && mTime - mTooltipTime >= mTheme.tooltipDelay)
+            ShowTooltip();
+    }
+
+    void Context::ShowTooltip()
+    {
+        mTooltipPending = false;
+        mTooltipPosition = mMousePosition.value_or(Vec2{});
+        mTooltip = column()
+            .Padding(1.f)
+            .Background(mTheme.popupBorder, mTheme.fieldRadius)
+            .FadeIn({.duration = mTheme.interactionDuration})
+            .Child(column()
+                .Padding(Edges::symmetric(10.f, 6.f))
+                .Background(mTheme.popup, mTheme.fieldRadius - 1.f)
+                .Child(label(mTooltipOwner->GetTooltip()).FontSize(mTheme.fontSize * 0.875f)))
+            .Build();
+        mTooltip->SetContext(this);
+        mLayoutDirty = true;
+    }
+
+    void Context::HideTooltip()
+    {
+        mTooltipPending = false;
+        if (!mTooltip)
+            return;
+
+        Retire(std::move(mTooltip));
+        mPaintDirty = true;
     }
 
     void Context::SetFocus(Widget* widget, bool visible)
@@ -337,7 +529,7 @@ namespace kxui
     void Context::MoveFocus(bool backwards)
     {
         std::vector<Widget*> candidates;
-        if (auto* root{mPopup ? mPopup.get() : mRoot.get()})
+        if (auto* root{mPopups.empty() ? mRoot.get() : mPopups.back().widget.get()})
             details::collect_focusable(*root, candidates);
         if (candidates.empty())
             return;
@@ -376,10 +568,26 @@ namespace kxui
             if (*reference == &widget)
                 *reference = nullptr;
         std::erase(mAnimated, &widget);
-        if (mPopupAnchor == &widget)
+
+        if (mClickedWidget == &widget)
+            mClickedWidget = nullptr;
+        if (mTooltipOwner == &widget)
         {
-            mPopupAnchor = nullptr;
-            ClosePopup();
+            mTooltipOwner = nullptr;
+            HideTooltip();
+        }
+
+        for (auto& popup : mPopups)
+        {
+            if (popup.previousFocus == &widget)
+                popup.previousFocus = nullptr;
+            if (popup.options.companion == &widget)
+                popup.options.companion = nullptr;
+        }
+        if (const auto anchored{std::ranges::find(mPopups, &widget, &Popup::anchor)}; anchored != mPopups.end())
+        {
+            anchored->anchor = nullptr;
+            ClosePopupsFrom(static_cast<size_t>(anchored - mPopups.begin()));
         }
 
         for (const auto& child : widget.GetChildren())
@@ -395,33 +603,63 @@ namespace kxui
             mRoot->Measure(GetLayoutContext(), mDrawData.displaySize.x);
             mRoot->Arrange({0.f, 0.f, mDrawData.displaySize.x, mDrawData.displaySize.y});
         }
-        if (mPopup)
-            LayoutPopup();
+        for (auto& popup : mPopups)
+            LayoutPopup(popup);
+        if (mTooltip)
+        {
+            constexpr float kMaxWidth{320.f};
+            constexpr Vec2  kPointerSize{12.f, 20.f};
+
+            const Popup tooltip{.options = {.placement = PopupPlacement::Position, .position = mTooltipPosition + kPointerSize}};
+            mTooltip->Arrange(PlacePopup(tooltip, mTooltip->Measure(GetLayoutContext(), kMaxWidth)));
+        }
         RefreshHover();
     }
 
-    void Context::LayoutPopup()
+    void Context::LayoutPopup(Popup& popup)
+    {
+        const float maxWidth{std::max(0.f, mDrawData.displaySize.x - 2.f * details::kPopupMargin)};
+        popup.widget->Arrange(PlacePopup(popup, popup.widget->Measure(GetLayoutContext(), maxWidth)));
+
+        if (std::exchange(popup.fresh, false) && &popup == &mPopups.back())
+            RevealFocus(kInstant);
+    }
+
+    Rect Context::PlacePopup(const Popup& popup, Vec2 desired) const
     {
         constexpr float kGap{4.f};
-        constexpr float kMargin{8.f};
+        constexpr float kMargin{details::kPopupMargin};
 
-        const Vec2  display{mDrawData.displaySize};
-        const Rect  anchor{mPopupAnchor->GetBounds()};
-        const float maxWidth{std::max(0.f, display.x - 2.f * kMargin)};
-        const Vec2  desired{mPopup->Measure(GetLayoutContext(), maxWidth)};
-        const float width{std::min(std::max(desired.x, anchor.width), maxWidth)};
+        const Vec2 display{mDrawData.displaySize};
+        const Vec2 limit{std::max(0.f, display.x - 2.f * kMargin), std::max(0.f, display.y - 2.f * kMargin)};
+        Vec2       size{std::min(desired.x, limit.x), std::min(desired.y, limit.y)};
+        const auto clampInside{[&](Vec2 position)
+        {
+            return Rect{
+                std::clamp(position.x, kMargin, std::max(kMargin, display.x - kMargin - size.x)),
+                std::clamp(position.y, kMargin, std::max(kMargin, display.y - kMargin - size.y)), size.x, size.y
+            };
+        }};
+
+        if (popup.modal)
+            return clampInside((display - size) * 0.5f);
+        if (popup.options.placement == PopupPlacement::Position)
+            return clampInside(popup.options.position);
+
+        const Rect anchor{popup.anchor->GetBounds()};
+        if (popup.options.placement == PopupPlacement::Beside)
+        {
+            const float right{anchor.x + anchor.width + kGap};
+            const bool  fits{right + size.x <= display.x - kMargin};
+            return clampInside({fits ? right : anchor.x - kGap - size.x, anchor.y - kGap});
+        }
 
         const float below{display.y - kMargin - (anchor.y + anchor.height + kGap)};
         const float above{anchor.y - kGap - kMargin};
         const bool  placeBelow{desired.y <= below || below >= above};
-        const float height{std::clamp(desired.y, 0.f, std::max(0.f, placeBelow ? below : above))};
-
-        const float x{std::clamp(anchor.x, kMargin, std::max(kMargin, display.x - kMargin - width))};
-        const float y{placeBelow ? anchor.y + anchor.height + kGap : anchor.y - kGap - height};
-        mPopup->Arrange({x, y, width, height});
-
-        if (std::exchange(mPopupOpened, false))
-            RevealFocus(kInstant);
+        size.x = std::min(std::max(size.x, anchor.width), limit.x);
+        size.y = std::clamp(desired.y, 0.f, std::max(0.f, placeBelow ? below : above));
+        return clampInside({anchor.x, placeBelow ? anchor.y + anchor.height + kGap : anchor.y - kGap - size.y});
     }
 
     void Context::Paint()
@@ -440,8 +678,18 @@ namespace kxui
             Painter painter{mDrawData, *mFont, mTheme};
             if (mRoot)
                 mRoot->Paint(painter);
-            if (mPopup)
-                mPopup->Paint(painter);
+            for (const auto& popup : mPopups)
+            {
+                if (popup.modal)
+                {
+                    painter.PushLayer({}, popup.widget->GetOpacity());
+                    painter.FillRect({0.f, 0.f, mDrawData.displaySize.x, mDrawData.displaySize.y}, mTheme.backdrop);
+                    painter.PopLayer();
+                }
+                popup.widget->Paint(painter);
+            }
+            if (mTooltip)
+                mTooltip->Paint(painter);
             painter.Finish();
         }
         while (atlasHeight != mFont->GetTexture().height);

@@ -1,7 +1,9 @@
 #pragma once
 
+#include <functional>
 #include <memory>
 #include <span>
+#include <string>
 
 #include "kxui/Animation.h"
 #include "kxui/Core.h"
@@ -43,6 +45,18 @@ namespace kxui
         // False until the first layout after the widget was created.
         bool        IsArranged() const;
 
+        // A hidden widget takes no space and receives no input.
+        bool IsVisible() const;
+        void SetVisible(bool visible);
+        // False while hidden or being removed.
+        bool IsReachable() const;
+
+        // Shown when the pointer rests on the widget.
+        const std::string& GetTooltip() const;
+        void               SetTooltip(std::string tooltip);
+        // Called with the pointer position on a right click, unless a child handles it.
+        void               SetOnContextMenu(std::function<void(Vec2)> onContextMenu);
+
         // Share of the leftover main axis space taken inside a Row or Column, or given up when there is too little.
         // Zero keeps the desired size.
         float GetGrow() const;
@@ -70,8 +84,8 @@ namespace kxui
         virtual void HandleInteractionChanged();
 
         // The left button went down on this widget, then the pointer moved while it stayed down. Dragging
-        // continues outside of the bounds.
-        virtual void HandlePress(Vec2 position);
+        // continues outside of the bounds. The count is 2 for a double click, 3 for a triple click and so on.
+        virtual void HandlePress(Vec2 position, int clickCount);
         virtual void HandleDrag(Vec2 position);
         // Called on the focused widget. Return true to skip the default, which is moving focus with Tab and
         // activating with Enter and Space.
@@ -101,6 +115,7 @@ namespace kxui
 
     private:
         friend class Context;
+        friend class Container;
 
         void SetContext(Context* context);
         bool Animate(float deltaTime);
@@ -113,5 +128,10 @@ namespace kxui
         Animated<float> mOpacity;
         Animated<Vec2>  mOffset;
         bool            mArranged;
+        bool            mVisible;
+        bool            mLeaving;
+
+        std::string               mTooltip;
+        std::function<void(Vec2)> mOnContextMenu;
     };
 }

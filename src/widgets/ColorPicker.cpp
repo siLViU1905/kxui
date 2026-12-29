@@ -95,7 +95,7 @@ namespace kxui
                    {details::kMarkerRadius, details::kMarkerRadius}, to_color(mHsv));
     }
 
-    void ColorPicker::HandlePress(Vec2 position)
+    void ColorPicker::HandlePress(Vec2 position, int clickCount)
     {
         mDraggingHue = position.x >= GetHueBounds().x - details::kGap / 2.f;
         HandleDrag(position);

@@ -46,5 +46,6 @@ auto renderer{kxui::VulkanRenderer::create(info)};
 ```
 
 `Context::Update` returns false when nothing changed, so an application that only draws UI can skip the frame. It can
-also wait for events instead of polling, except while `Context::IsAnimating` returns true.
+also wait for events instead of polling, except while `Context::IsAnimating` returns true. `Context::GetWaitTimeout`
+limits the wait when a tooltip is about to show.
 `examples/basic` is a demo of every widget and layout feature, similar to the Dear ImGui demo window.

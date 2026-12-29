@@ -41,9 +41,12 @@ namespace basic
         glfwPollEvents();
     }
 
-    void Window::WaitForEvents() const
+    void Window::WaitForEvents(std::optional<float> timeout) const
     {
-        glfwWaitEvents();
+        if (timeout)
+            glfwWaitEventsTimeout(*timeout);
+        else
+            glfwWaitEvents();
     }
 
     GLFWwindow* Window::GetGlfwWindow() const

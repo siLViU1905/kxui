@@ -62,6 +62,20 @@ namespace kxui
             return std::forward<Self>(self);
         }
 
+        template<typename Self>
+        Self&& Visible(this Self&& self, bool visible)
+        {
+            self.mWidget->SetVisible(visible);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& Tooltip(this Self&& self, std::string tooltip)
+        {
+            self.mWidget->SetTooltip(std::move(tooltip));
+            return std::forward<Self>(self);
+        }
+
         // Stores a non-owning pointer for changing the widget later. It is valid while the widget is in the tree.
         template<typename Self>
         Self&& Bind(this Self&& self, T*& target)

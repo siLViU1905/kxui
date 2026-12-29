@@ -44,6 +44,8 @@ namespace kxui
 
         void  SelectTexture(TextureId texture);
         void  CloseCommand();
+        // True when nothing of rect, given without the layer offset, would be visible.
+        bool  IsClipped(const Rect& rect) const;
         Color Fade(Color color) const;
         Vec2 Snap(Vec2 position) const;
         Vec2 ToUv(Vec2 texel) const;
