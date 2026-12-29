@@ -12,7 +12,8 @@ namespace kxui
     Painter::Painter(DrawData& drawData, FontAtlas& font, const Theme& theme) : mDrawData(drawData),
                                                                                 mFont(font),
                                                                                 mTheme(theme),
-                                                                                mLayers(1)
+                                                                                mLayers(1),
+                                                                                mClips{{0.f, 0.f, drawData.displaySize.x, drawData.displaySize.y}}
     {
     }
 
@@ -26,6 +27,7 @@ namespace kxui
         if (snapped.width <= 0.f || snapped.height <= 0.f || color.a == 0)
             return;
 
+        SelectTexture(TextureId::FontAtlas);
         const Vec2  white{ToUv(mFont.GetWhitePixel())};
         const float halfPixel{0.5f / mDrawData.scale};
         radius = std::min({radius, snapped.width / 2.f, snapped.height / 2.f});
@@ -70,12 +72,32 @@ namespace kxui
         }
     }
 
+    void Painter::FillGradient(const Rect& rect, const std::array<Color, 4>& corners)
+    {
+        const Vec2 position{rect.Position() + mLayers.back().offset};
+        const Vec2 min{Snap(position)};
+        const Vec2 max{Snap(position + rect.Size())};
+        const Vec2 white{ToUv(mFont.GetWhitePixel())};
+
+        SelectTexture(TextureId::FontAtlas);
+        AddQuad({min.x, min.y, max.x - min.x, max.y - min.y}, white, white,
+                {Fade(corners[0]), Fade(corners[1]), Fade(corners[2]), Fade(corners[3])});
+    }
+
+    void Painter::DrawImage(const Rect& rect, TextureId texture, Color tint)
+    {
+        const Vec2 position{rect.Position() + mLayers.back().offset};
+        SelectTexture(texture);
+        AddQuad({position.x, position.y, rect.width, rect.height}, {0.f, 0.f}, {1.f, 1.f}, Fade(tint));
+    }
+
     void Painter::DrawString(Vec2 position, std::string_view text, float fontSize, Color color)
     {
         color = Fade(color);
         if (color.a == 0)
             return;
 
+        SelectTexture(TextureId::FontAtlas);
         position = position + mLayers.back().offset;
         const float    scale{mDrawData.scale};
         const float    toLogical{1.f / scale};
@@ -107,14 +129,7 @@ namespace kxui
 
     void Painter::Finish()
     {
-        if (mDrawData.indices.empty())
-            return;
-
-        mDrawData.commands.push_back({
-            {0.f, 0.f, mDrawData.displaySize.x, mDrawData.displaySize.y},
-            0,
-            static_cast<uint32_t>(mDrawData.indices.size())
-        });
+        CloseCommand();
     }
 
     void Painter::PushLayer(Vec2 offset, float opacity)
@@ -128,9 +143,44 @@ namespace kxui
         mLayers.pop_back();
     }
 
+    void Painter::PushClip(const Rect& rect)
+    {
+        const auto& current{mClips.back()};
+        const Vec2  min{rect.Position() + mLayers.back().offset};
+        const float left{std::max(current.x, min.x)};
+        const float top{std::max(current.y, min.y)};
+        const float right{std::min(current.x + current.width, min.x + rect.width)};
+        const float bottom{std::min(current.y + current.height, min.y + rect.height)};
+        mClips.push_back({left, top, std::max(0.f, right - left), std::max(0.f, bottom - top)});
+    }
+
+    void Painter::PopClip()
+    {
+        mClips.pop_back();
+    }
+
     const Theme& Painter::GetTheme() const
     {
         return mTheme;
+    }
+
+    void Painter::SelectTexture(TextureId texture)
+    {
+        auto& commands{mDrawData.commands};
+        if (!commands.empty() && commands.back().texture == texture && commands.back().clipRect == mClips.back())
+            return;
+
+        CloseCommand();
+        commands.push_back({mClips.back(), texture, static_cast<uint32_t>(mDrawData.indices.size()), 0});
+    }
+
+    void Painter::CloseCommand()
+    {
+        if (mDrawData.commands.empty())
+            return;
+
+        auto& command{mDrawData.commands.back()};
+        command.indexCount = static_cast<uint32_t>(mDrawData.indices.size()) - command.indexOffset;
     }
 
     Color Painter::Fade(Color color) const
@@ -154,14 +204,19 @@ namespace kxui
 
     void Painter::AddQuad(const Rect& rect, Vec2 uvMin, Vec2 uvMax, Color color)
     {
+        AddQuad(rect, uvMin, uvMax, {color, color, color, color});
+    }
+
+    void Painter::AddQuad(const Rect& rect, Vec2 uvMin, Vec2 uvMax, const std::array<Color, 4>& corners)
+    {
         const auto  base{static_cast<uint32_t>(mDrawData.vertices.size())};
         const float right{rect.x + rect.width};
         const float bottom{rect.y + rect.height};
 
-        mDrawData.vertices.push_back({{rect.x, rect.y}, uvMin, color});
-        mDrawData.vertices.push_back({{right, rect.y}, {uvMax.x, uvMin.y}, color});
-        mDrawData.vertices.push_back({{right, bottom}, uvMax, color});
-        mDrawData.vertices.push_back({{rect.x, bottom}, {uvMin.x, uvMax.y}, color});
+        mDrawData.vertices.push_back({{rect.x, rect.y}, uvMin, corners[0]});
+        mDrawData.vertices.push_back({{right, rect.y}, {uvMax.x, uvMin.y}, corners[1]});
+        mDrawData.vertices.push_back({{right, bottom}, uvMax, corners[2]});
+        mDrawData.vertices.push_back({{rect.x, bottom}, {uvMin.x, uvMax.y}, corners[3]});
         mDrawData.indices.insert(mDrawData.indices.end(), {base, base + 1, base + 2, base, base + 2, base + 3});
     }
 }

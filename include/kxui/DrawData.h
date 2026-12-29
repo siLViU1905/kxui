@@ -8,6 +8,12 @@
 
 namespace kxui
 {
+    // Issued by the renderer backend.
+    enum class TextureId : uint64_t
+    {
+        FontAtlas = 0
+    };
+
     struct DrawVertex
     {
         Vec2  position;
@@ -17,9 +23,10 @@ namespace kxui
 
     struct DrawCommand
     {
-        Rect     clipRect;
-        uint32_t indexOffset{};
-        uint32_t indexCount{};
+        Rect      clipRect;
+        TextureId texture{TextureId::FontAtlas};
+        uint32_t  indexOffset{};
+        uint32_t  indexCount{};
     };
 
     // Single channel coverage. Backends upload it again whenever version changes.

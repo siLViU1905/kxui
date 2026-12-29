@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "kxui/widgets/Button.h"
+#include "kxui/widgets/Image.h"
 #include "kxui/widgets/Label.h"
 #include "kxui/widgets/LinearLayout.h"
 
@@ -98,6 +99,19 @@ namespace kxui
         }
     };
 
+    class ImageBuilder : public WidgetBuilder<Image>
+    {
+    public:
+        using WidgetBuilder::WidgetBuilder;
+
+        template<typename Self>
+        Self&& Tint(this Self&& self, Color tint)
+        {
+            self.mWidget->SetTint(tint);
+            return std::forward<Self>(self);
+        }
+    };
+
     template<std::derived_from<LinearLayout> T>
     class LinearLayoutBuilder : public WidgetBuilder<T>
     {
@@ -175,6 +189,11 @@ namespace kxui
     inline ButtonBuilder button(std::string text)
     {
         return ButtonBuilder{std::in_place, std::move(text)};
+    }
+
+    inline ImageBuilder image(TextureId texture, Vec2 size)
+    {
+        return ImageBuilder{std::in_place, texture, size};
     }
 
     inline LinearLayoutBuilder<Row> row()
