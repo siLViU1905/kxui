@@ -203,3 +203,106 @@ TEST_F(PopupTest, ClosesWithEscapeAndWithItsAnchor)
     EXPECT_FALSE(mContext->HasPopup());
     mContext->Update();
 }
+
+TEST_F(PopupTest, StacksPopupsOpenedFromEachOther)
+{
+    mContext->OpenPopup(kxui::label("Nested").Build(), *mPopup, {.placement = kxui::PopupPlacement::Beside});
+    mContext->Update();
+    EXPECT_TRUE(mContext->HasPopupFrom(*mAnchor));
+    EXPECT_TRUE(mContext->HasPopupFrom(*mPopup));
+
+    mContext->ClosePopup();
+    EXPECT_TRUE(mContext->HasPopupFrom(*mAnchor));
+
+    mContext->OpenPopup(kxui::label("Nested").Build(), *mPopup);
+    mContext->ClosePopups();
+    EXPECT_FALSE(mContext->HasPopup());
+}
+
+TEST_F(ContextTest, MenusRunTheSelectedItemWithTheKeyboard)
+{
+    int           selected{};
+    kxui::Button* anchor{};
+    mContext->SetRoot(kxui::column().Child(kxui::button("Menu").Bind(anchor)).Build());
+    kxui::open_menu(*mContext, *anchor, {
+        {.text = "Disabled", .enabled = false},
+        {.text = "First", .onSelect = [&] { selected = 1; }},
+        {.text = "More", .items = {{.text = "Inner", .onSelect = [&] { selected = 2; }}}}
+    });
+    for (const auto key : {kxui::Key::Down, kxui::Key::Right, kxui::Key::Left, kxui::Key::Right, kxui::Key::Enter})
+    {
+        mContext->PushEvent(kxui::KeyPressed{key});
+        mContext->Update();
+    }
+    EXPECT_EQ(selected, 2);
+    EXPECT_FALSE(mContext->HasPopup());
+}
+
+TEST_F(ContextTest, DialogsBlockEverythingBelow)
+{
+    int           clicks{};
+    kxui::Button* button{};
+    mContext->SetRoot(kxui::column().Child(kxui::button("Below").Bind(button).OnClick([&] { ++clicks; })).Build());
+    mContext->Update();
+    bool confirmed{};
+    kxui::open_message(*mContext, "Title", "Really?", {{"Cancel", {}}, {"Yes", [&] { confirmed = true; }}});
+    mContext->Update();
+
+    Click(*button);
+    EXPECT_EQ(clicks, 0);
+    EXPECT_TRUE(mContext->HasPopup());
+    mContext->PushEvent(kxui::KeyPressed{kxui::Key::Enter});
+    mContext->Update();
+    EXPECT_TRUE(confirmed);
+    EXPECT_FALSE(mContext->HasPopup());
+}
+
+TEST_F(ContextTest, TooltipsAppearAfterADelay)
+{
+    mContext->SetRoot(kxui::column().Child(kxui::label("Hover").Tooltip("Explanation")).Build());
+    mContext->Update();
+    EXPECT_FALSE(mContext->GetWaitTimeout());
+    mContext->PushEvent(kxui::MouseMoved{{5.f, 5.f}});
+    mContext->Update();
+    ASSERT_TRUE(mContext->GetWaitTimeout());
+    const auto vertices{mContext->GetDrawData().vertices.size()};
+
+    mContext->AdvanceTime(1.f);
+    mContext->Update();
+    mContext->AdvanceTime(1.f);
+    EXPECT_TRUE(mContext->Update());
+    EXPECT_GT(mContext->GetDrawData().vertices.size(), vertices);
+    EXPECT_FALSE(mContext->GetWaitTimeout());
+
+    mContext->PushEvent(kxui::MouseMoved{{300.f, 200.f}});
+    mContext->Update();
+    EXPECT_EQ(mContext->GetDrawData().vertices.size(), vertices);
+}
+
+TEST_F(ContextTest, HiddenAndLeavingWidgets)
+{
+    kxui::Column* column{};
+    kxui::Button* first{};
+    kxui::Button* second{};
+    mContext->SetRoot(kxui::column()
+        .Bind(column)
+        .Child(kxui::button("First").Bind(first))
+        .Child(kxui::button("Second").Bind(second))
+        .Build());
+    mContext->Update();
+    first->SetVisible(false);
+    mContext->Update();
+    EXPECT_FLOAT_EQ(second->GetBounds().y, 0.f);
+
+    column->RemoveChild(*second, {.duration = 1.f});
+    mContext->Update();
+    EXPECT_EQ(column->GetChildren().size(), 2);
+    EXPECT_FALSE(second->IsReachable());
+    for (int i{}; i < 3; ++i)
+    {
+        mContext->AdvanceTime(1.f);
+        mContext->Update();
+    }
+    EXPECT_EQ(column->GetChildren().size(), 1);
+    EXPECT_FALSE(mContext->IsAnimating());
+}

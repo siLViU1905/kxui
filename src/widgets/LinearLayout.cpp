@@ -9,6 +9,7 @@ namespace kxui
                                            mAlign(Align::Start),
                                            mJustify(Justify::Start),
                                            mSpacing(0.f),
+                                           mMinWidth(0.f),
                                            mLayoutTransition(kInstant)
     {
     }
@@ -16,6 +17,12 @@ namespace kxui
     void LinearLayout::SetSpacing(float spacing)
     {
         mSpacing = spacing;
+        InvalidateLayout();
+    }
+
+    void LinearLayout::SetMinWidth(float width)
+    {
+        mMinWidth = width;
         InvalidateLayout();
     }
 
@@ -54,7 +61,8 @@ namespace kxui
             main += Main(size);
             cross = std::max(cross, Cross(size));
         }
-        return Compose(main, cross) + GetPadding().Size();
+        const Vec2 size{Compose(main, cross) + GetPadding().Size()};
+        return {std::max(size.x, std::min(mMinWidth, maxWidth)), size.y};
     }
 
     void LinearLayout::MeasureRowChildren(const LayoutContext& layout, float maxWidth,

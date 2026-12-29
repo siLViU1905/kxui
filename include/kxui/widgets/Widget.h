@@ -42,6 +42,8 @@ namespace kxui
         const Rect& GetBounds() const;
         Vec2        GetDesiredSize() const;
         Widget*     GetParent() const;
+        // Null while the widget is not in a tree.
+        Context*    GetContext() const;
         // False until the first layout after the widget was created.
         bool        IsArranged() const;
 
@@ -95,9 +97,6 @@ namespace kxui
         virtual bool HandleScroll(Vec2 lines);
         // Scrolls so that area becomes visible.
         virtual void Reveal(const Rect& area, const Transition& transition);
-
-        // Null while the widget is not in a tree.
-        Context* GetContext() const;
 
         bool IsHovered() const;
         bool IsPressed() const;

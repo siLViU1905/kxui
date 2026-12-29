@@ -1,9 +1,11 @@
 #pragma once
 
 #include <functional>
+#include <optional>
 #include <string>
 
 #include "kxui/widgets/Control.h"
+#include "kxui/widgets/Icon.h"
 
 namespace kxui
 {
@@ -18,6 +20,7 @@ namespace kxui
 
         const std::string& GetText() const;
         void               SetText(std::string text);
+        void               SetIcon(std::optional<IconId> icon);
         void               SetOnClick(OnClick onClick);
 
     protected:
@@ -25,8 +28,12 @@ namespace kxui
         void PaintContent(Painter& painter) const override;
 
     private:
+        float GetContentWidth() const;
+
         std::string mText;
         Vec2        mTextSize;
         OnClick     mOnClick;
+
+        std::optional<IconId> mIcon;
     };
 }

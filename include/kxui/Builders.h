@@ -6,13 +6,16 @@
 #include <utility>
 #include <vector>
 
+#include "kxui/Menu.h"
 #include "kxui/widgets/Button.h"
 #include "kxui/widgets/Checkbox.h"
 #include "kxui/widgets/ColorPicker.h"
 #include "kxui/widgets/Dropdown.h"
+#include "kxui/widgets/Icon.h"
 #include "kxui/widgets/Image.h"
 #include "kxui/widgets/Label.h"
 #include "kxui/widgets/LinearLayout.h"
+#include "kxui/widgets/MenuBar.h"
 #include "kxui/widgets/ScrollView.h"
 #include "kxui/widgets/Slider.h"
 #include "kxui/widgets/TextInput.h"
@@ -76,6 +79,17 @@ namespace kxui
             return std::forward<Self>(self);
         }
 
+        // Opens the menu on a right click. Use Widget::SetOnContextMenu when the items change.
+        template<typename Self>
+        Self&& ContextMenu(this Self&& self, std::vector<MenuItem> items)
+        {
+            self.mWidget->SetOnContextMenu([widget = static_cast<Widget*>(self.mWidget.get()), items = std::move(items)](Vec2 position)
+            {
+                open_menu(*widget->GetContext(), *widget, items, {.placement = PopupPlacement::Position, .position = position});
+            });
+            return std::forward<Self>(self);
+        }
+
         // Stores a non-owning pointer for changing the widget later. It is valid while the widget is in the tree.
         template<typename Self>
         Self&& Bind(this Self&& self, T*& target)
@@ -124,6 +138,13 @@ namespace kxui
     {
     public:
         using WidgetBuilder::WidgetBuilder;
+
+        template<typename Self>
+        Self&& Icon(this Self&& self, IconId icon)
+        {
+            self.mWidget->SetIcon(icon);
+            return std::forward<Self>(self);
+        }
 
         template<typename Self>
         Self&& OnClick(this Self&& self, Button::OnClick onClick)
@@ -335,6 +356,13 @@ namespace kxui
         }
 
         template<typename Self>
+        Self&& MinWidth(this Self&& self, float width)
+        {
+            self.mWidget->SetMinWidth(width);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
         Self&& AlignItems(this Self&& self, Align align)
         {
             self.mWidget->SetAlign(align);
@@ -376,6 +404,49 @@ namespace kxui
         }
     };
 
+    class IconBuilder : public WidgetBuilder<Icon>
+    {
+    public:
+        using WidgetBuilder::WidgetBuilder;
+
+        template<typename Self>
+        Self&& Size(this Self&& self, float size)
+        {
+            self.mWidget->SetSize(size);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& IconColor(this Self&& self, Color color)
+        {
+            self.mWidget->SetColor(color);
+            return std::forward<Self>(self);
+        }
+    };
+
+    class MenuBarBuilder : public LinearLayoutBuilder<MenuBar>
+    {
+    public:
+        using LinearLayoutBuilder::LinearLayoutBuilder;
+
+        template<typename Self>
+        Self&& Menu(this Self&& self, std::string title, std::vector<MenuItem> items)
+        {
+            self.mWidget->AddMenu(std::move(title), std::move(items));
+            return std::forward<Self>(self);
+        }
+    };
+
+    inline IconBuilder icon(IconId icon)
+    {
+        return IconBuilder{std::in_place, icon};
+    }
+
+    inline MenuBarBuilder menu_bar()
+    {
+        return MenuBarBuilder{std::in_place};
+    }
+
     inline LabelBuilder label(std::string text)
     {
         return LabelBuilder{std::in_place, std::move(text)};
@@ -414,6 +485,11 @@ namespace kxui
     inline ColorPickerBuilder color_picker(Color color)
     {
         return ColorPickerBuilder{std::in_place, color};
+    }
+
+    inline ScrollViewBuilder scroll_view(std::unique_ptr<Widget> content)
+    {
+        return ScrollViewBuilder{std::in_place, std::move(content)};
     }
 
     template<BuildsWidget Builder>

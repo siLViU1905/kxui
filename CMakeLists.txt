@@ -36,6 +36,7 @@ add_library(kxui_core STATIC
         src/FontAtlas.cpp
         src/Hsv.cpp
         src/LayoutContext.cpp
+        src/Menu.cpp
         src/Painter.cpp
         src/Utf8.cpp
         src/widgets/Button.cpp
@@ -44,10 +45,14 @@ add_library(kxui_core STATIC
         src/widgets/Container.cpp
         src/widgets/Control.cpp
         src/widgets/Dropdown.cpp
+        src/widgets/Icon.cpp
         src/widgets/Image.cpp
         src/widgets/Label.cpp
         src/widgets/LinearLayout.cpp
+        src/widgets/MenuBar.cpp
+        src/widgets/MenuRow.cpp
         src/widgets/OptionItem.cpp
+        src/widgets/PopupFrame.cpp
         src/widgets/ScrollBar.cpp
         src/widgets/ScrollView.cpp
         src/widgets/Slider.cpp

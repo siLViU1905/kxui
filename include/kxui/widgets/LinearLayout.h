@@ -23,6 +23,7 @@ namespace kxui
     {
     public:
         void SetSpacing(float spacing);
+        void SetMinWidth(float width);
         // Placement across the layout direction.
         void SetAlign(Align align);
         // Placement along the layout direction. Has no effect while a child grows.
@@ -66,6 +67,7 @@ namespace kxui
         Align                  mAlign;
         Justify                mJustify;
         float                  mSpacing;
+        float                  mMinWidth;
         Transition             mLayoutTransition;
         std::vector<Placement> mPlacements;
     };

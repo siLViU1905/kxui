@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "OptionItem.h"
+#include "PopupFrame.h"
 #include "kxui/Builders.h"
 #include "kxui/Context.h"
 
@@ -10,15 +11,11 @@ namespace kxui
 {
     namespace details
     {
-        constexpr float      kChevronWidth{10.f};
-        constexpr float      kChevronHeight{5.f};
-        constexpr float      kChevronStroke{1.75f};
-        constexpr float      kChevronGap{12.f};
-        constexpr float      kDropdownBorder{1.f};
-        constexpr float      kPopupPadding{4.f};
-        constexpr float      kPopupMaxHeight{260.f};
-        constexpr float      kPopupSlide{-6.f};
-        constexpr Transition kPopupTransition{.duration = 0.12f};
+        constexpr float kChevronWidth{10.f};
+        constexpr float kChevronHeight{5.f};
+        constexpr float kChevronStroke{1.75f};
+        constexpr float kChevronGap{12.f};
+        constexpr float kDropdownBorder{1.f};
     }
 
     Dropdown::Dropdown(std::vector<std::string> options) : mOptions(std::move(options))
@@ -44,23 +41,8 @@ namespace kxui
             items.Child(std::move(item));
         }
 
-        const auto& theme{GetContext()->GetTheme()};
-        const float radius{theme.fieldRadius + details::kPopupPadding};
-        auto        popup{
-            column()
-            .Padding(details::kDropdownBorder)
-            .AlignItems(Align::Stretch)
-            .Background(theme.popupBorder, radius)
-            .FadeIn(details::kPopupTransition)
-            .SlideIn({0.f, details::kPopupSlide}, details::kPopupTransition)
-            .Child(column()
-                .Grow()
-                .Padding(details::kPopupPadding)
-                .AlignItems(Align::Stretch)
-                .Background(theme.popup, radius - details::kDropdownBorder)
-                .Child(scroll_view(std::move(items)).MaxHeight(details::kPopupMaxHeight).Grow()))
-        };
-        GetContext()->OpenPopup(popup.Build(), *this, {.initialFocus = selected});
+        GetContext()->OpenPopup(details::make_popup_frame(GetContext()->GetTheme(), items.Build()), *this,
+                                {.initialFocus = selected});
     }
 
     void Dropdown::SetOptions(std::vector<std::string> options)
