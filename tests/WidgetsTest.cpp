@@ -514,3 +514,18 @@ TEST_F(WidgetsTest, TreeViewExpandsAndSelects)
     Drag({60.f, 40.f}, {60.f, 40.f});
     EXPECT_EQ(tree->GetSelected(), 4);
 }
+
+TEST_F(WidgetsTest, SplitterResizesItsAreas)
+{
+    kxui::Column* left{};
+    kxui::Column* right{};
+    mContext->SetRoot(kxui::split_row(kxui::column().Bind(left), kxui::column().Bind(right)).MinSize(50.f).Build());
+    mContext->Update();
+    EXPECT_FLOAT_EQ(left->GetBounds().width, 197.f);
+
+    Drag({200.f, 50.f}, {103.f, 80.f});
+    EXPECT_NEAR(left->GetBounds().width, 100.f, 0.5f);
+    Drag({103.f, 50.f}, {-500.f, 80.f});
+    EXPECT_FLOAT_EQ(left->GetBounds().width, 50.f);
+    EXPECT_FLOAT_EQ(right->GetBounds().x + right->GetBounds().width, 400.f);
+}

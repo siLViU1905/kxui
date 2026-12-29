@@ -23,6 +23,7 @@
 #include "kxui/widgets/RadioGroup.h"
 #include "kxui/widgets/ScrollView.h"
 #include "kxui/widgets/Slider.h"
+#include "kxui/widgets/Splitter.h"
 #include "kxui/widgets/Tabs.h"
 #include "kxui/widgets/TextArea.h"
 #include "kxui/widgets/TextInput.h"
@@ -653,6 +654,40 @@ namespace kxui
     inline TreeViewBuilder tree_view(std::vector<TreeNode> nodes)
     {
         return TreeViewBuilder{std::in_place, std::move(nodes)};
+    }
+
+    class SplitterBuilder : public WidgetBuilder<Splitter>
+    {
+    public:
+        using WidgetBuilder::WidgetBuilder;
+
+        template<typename Self>
+        Self&& Ratio(this Self&& self, float ratio)
+        {
+            self.mWidget->SetRatio(ratio);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& MinSize(this Self&& self, float size)
+        {
+            self.mWidget->SetMinSize(size);
+            return std::forward<Self>(self);
+        }
+    };
+
+    // Side by side.
+    template<BuildsWidget First, BuildsWidget Second>
+    SplitterBuilder split_row(First first, Second second)
+    {
+        return SplitterBuilder{std::in_place, Splitter::Direction::Horizontal, first.Build(), second.Build()};
+    }
+
+    // On top of each other.
+    template<BuildsWidget First, BuildsWidget Second>
+    SplitterBuilder split_column(First first, Second second)
+    {
+        return SplitterBuilder{std::in_place, Splitter::Direction::Vertical, first.Build(), second.Build()};
     }
 
     class IconBuilder : public WidgetBuilder<Icon>
