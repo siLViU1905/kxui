@@ -8,7 +8,7 @@
 
 #include <kxui/Core.h>
 
-namespace basic
+namespace vulkan_demo
 {
     class Window;
 

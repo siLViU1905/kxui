@@ -7,7 +7,7 @@
 
 struct GLFWwindow;
 
-namespace basic
+namespace vulkan_demo
 {
     class Window
     {

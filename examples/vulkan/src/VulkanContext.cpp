@@ -11,7 +11,7 @@
 
 #include "Window.h"
 
-namespace basic
+namespace vulkan_demo
 {
     namespace details
     {
@@ -137,7 +137,7 @@ namespace basic
             flags |= vk::InstanceCreateFlagBits::eEnumeratePortabilityKHR;
         }
 
-        constexpr vk::ApplicationInfo appInfo{"kxui basic", 1, "kxui", 1, vk::ApiVersion13};
+        constexpr vk::ApplicationInfo appInfo{"kxui demo", 1, "kxui", 1, vk::ApiVersion13};
         auto instance{mContext.createInstance({flags, &appInfo, layers, extensions})};
         if (!instance)
             return make_error("createInstance", instance.error());

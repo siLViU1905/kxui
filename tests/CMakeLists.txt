@@ -4,7 +4,7 @@ add_executable(kxui_tests AnimationTest.cpp ContextTest.cpp Utf8Test.cpp Widgets
 kxui_configure_target(kxui_tests)
 target_include_directories(kxui_tests PRIVATE "${PROJECT_SOURCE_DIR}/src")
 target_compile_definitions(kxui_tests PRIVATE
-        KXUI_TEST_FONT="${PROJECT_SOURCE_DIR}/examples/basic/assets/Inter-Regular.ttf"
+        KXUI_TEST_FONT="${PROJECT_SOURCE_DIR}/examples/demo_ui/assets/Inter-Regular.ttf"
 )
 target_link_libraries(kxui_tests PRIVATE kxui::core GTest::gtest_main)
 

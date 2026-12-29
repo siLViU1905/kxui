@@ -16,11 +16,11 @@
 #include "VulkanContext.h"
 #include "Window.h"
 
-namespace basic
+namespace vulkan_demo
 {
     kxui::Result<void> run(const std::filesystem::path& assets)
     {
-        const auto window{Window::create(1100, 760, "kxui demo")};
+        const auto window{Window::create(1100, 760, "kxui demo (Vulkan)")};
         if (!window)
             return std::unexpected(window.error());
 
@@ -65,12 +65,12 @@ namespace basic
         renderer = std::move(*created);
 
         const auto image{
-            renderer->CreateTexture(DemoUi::make_image_pixels(), DemoUi::kImageWidth, DemoUi::kImageHeight)
+            renderer->CreateTexture(demo::DemoUi::make_image_pixels(), demo::DemoUi::kImageWidth, demo::DemoUi::kImageHeight)
         };
         if (!image)
             return std::unexpected(image.error());
 
-        const DemoUi demo{**context, *image, assets.parent_path() / "dock_layout.txt"};
+        const demo::DemoUi ui{**context, *image, assets.parent_path() / "dock_layout.txt"};
 
         while ((*window)->IsOpen())
         {
@@ -105,7 +105,7 @@ namespace basic
 int main(int argc, char** argv)
 {
     const auto executable{std::filesystem::path{argc > 0 ? argv[0] : ""}};
-    const auto result{basic::run(executable.parent_path() / "assets")};
+    const auto result{vulkan_demo::run(executable.parent_path() / "assets")};
     if (!result)
     {
         std::println(stderr, "{}", result.error().message);

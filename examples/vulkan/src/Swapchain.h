@@ -7,7 +7,7 @@
 
 #include "VulkanContext.h"
 
-namespace basic
+namespace vulkan_demo
 {
     class Swapchain
     {

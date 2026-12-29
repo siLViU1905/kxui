@@ -7,7 +7,7 @@
 
 #include <kxui/kxui.h>
 
-namespace basic
+namespace demo
 {
     // Shows every widget and layout feature. Must outlive the last Context::Update that uses its widgets.
     class DemoUi

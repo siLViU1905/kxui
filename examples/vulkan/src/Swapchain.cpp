@@ -8,7 +8,7 @@
 
 #include "Window.h"
 
-namespace basic
+namespace vulkan_demo
 {
     namespace details
     {
