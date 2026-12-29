@@ -39,7 +39,7 @@ namespace kxui
 
         explicit LinearLayout(Axis axis);
 
-        Vec2 MeasureContent(const LayoutContext& layout) override;
+        Vec2 MeasureContent(const LayoutContext& layout, float maxWidth) override;
         void ArrangeContent(const Rect& bounds) override;
         bool AnimateContent(float deltaTime) override;
 
@@ -54,6 +54,7 @@ namespace kxui
         Placement Place(Widget& child, const Rect& target) const;
         void      ApplyPlacements();
 
+        void  MeasureRowChildren(const LayoutContext& layout, float maxWidth);
         float Main(Vec2 size) const;
         float Cross(Vec2 size) const;
         Vec2  Compose(float main, float cross) const;

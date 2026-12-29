@@ -33,7 +33,7 @@ namespace kxui::details
         mOffset = offset;
     }
 
-    Vec2 ScrollBar::MeasureContent(const LayoutContext& layout)
+    Vec2 ScrollBar::MeasureContent(const LayoutContext& layout, float maxWidth)
     {
         return {kWidth, 0.f};
     }

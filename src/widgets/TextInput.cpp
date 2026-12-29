@@ -80,7 +80,7 @@ namespace kxui
         mOnSubmit = std::move(onSubmit);
     }
 
-    Vec2 TextInput::MeasureContent(const LayoutContext& layout)
+    Vec2 TextInput::MeasureContent(const LayoutContext& layout, float maxWidth)
     {
         const auto& theme{layout.GetTheme()};
         return {mWidth, layout.MeasureText("", theme.fontSize).y + theme.fieldPadding.Size().y};

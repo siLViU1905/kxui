@@ -66,10 +66,11 @@ namespace kxui
             ArrangeContent(GetBounds());
     }
 
-    Vec2 ScrollView::MeasureContent(const LayoutContext& layout)
+    Vec2 ScrollView::MeasureContent(const LayoutContext& layout, float maxWidth)
     {
+        // Always leaves room for the bar, because whether it shows depends on the wrapped height.
         for (const auto& child : mChildren)
-            child->Measure(layout);
+            child->Measure(layout, maxWidth - details::ScrollBar::kWidth);
         return {mChildren.front()->GetDesiredSize().x + details::ScrollBar::kWidth, mHeight};
     }
 

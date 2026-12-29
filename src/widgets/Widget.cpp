@@ -1,5 +1,6 @@
 #include "kxui/widgets/Widget.h"
 
+#include <algorithm>
 #include <ranges>
 
 #include "kxui/Context.h"
@@ -17,9 +18,9 @@ namespace kxui
 
     Widget::~Widget() = default;
 
-    Vec2 Widget::Measure(const LayoutContext& layout)
+    Vec2 Widget::Measure(const LayoutContext& layout, float maxWidth)
     {
-        mDesiredSize = MeasureContent(layout);
+        mDesiredSize = MeasureContent(layout, std::max(0.f, maxWidth));
         return mDesiredSize;
     }
 

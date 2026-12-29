@@ -95,6 +95,13 @@ namespace kxui
             self.mWidget->SetColor(color);
             return std::forward<Self>(self);
         }
+
+        template<typename Self>
+        Self&& Wrap(this Self&& self, bool wrap)
+        {
+            self.mWidget->SetWrap(wrap);
+            return std::forward<Self>(self);
+        }
     };
 
     class ButtonBuilder : public WidgetBuilder<Button>

@@ -17,14 +17,18 @@ namespace kxui
         // Unset values follow the theme.
         void               SetFontSize(std::optional<float> fontSize);
         void               SetColor(std::optional<Color> color);
+        // On by default. Without wrapping, long text is as wide as it needs to be.
+        void               SetWrap(bool wrap);
 
     protected:
-        Vec2 MeasureContent(const LayoutContext& layout) override;
+        Vec2 MeasureContent(const LayoutContext& layout, float maxWidth) override;
         void PaintContent(Painter& painter) const override;
 
     private:
         std::string          mText;
+        std::string          mLines;
         std::optional<float> mFontSize;
         std::optional<Color> mColor;
+        bool                 mWrap;
     };
 }

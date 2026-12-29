@@ -334,7 +334,7 @@ namespace kxui
         mPaintDirty = true;
         if (mRoot)
         {
-            mRoot->Measure(GetLayoutContext());
+            mRoot->Measure(GetLayoutContext(), mDrawData.displaySize.x);
             mRoot->Arrange({0.f, 0.f, mDrawData.displaySize.x, mDrawData.displaySize.y});
         }
         RefreshHover();

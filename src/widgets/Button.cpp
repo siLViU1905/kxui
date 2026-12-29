@@ -49,7 +49,7 @@ namespace kxui
         mOnClick = std::move(onClick);
     }
 
-    Vec2 Button::MeasureContent(const LayoutContext& layout)
+    Vec2 Button::MeasureContent(const LayoutContext& layout, float maxWidth)
     {
         const auto& theme{layout.GetTheme()};
         mTextSize = layout.MeasureText(mText, theme.fontSize);

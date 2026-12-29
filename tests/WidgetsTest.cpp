@@ -218,3 +218,33 @@ TEST_F(WidgetsTest, CheckboxToggles)
     EXPECT_TRUE(checkbox->IsChecked());
     EXPECT_EQ(changes, 2);
 }
+
+TEST_F(WidgetsTest, WrapsTextAtSpacesAndInsideLongWords)
+{
+    const auto  layout{mContext->GetLayoutContext()};
+    const float width{layout.MeasureText("aaa bbb", 16.f).x};
+    EXPECT_EQ(layout.WrapText("aaa bbb", 16.f, width), "aaa bbb");
+    EXPECT_EQ(layout.WrapText("aaa bbb", 16.f, width - 1.f), "aaa\nbbb");
+    EXPECT_EQ(layout.WrapText("aaa bbb aaa bbb\naaa", 16.f, width), "aaa bbb\naaa bbb\naaa");
+    EXPECT_EQ(layout.WrapText("aaaaaa", 16.f, layout.MeasureText("aaa", 16.f).x), "aaa\naaa");
+    EXPECT_EQ(layout.WrapText("ab", 16.f, 0.f), "a\nb");
+}
+
+TEST_F(WidgetsTest, WrappedLabelsPushTheFollowingWidgetsDown)
+{
+    const std::string text{"A sentence that is much too long to fit on a single line of this rather small display"};
+    kxui::Label*      wrapped{};
+    kxui::Label*      beside{};
+    kxui::Label*      after{};
+    Show(kxui::column()
+        .Child(kxui::label(text).Bind(wrapped))
+        .Child(kxui::row().Child(kxui::button("Fixed")).Child(kxui::label(text).Bind(beside).Grow()))
+        .Child(kxui::label("After").Bind(after))
+        .Build());
+
+    const float lineHeight{after->GetBounds().height};
+    EXPECT_GE(wrapped->GetBounds().height, 2.f * lineHeight);
+    EXPECT_LE(wrapped->GetBounds().width, 400.f);
+    EXPECT_LE(beside->GetBounds().x + beside->GetBounds().width, 400.f);
+    EXPECT_FLOAT_EQ(after->GetBounds().y, beside->GetBounds().y + beside->GetBounds().height);
+}

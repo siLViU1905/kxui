@@ -53,7 +53,7 @@ namespace kxui
         mOnChange = std::move(onChange);
     }
 
-    Vec2 Slider::MeasureContent(const LayoutContext& layout)
+    Vec2 Slider::MeasureContent(const LayoutContext& layout, float maxWidth)
     {
         return {mWidth, details::kSliderHeight};
     }

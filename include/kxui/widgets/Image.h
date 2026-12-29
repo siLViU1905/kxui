@@ -16,7 +16,7 @@ namespace kxui
         void SetTint(Color tint);
 
     protected:
-        Vec2 MeasureContent(const LayoutContext& layout) override;
+        Vec2 MeasureContent(const LayoutContext& layout, float maxWidth) override;
         void PaintContent(Painter& painter) const override;
 
     private:

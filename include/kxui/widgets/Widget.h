@@ -20,7 +20,8 @@ namespace kxui
         KXUI_DECLARE_NON_COPYABLE_NON_MOVABLE(Widget)
         virtual ~Widget();
 
-        Vec2 Measure(const LayoutContext& layout);
+        // Returns the size the widget wants when at most maxWidth is available. Only content that can wrap adapts.
+        Vec2 Measure(const LayoutContext& layout, float maxWidth);
         void Arrange(const Rect& bounds);
         void Paint(Painter& painter) const;
 
@@ -60,7 +61,7 @@ namespace kxui
     protected:
         Widget();
 
-        virtual Vec2 MeasureContent(const LayoutContext& layout) = 0;
+        virtual Vec2 MeasureContent(const LayoutContext& layout, float maxWidth) = 0;
         virtual void ArrangeContent(const Rect& bounds);
         virtual void PaintContent(Painter& painter) const = 0;
         // Advances animations owned by the subclass and returns true while any is running.

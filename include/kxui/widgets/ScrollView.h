@@ -31,7 +31,7 @@ namespace kxui
         void  ScrollTo(float offset, const Transition& transition = kInstant);
 
     protected:
-        Vec2 MeasureContent(const LayoutContext& layout) override;
+        Vec2 MeasureContent(const LayoutContext& layout, float maxWidth) override;
         void ArrangeContent(const Rect& bounds) override;
         void PaintContent(Painter& painter) const override;
         bool AnimateContent(float deltaTime) override;

@@ -53,7 +53,7 @@ namespace kxui
         mOnChange = std::move(onChange);
     }
 
-    Vec2 Checkbox::MeasureContent(const LayoutContext& layout)
+    Vec2 Checkbox::MeasureContent(const LayoutContext& layout, float maxWidth)
     {
         mTextSize = layout.MeasureText(mText, layout.GetTheme().fontSize);
         const float textWidth{mText.empty() ? 0.f : details::kTextGap + mTextSize.x};

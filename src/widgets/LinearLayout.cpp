@@ -36,17 +36,50 @@ namespace kxui
         mLayoutTransition = transition;
     }
 
-    Vec2 LinearLayout::MeasureContent(const LayoutContext& layout)
+    Vec2 LinearLayout::MeasureContent(const LayoutContext& layout, float maxWidth)
     {
+        const float contentWidth{maxWidth - GetPadding().Size().x};
+        if (mAxis == Axis::Horizontal)
+            MeasureRowChildren(layout, contentWidth);
+        else
+            for (const auto& child : GetChildren())
+                child->Measure(layout, contentWidth);
+
         float main{GetTotalSpacing()};
         float cross{};
         for (const auto& child : GetChildren())
         {
-            const Vec2 size{child->Measure(layout)};
+            const Vec2 size{child->GetDesiredSize()};
             main += Main(size);
             cross = std::max(cross, Cross(size));
         }
         return Compose(main, cross) + GetPadding().Size();
+    }
+
+    void LinearLayout::MeasureRowChildren(const LayoutContext& layout, float maxWidth)
+    {
+        float remaining{maxWidth - GetTotalSpacing()};
+        float totalGrow{};
+        for (const auto& child : GetChildren())
+        {
+            totalGrow += child->GetGrow();
+            if (child->GetGrow() <= 0.f)
+                remaining -= child->Measure(layout, remaining).x;
+        }
+        if (totalGrow <= 0.f)
+            return;
+
+        float wanted{};
+        for (const auto& child : GetChildren())
+            if (child->GetGrow() > 0.f)
+                wanted += child->Measure(layout, remaining).x;
+        if (wanted <= remaining)
+            return;
+
+        // Growing children will be shrunk, so their text has to wrap at the width they end up with.
+        for (const auto& child : GetChildren())
+            if (child->GetGrow() > 0.f)
+                child->Measure(layout, child->GetDesiredSize().x + (remaining - wanted) * child->GetGrow() / totalGrow);
     }
 
     void LinearLayout::ArrangeContent(const Rect& bounds)

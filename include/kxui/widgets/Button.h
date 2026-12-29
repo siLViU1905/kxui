@@ -21,7 +21,7 @@ namespace kxui
         void               SetOnClick(OnClick onClick);
 
     protected:
-        Vec2 MeasureContent(const LayoutContext& layout) override;
+        Vec2 MeasureContent(const LayoutContext& layout, float maxWidth) override;
         void PaintContent(Painter& painter) const override;
 
     private:

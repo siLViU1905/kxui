@@ -31,7 +31,7 @@ namespace kxui
         InvalidatePaint();
     }
 
-    Vec2 Image::MeasureContent(const LayoutContext& layout)
+    Vec2 Image::MeasureContent(const LayoutContext& layout, float maxWidth)
     {
         return mSize;
     }

@@ -24,7 +24,7 @@ namespace kxui
         void  SetOnChange(OnChange onChange);
 
     protected:
-        Vec2 MeasureContent(const LayoutContext& layout) override;
+        Vec2 MeasureContent(const LayoutContext& layout, float maxWidth) override;
         void PaintContent(Painter& painter) const override;
         void HandlePress(Vec2 position) override;
         void HandleDrag(Vec2 position) override;

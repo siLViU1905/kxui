@@ -55,7 +55,7 @@ namespace kxui
         mOnChange = std::move(onChange);
     }
 
-    Vec2 ColorPicker::MeasureContent(const LayoutContext& layout)
+    Vec2 ColorPicker::MeasureContent(const LayoutContext& layout, float maxWidth)
     {
         return mSize;
     }
