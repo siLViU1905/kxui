@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <variant>
 
+#include "kxui/DrawData.h"
 #include "kxui/Geometry.h"
 
 namespace kxui
@@ -48,11 +49,14 @@ namespace kxui
 
     struct MouseMoved
     {
-        Vec2 position;
+        // Relative to the main window, also when the pointer is over another viewport.
+        Vec2       position;
+        ViewportId viewport{ViewportId::Main};
     };
 
     struct MouseLeftWindow
     {
+        ViewportId viewport{ViewportId::Main};
     };
 
     struct MousePressed

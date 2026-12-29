@@ -101,14 +101,16 @@ namespace kxui
             ClosePopups();
 
         if (popup)
-            PushPopup({std::move(popup), &anchor, mFocused, options});
+            PushPopup({.widget = std::move(popup), .anchor = &anchor, .previousFocus = mFocused, .options = options});
     }
 
     void Context::OpenDialog(std::unique_ptr<Widget> dialog, Widget* initialFocus)
     {
         ClosePopups();
         if (dialog)
-            PushPopup({std::move(dialog), nullptr, mFocused, {.initialFocus = initialFocus}, true});
+            PushPopup({
+                .widget = std::move(dialog), .previousFocus = mFocused, .options = {.initialFocus = initialFocus}, .modal = true
+            });
     }
 
     void Context::PushPopup(Popup popup)
@@ -218,6 +220,103 @@ namespace kxui
         return widget ? widget->GetCursorShape() : CursorShape::Arrow;
     }
 
+    void Context::SetDesktop(Vec2 mainWindowPosition, std::vector<Rect> monitors)
+    {
+        if (mMainWindowPosition == mainWindowPosition && mMonitors == monitors)
+            return;
+
+        mMainWindowPosition = mainWindowPosition;
+        mMonitors = std::move(monitors);
+        // Open viewports keep their place on the desktop, so their relative position changes.
+        if (!mViewportOwners.empty() || !mPopups.empty())
+            mLayoutDirty = true;
+    }
+
+    void Context::NotifyViewportMoved(ViewportId id, Vec2 position)
+    {
+        const auto owner{std::ranges::find(mViewportOwners, id, &std::pair<ViewportId, Widget*>::first)};
+        if (owner != mViewportOwners.end())
+            owner->second->HandleViewportMoved(id, position);
+    }
+
+    void Context::NotifyViewportClosed(ViewportId id)
+    {
+        const auto owner{std::ranges::find(mViewportOwners, id, &std::pair<ViewportId, Widget*>::first)};
+        if (owner != mViewportOwners.end())
+            owner->second->HandleViewportClosed(id);
+        else
+            ClosePopups();
+    }
+
+    bool Context::SupportsViewports() const
+    {
+        return !mMonitors.empty();
+    }
+
+    ViewportId Context::OpenViewport(Widget& owner)
+    {
+        const auto id{CreateViewportId()};
+        mViewportOwners.emplace_back(id, &owner);
+        return id;
+    }
+
+    void Context::CloseViewport(ViewportId id)
+    {
+        std::erase_if(mViewportOwners, [id](const auto& entry) { return entry.first == id; });
+    }
+
+    ViewportId Context::CreateViewportId()
+    {
+        return ViewportId{mNextViewport++};
+    }
+
+    Vec2 Context::GetMainWindowPosition() const
+    {
+        return mMainWindowPosition;
+    }
+
+    Rect Context::GetMonitorArea(Vec2 position) const
+    {
+        const Vec2 desktop{position + mMainWindowPosition};
+        const auto distance{[desktop](const Rect& monitor)
+        {
+            const float x{std::clamp(desktop.x, monitor.x, monitor.x + monitor.width)};
+            const float y{std::clamp(desktop.y, monitor.y, monitor.y + monitor.height)};
+            return std::hypot(desktop.x - x, desktop.y - y);
+        }};
+        const auto closest{std::ranges::min_element(mMonitors, {}, distance)};
+        if (closest == mMonitors.end())
+            return GetViewportRect(ViewportId::Main);
+        return {
+            closest->x - mMainWindowPosition.x, closest->y - mMainWindowPosition.y, closest->width, closest->height
+        };
+    }
+
+    ViewportId Context::FindViewport(const Widget* widget) const
+    {
+        for (; widget; widget = widget->GetParent())
+        {
+            for (const auto& popup : mPopups)
+                if (popup.widget.get() == widget)
+                    return popup.viewport;
+            if (const auto* parent{widget->GetParent()})
+                if (const auto viewport{parent->GetChildViewport(*widget)})
+                    return *viewport;
+        }
+        return ViewportId::Main;
+    }
+
+    Rect Context::GetViewportRect(ViewportId id) const
+    {
+        const auto found{std::ranges::find(mViewports, id, &Viewport::id)};
+        return found != mViewports.end() ? found->rect : Rect{0.f, 0.f, mDrawData.displaySize.x, mDrawData.displaySize.y};
+    }
+
+    Rect Context::GetPopupArea(ViewportId id, Vec2 position) const
+    {
+        return id == ViewportId::Main ? GetViewportRect(id) : GetMonitorArea(position);
+    }
+
     void Context::SetClipboard(Clipboard clipboard)
     {
         mClipboard = std::move(clipboard);
@@ -269,6 +368,11 @@ namespace kxui
     const DrawData& Context::GetDrawData() const
     {
         return mDrawData;
+    }
+
+    std::span<const Viewport> Context::GetViewports() const
+    {
+        return mViewports;
     }
 
     bool Context::IsAnimating() const
@@ -344,14 +448,18 @@ namespace kxui
                        [this](const MouseMoved& moved)
                        {
                            mMousePosition = moved.position;
+                           mMouseViewport = moved.viewport;
                            RefreshHover();
                            if (mPressed)
                                mPressed->HandleDrag(moved.position);
                            else if (mHovered)
                                mHovered->HandleHover(moved.position);
                        },
-                       [this](const MouseLeftWindow&)
+                       [this](const MouseLeftWindow& left)
                        {
+                           // Entering the next window can be reported first, and a drag continues outside.
+                           if (left.viewport != mMouseViewport || mPressed)
+                               return;
                            mMousePosition.reset();
                            RefreshHover();
                        },
@@ -492,15 +600,22 @@ namespace kxui
         for (size_t i{mPopups.size()}; i-- > 0;)
         {
             const auto& popup{mPopups[i]};
-            if (auto* hit{popup.widget->HitTest(*mMousePosition)})
-                return hit;
+            if (popup.viewport == mMouseViewport)
+                if (auto* hit{popup.widget->HitTest(*mMousePosition)})
+                    return hit;
             if (popup.modal)
                 return nullptr;
-            if (popup.options.companion)
+            if (popup.options.companion && FindViewport(popup.options.companion) == mMouseViewport)
                 if (auto* hit{popup.options.companion->HitTest(*mMousePosition)})
                     return hit;
         }
-        return mRoot && mPopups.empty() ? mRoot->HitTest(*mMousePosition) : nullptr;
+        if (!mPopups.empty())
+            return nullptr;
+        if (mMouseViewport == ViewportId::Main)
+            return mRoot ? mRoot->HitTest(*mMousePosition) : nullptr;
+
+        const auto owner{std::ranges::find(mViewportOwners, mMouseViewport, &std::pair<ViewportId, Widget*>::first)};
+        return owner != mViewportOwners.end() ? owner->second->HitTestViewport(mMouseViewport, *mMousePosition) : nullptr;
     }
 
     void Context::TrackTooltip()
@@ -512,8 +627,12 @@ namespace kxui
     void Context::ShowTooltip()
     {
         mTooltipPending = false;
-        mTooltipPosition = mMousePosition.value_or(Vec2{});
-        mTooltip = column()
+        constexpr Vec2 kPointerSize{12.f, 20.f};
+
+        mTooltip = {.options = {
+            .placement = PopupPlacement::Position, .position = mMousePosition.value_or(Vec2{}) + kPointerSize
+        }};
+        mTooltip.widget = column()
             .Padding(1.f)
             .Background(mTheme.popupBorder, mTheme.fieldRadius)
             .FadeIn({.duration = mTheme.interactionDuration})
@@ -522,17 +641,17 @@ namespace kxui
                 .Background(mTheme.popup, mTheme.fieldRadius - 1.f)
                 .Child(label(mTooltipOwner->GetTooltip()).FontSize(mTheme.fontSize * 0.875f)))
             .Build();
-        mTooltip->SetContext(this);
+        mTooltip.widget->SetContext(this);
         mLayoutDirty = true;
     }
 
     void Context::HideTooltip()
     {
         mTooltipPending = false;
-        if (!mTooltip)
+        if (!mTooltip.widget)
             return;
 
-        Retire(std::move(mTooltip));
+        Retire(std::move(mTooltip.widget));
         mPaintDirty = true;
     }
 
@@ -604,6 +723,7 @@ namespace kxui
             if (popup.options.companion == &widget)
                 popup.options.companion = nullptr;
         }
+        std::erase_if(mViewportOwners, [&widget](const auto& entry) { return entry.second == &widget; });
         if (const auto anchored{std::ranges::find(mPopups, &widget, &Popup::anchor)}; anchored != mPopups.end())
         {
             anchored->anchor = nullptr;
@@ -625,57 +745,77 @@ namespace kxui
         }
         for (auto& popup : mPopups)
             LayoutPopup(popup);
-        if (mTooltip)
+        if (mTooltip.widget)
         {
             constexpr float kMaxWidth{320.f};
-            constexpr Vec2  kPointerSize{12.f, 20.f};
 
-            const Popup tooltip{.options = {.placement = PopupPlacement::Position, .position = mTooltipPosition + kPointerSize}};
-            mTooltip->Arrange(PlacePopup(tooltip, mTooltip->Measure(GetLayoutContext(), kMaxWidth)));
+            const auto parent{FindViewport(mTooltipOwner)};
+            const Vec2 desired{mTooltip.widget->Measure(GetLayoutContext(), kMaxWidth)};
+            AssignViewport(mTooltip, parent, PlacePopup(mTooltip, desired, GetPopupArea(parent, mTooltip.options.position)));
         }
         RefreshHover();
     }
 
     void Context::LayoutPopup(Popup& popup)
     {
-        const float maxWidth{std::max(0.f, mDrawData.displaySize.x - 2.f * details::kPopupMargin)};
-        popup.widget->Arrange(PlacePopup(popup, popup.widget->Measure(GetLayoutContext(), maxWidth)));
+        const auto parent{popup.modal ? ViewportId::Main : FindViewport(popup.anchor)};
+        const bool atPosition{popup.options.placement == PopupPlacement::Position};
+        const Rect area{
+            GetPopupArea(parent, atPosition || popup.modal ? popup.options.position : popup.anchor->GetBounds().Position())
+        };
+
+        const float maxWidth{std::max(0.f, area.width - 2.f * details::kPopupMargin)};
+        AssignViewport(popup, parent, PlacePopup(popup, popup.widget->Measure(GetLayoutContext(), maxWidth), area));
 
         if (std::exchange(popup.fresh, false) && &popup == &mPopups.back())
             RevealFocus(kInstant);
     }
 
-    Rect Context::PlacePopup(const Popup& popup, Vec2 desired) const
+    void Context::AssignViewport(Popup& popup, ViewportId parent, const Rect& rect)
+    {
+        const auto outer{GetViewportRect(parent)};
+        const bool fits{parent == ViewportId::Main || !SupportsViewports() || outer.Contains(rect)};
+        if (fits)
+            popup.viewport = parent;
+        else if (!popup.detached)
+            popup.viewport = CreateViewportId();
+        popup.detached = !fits;
+        popup.widget->Arrange(rect);
+    }
+
+    Rect Context::PlacePopup(const Popup& popup, Vec2 desired, const Rect& area) const
     {
         constexpr float kGap{4.f};
         constexpr float kMargin{details::kPopupMargin};
 
-        const Vec2 display{mDrawData.displaySize};
-        const Vec2 limit{std::max(0.f, display.x - 2.f * kMargin), std::max(0.f, display.y - 2.f * kMargin)};
-        Vec2       size{std::min(desired.x, limit.x), std::min(desired.y, limit.y)};
+        const float left{area.x + kMargin};
+        const float top{area.y + kMargin};
+        const float right{area.x + area.width - kMargin};
+        const float bottom{area.y + area.height - kMargin};
+        const Vec2  limit{std::max(0.f, right - left), std::max(0.f, bottom - top)};
+        Vec2        size{std::min(desired.x, limit.x), std::min(desired.y, limit.y)};
         const auto clampInside{[&](Vec2 position)
         {
             return Rect{
-                std::clamp(position.x, kMargin, std::max(kMargin, display.x - kMargin - size.x)),
-                std::clamp(position.y, kMargin, std::max(kMargin, display.y - kMargin - size.y)), size.x, size.y
+                std::clamp(position.x, left, std::max(left, right - size.x)),
+                std::clamp(position.y, top, std::max(top, bottom - size.y)), size.x, size.y
             };
         }};
 
         if (popup.modal)
-            return clampInside((display - size) * 0.5f);
+            return clampInside(area.Position() + (area.Size() - size) * 0.5f);
         if (popup.options.placement == PopupPlacement::Position)
             return clampInside(popup.options.position);
 
         const Rect anchor{popup.anchor->GetBounds()};
         if (popup.options.placement == PopupPlacement::Beside)
         {
-            const float right{anchor.x + anchor.width + kGap};
-            const bool  fits{right + size.x <= display.x - kMargin};
-            return clampInside({fits ? right : anchor.x - kGap - size.x, anchor.y - kGap});
+            const float beside{anchor.x + anchor.width + kGap};
+            return clampInside({beside + size.x <= right ? beside : anchor.x - kGap - size.x, anchor.y - kGap});
         }
 
-        const float below{display.y - kMargin - (anchor.y + anchor.height + kGap)};
-        const float above{anchor.y - kGap - kMargin};
+        const float below{bottom - (anchor.y + anchor.height + kGap)};
+        const float above{anchor.y - kGap - top};
         const bool  placeBelow{desired.y <= below || below >= above};
         size.x = std::min(std::max(size.x, anchor.width), limit.x);
         size.y = std::clamp(desired.y, 0.f, std::max(0.f, placeBelow ? below : above));
@@ -695,7 +835,9 @@ namespace kxui
             mDrawData.indices.clear();
             mDrawData.commands.clear();
 
-            Painter painter{mDrawData, *mFont, mTheme};
+            mViewports.clear();
+
+            Painter painter{mDrawData, mViewports, *mFont, mTheme};
             if (mRoot)
                 mRoot->Paint(painter);
             for (const auto& popup : mPopups)
@@ -706,15 +848,40 @@ namespace kxui
                     painter.FillRect({0.f, 0.f, mDrawData.displaySize.x, mDrawData.displaySize.y}, mTheme.backdrop);
                     painter.PopLayer();
                 }
-                popup.widget->Paint(painter);
+                PaintPopup(painter, popup, *popup.widget, ViewportKind::Popup);
             }
-            if (mTooltip)
-                mTooltip->Paint(painter);
+            if (mTooltip.widget)
+                PaintPopup(painter, mTooltip, *mTooltip.widget, ViewportKind::Overlay);
             painter.Finish();
         }
         while (atlasHeight != mFont->GetTexture().height);
 
         mDrawData.fontTexture = mFont->GetTexture();
         ++mDrawData.version;
+        for (auto& viewport : mViewports)
+        {
+            viewport.drawData.fontTexture = mDrawData.fontTexture;
+            viewport.drawData.version = mDrawData.version;
+        }
+    }
+
+    void Context::PaintPopup(Painter& painter, const Popup& popup, const Widget& widget, ViewportKind kind) const
+    {
+        if (popup.viewport == ViewportId::Main)
+        {
+            widget.Paint(painter);
+            return;
+        }
+        if (popup.detached)
+        {
+            // Operating system windows have square corners, so the border color fills what the rounding leaves.
+            painter.PushViewport(popup.viewport, kind, widget.GetBounds(), mTheme.popupBorder);
+            widget.Paint(painter);
+            painter.PopViewport();
+            return;
+        }
+        painter.ResumeViewport(popup.viewport);
+        widget.Paint(painter);
+        painter.PopViewport();
     }
 }

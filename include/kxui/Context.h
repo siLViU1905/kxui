@@ -4,7 +4,9 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "kxui/Core.h"
@@ -86,6 +88,11 @@ namespace kxui
         // Adds to the time that the next Update advances animations by.
         void        AdvanceTime(float seconds);
         CursorShape GetCursorShape() const;
+        // Allows content to leave the main window. The position and the usable areas of the monitors are in logical
+        // units on the desktop. Without monitors everything stays inside the main window.
+        void        SetDesktop(Vec2 mainWindowPosition, std::vector<Rect> monitors);
+        void        NotifyViewportMoved(ViewportId id, Vec2 position);
+        void        NotifyViewportClosed(ViewportId id);
         void        SetClipboard(Clipboard clipboard);
 
         // Without a platform clipboard, text is only shared within this Context.
@@ -97,6 +104,8 @@ namespace kxui
         // Returns true when GetDrawData() differs from the previous frame.
         bool            Update();
         const DrawData& GetDrawData() const;
+        // Everything shown outside of the main window, from back to front.
+        std::span<const Viewport> GetViewports() const;
 
         // While true, call Update every frame instead of waiting for events.
         bool IsAnimating() const;
@@ -107,6 +116,14 @@ namespace kxui
         bool WantsMouse() const;
         // True while a widget holds keyboard focus.
         bool WantsKeyboard() const;
+
+        // For widgets that paint into their own viewports.
+        bool       SupportsViewports() const;
+        ViewportId OpenViewport(Widget& owner);
+        void       CloseViewport(ViewportId id);
+        Vec2       GetMainWindowPosition() const;
+        // Usable area of the monitor closest to position, relative to the main window.
+        Rect       GetMonitorArea(Vec2 position) const;
 
         // Drops hover, press and focus from the widget and its children.
         void ReleaseInteraction(const Widget& widget);
@@ -120,6 +137,9 @@ namespace kxui
             Widget*                 anchor{};
             Widget*                 previousFocus{};
             PopupOptions            options;
+            ViewportId              viewport{ViewportId::Main};
+            // Set when the popup has a viewport of its own.
+            bool                    detached{};
             bool                    modal{};
             bool                    fresh{true};
         };
@@ -146,7 +166,15 @@ namespace kxui
         // Index of the popup containing widget, or nothing when it belongs to the root.
         std::optional<size_t> FindPopup(const Widget* widget) const;
         void LayoutPopup(Popup& popup);
-        Rect PlacePopup(const Popup& popup, Vec2 desired) const;
+        Rect PlacePopup(const Popup& popup, Vec2 desired, const Rect& area) const;
+        // Shows the popup inside parent if it fits there and in its own viewport otherwise.
+        void AssignViewport(Popup& popup, ViewportId parent, const Rect& rect);
+        void PaintPopup(Painter& painter, const Popup& popup, const Widget& widget, ViewportKind kind) const;
+        ViewportId FindViewport(const Widget* widget) const;
+        Rect GetViewportRect(ViewportId id) const;
+        // The area in which popups of a viewport are placed.
+        Rect GetPopupArea(ViewportId id, Vec2 position) const;
+        ViewportId CreateViewportId();
         Widget* FindHovered() const;
         void TrackClicks();
         void TrackTooltip();
@@ -163,7 +191,13 @@ namespace kxui
         std::vector<std::unique_ptr<Widget>> mRetired;
         std::unique_ptr<Widget>              mRoot;
         std::vector<Popup>                   mPopups;
-        std::unique_ptr<Widget>              mTooltip;
+        Popup                                mTooltip;
+        std::vector<Viewport>                mViewports;
+        std::vector<std::pair<ViewportId, Widget*>> mViewportOwners;
+        std::vector<Rect>                    mMonitors;
+        Vec2                                 mMainWindowPosition;
+        ViewportId                           mMouseViewport{ViewportId::Main};
+        uint64_t                             mNextViewport{1};
         std::vector<Widget*>                 mAnimated;
         std::optional<Vec2>                  mMousePosition;
         Widget*                              mHovered;
@@ -171,7 +205,6 @@ namespace kxui
         Widget*                              mFocused;
         const Widget*                        mTooltipOwner;
         const Widget*                        mClickedWidget;
-        Vec2                                 mTooltipPosition;
         Vec2                                 mClickPosition;
         double                               mTime;
         double                               mTooltipTime;

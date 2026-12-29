@@ -2,6 +2,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 
@@ -37,7 +38,11 @@ namespace kxui
 
         virtual CursorShape GetCursorShape() const;
 
-        Widget* HitTest(Vec2 position);
+        virtual Widget* HitTest(Vec2 position);
+        // Like HitTest, for a viewport that this widget opened with Context::OpenViewport.
+        virtual Widget* HitTestViewport(ViewportId id, Vec2 position);
+        // Which viewport shows a direct child, if it is not the one of this widget.
+        virtual std::optional<ViewportId> GetChildViewport(const Widget& child) const;
 
         const Rect& GetBounds() const;
         Vec2        GetDesiredSize() const;
@@ -97,6 +102,9 @@ namespace kxui
         virtual void HandleRelease(Vec2 position);
         // A mouse button is about to press target, which is a child of this widget or of one of its children.
         virtual void HandleDescendantPress(const Widget& target);
+        // The user moved or closed the operating system window of a viewport opened by this widget.
+        virtual void HandleViewportMoved(ViewportId id, Vec2 position);
+        virtual void HandleViewportClosed(ViewportId id);
         // The pointer moved inside the widget.
         virtual void HandleHover(Vec2 position);
         // Called on the focused widget. Return true to skip the default, which is moving focus with Tab and

@@ -14,7 +14,8 @@ namespace kxui
     {
     public:
         // Appends to drawData, using its scale and display size.
-        Painter(DrawData& drawData, FontAtlas& font, const Theme& theme);
+        // Content of other viewports is appended to viewports.
+        Painter(DrawData& drawData, std::vector<Viewport>& viewports, FontAtlas& font, const Theme& theme);
 
         void FillRect(const Rect& rect, Color color, float radius = 0.f);
         // Colors are given clockwise from the top left corner and blend linearly along each axis.
@@ -34,6 +35,13 @@ namespace kxui
         void PushClip(const Rect& rect);
         void PopClip();
 
+        // Until the matching PopViewport, everything goes to a separate viewport and is clipped to rect instead of
+        // the current clip. Coordinates stay the same.
+        void PushViewport(ViewportId id, ViewportKind kind, const Rect& rect, Color background);
+        // Continues a viewport that was painted earlier in the same frame, or the main one if it does not exist.
+        void ResumeViewport(ViewportId id);
+        void PopViewport();
+
         const Theme& GetTheme() const;
 
     private:
@@ -43,6 +51,8 @@ namespace kxui
             float opacity{1.f};
         };
 
+        DrawData&       GetTarget();
+        const DrawData& GetTarget() const;
         void  SelectTexture(TextureId texture);
         void  CloseCommand();
         // True when nothing of rect, given without the layer offset, would be visible.
@@ -53,7 +63,10 @@ namespace kxui
         void AddQuad(const Rect& rect, Vec2 uvMin, Vec2 uvMax, const std::array<Color, 4>& corners);
         void AddQuad(const Rect& rect, Vec2 uvMin, Vec2 uvMax, Color color);
 
-        DrawData&          mDrawData;
+        DrawData&              mMainDrawData;
+        std::vector<Viewport>& mViewports;
+        // Indices into mViewports. Empty while painting the main viewport.
+        std::vector<size_t>    mTargets;
         FontAtlas&         mFont;
         const Theme&       mTheme;
         std::vector<Layer> mLayers;

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <numbers>
 #include <utility>
 
@@ -10,11 +11,18 @@
 
 namespace kxui
 {
-    Painter::Painter(DrawData& drawData, FontAtlas& font, const Theme& theme) : mDrawData(drawData),
-                                                                                mFont(font),
-                                                                                mTheme(theme),
-                                                                                mLayers(1),
-                                                                                mClips{{0.f, 0.f, drawData.displaySize.x, drawData.displaySize.y}}
+    namespace details
+    {
+        constexpr size_t kMainTarget{std::numeric_limits<size_t>::max()};
+    }
+
+    Painter::Painter(DrawData& drawData, std::vector<Viewport>& viewports, FontAtlas& font, const Theme& theme)
+        : mMainDrawData(drawData),
+          mViewports(viewports),
+          mFont(font),
+          mTheme(theme),
+          mLayers(1),
+          mClips{{0.f, 0.f, drawData.displaySize.x, drawData.displaySize.y}}
     {
     }
 
@@ -33,7 +41,7 @@ namespace kxui
 
         SelectTexture(TextureId::FontAtlas);
         const Vec2  white{ToUv(mFont.GetWhitePixel())};
-        const float halfPixel{0.5f / mDrawData.scale};
+        const float halfPixel{0.5f / GetTarget().scale};
         radius = std::min({radius, snapped.width / 2.f, snapped.height / 2.f});
         if (radius <= halfPixel)
         {
@@ -43,9 +51,9 @@ namespace kxui
 
         // The outline is doubled into an opaque inner ring and a transparent outer ring one pixel apart,
         // which antialiases the corners without multisampling.
-        const auto segments{static_cast<uint32_t>(std::ceil(2.f * std::sqrt(radius * mDrawData.scale))) + 2};
+        const auto segments{static_cast<uint32_t>(std::ceil(2.f * std::sqrt(radius * GetTarget().scale))) + 2};
         const auto pointCount{4 * (segments + 1)};
-        const auto base{static_cast<uint32_t>(mDrawData.vertices.size())};
+        const auto base{static_cast<uint32_t>(GetTarget().vertices.size())};
         const Vec2 centers[]{
             {max.x - radius, max.y - radius},
             {min.x + radius, max.y - radius},
@@ -60,11 +68,11 @@ namespace kxui
                 const float turn{static_cast<float>(corner) + static_cast<float>(i) / static_cast<float>(segments)};
                 const float angle{turn * std::numbers::pi_v<float> / 2.f};
                 const Vec2  direction{std::cos(angle), std::sin(angle)};
-                mDrawData.vertices.push_back({centers[corner] + direction * (radius - halfPixel), white, color});
-                mDrawData.vertices.push_back({centers[corner] + direction * (radius + halfPixel), white, transparent});
+                GetTarget().vertices.push_back({centers[corner] + direction * (radius - halfPixel), white, color});
+                GetTarget().vertices.push_back({centers[corner] + direction * (radius + halfPixel), white, transparent});
             }
 
-        auto& indices{mDrawData.indices};
+        auto& indices{GetTarget().indices};
         for (uint32_t i{2}; i < pointCount; ++i)
             indices.insert(indices.end(), {base, base + (i - 1) * 2, base + i * 2});
 
@@ -116,21 +124,21 @@ namespace kxui
         const Vec2  start{from + offset - direction * (width / 2.f)};
         const Vec2  end{to + offset + direction * (width / 2.f)};
         const Vec2  white{ToUv(mFont.GetWhitePixel())};
-        const float halfPixel{0.5f / mDrawData.scale};
+        const float halfPixel{0.5f / GetTarget().scale};
         const float inner{std::max(0.f, width / 2.f - halfPixel)};
         const float outer{width / 2.f + halfPixel};
         const Color transparent{color.r, color.g, color.b, 0};
-        const auto  base{static_cast<uint32_t>(mDrawData.vertices.size())};
+        const auto  base{static_cast<uint32_t>(GetTarget().vertices.size())};
 
         // Four parallel edges, where the outer two are transparent to antialias the sides.
         const std::pair<float, Color> edges[]{{-outer, transparent}, {-inner, color}, {inner, color}, {outer, transparent}};
         for (const auto& [distance, edgeColor] : edges)
         {
-            mDrawData.vertices.push_back({start + normal * distance, white, edgeColor});
-            mDrawData.vertices.push_back({end + normal * distance, white, edgeColor});
+            GetTarget().vertices.push_back({start + normal * distance, white, edgeColor});
+            GetTarget().vertices.push_back({end + normal * distance, white, edgeColor});
         }
         for (uint32_t i{base}; i < base + 6; i += 2)
-            mDrawData.indices.insert(mDrawData.indices.end(), {i, i + 1, i + 3, i, i + 3, i + 2});
+            GetTarget().indices.insert(GetTarget().indices.end(), {i, i + 1, i + 3, i, i + 3, i + 2});
     }
 
     void Painter::DrawString(Vec2 position, std::string_view text, float fontSize, Color color, FontId font)
@@ -141,7 +149,7 @@ namespace kxui
 
         SelectTexture(TextureId::FontAtlas);
         position = position + mLayers.back().offset;
-        const float    scale{mDrawData.scale};
+        const float    scale{GetTarget().scale};
         const float    toLogical{1.f / scale};
         const uint32_t pixelSize{details::to_pixel_size(fontSize, scale)};
         const auto     metrics{mFont.GetMetrics(pixelSize, font)};
@@ -206,28 +214,68 @@ namespace kxui
         mClips.pop_back();
     }
 
+    void Painter::PushViewport(ViewportId id, ViewportKind kind, const Rect& rect, Color background)
+    {
+        auto& viewport{mViewports.emplace_back(id, kind, rect, background)};
+        viewport.drawData.displaySize = rect.Size();
+        viewport.drawData.scale = mMainDrawData.scale;
+        mTargets.push_back(mViewports.size() - 1);
+        mLayers.push_back({Vec2{} - rect.Position(), mLayers.back().opacity});
+        mClips.push_back({0.f, 0.f, rect.width, rect.height});
+    }
+
+    void Painter::ResumeViewport(ViewportId id)
+    {
+        const auto found{std::ranges::find(mViewports, id, &Viewport::id)};
+        const Rect rect{
+            found != mViewports.end() ? found->rect
+                                      : Rect{0.f, 0.f, mMainDrawData.displaySize.x, mMainDrawData.displaySize.y}
+        };
+        mTargets.push_back(found != mViewports.end() ? static_cast<size_t>(found - mViewports.begin()) : details::kMainTarget);
+        mLayers.push_back({Vec2{} - rect.Position(), mLayers.back().opacity});
+        mClips.push_back({0.f, 0.f, rect.width, rect.height});
+    }
+
+    void Painter::PopViewport()
+    {
+        CloseCommand();
+        mTargets.pop_back();
+        mLayers.pop_back();
+        mClips.pop_back();
+    }
+
     const Theme& Painter::GetTheme() const
     {
         return mTheme;
     }
 
+    DrawData& Painter::GetTarget()
+    {
+        return mTargets.empty() || mTargets.back() == details::kMainTarget ? mMainDrawData : mViewports[mTargets.back()].drawData;
+    }
+
+    const DrawData& Painter::GetTarget() const
+    {
+        return mTargets.empty() || mTargets.back() == details::kMainTarget ? mMainDrawData : mViewports[mTargets.back()].drawData;
+    }
+
     void Painter::SelectTexture(TextureId texture)
     {
-        auto& commands{mDrawData.commands};
+        auto& commands{GetTarget().commands};
         if (!commands.empty() && commands.back().texture == texture && commands.back().clipRect == mClips.back())
             return;
 
         CloseCommand();
-        commands.push_back({mClips.back(), texture, static_cast<uint32_t>(mDrawData.indices.size()), 0});
+        commands.push_back({mClips.back(), texture, static_cast<uint32_t>(GetTarget().indices.size()), 0});
     }
 
     void Painter::CloseCommand()
     {
-        if (mDrawData.commands.empty())
+        if (GetTarget().commands.empty())
             return;
 
-        auto& command{mDrawData.commands.back()};
-        command.indexCount = static_cast<uint32_t>(mDrawData.indices.size()) - command.indexOffset;
+        auto& command{GetTarget().commands.back()};
+        command.indexCount = static_cast<uint32_t>(GetTarget().indices.size()) - command.indexOffset;
     }
 
     bool Painter::IsClipped(const Rect& rect) const
@@ -247,7 +295,7 @@ namespace kxui
 
     Vec2 Painter::Snap(Vec2 position) const
     {
-        const float scale{mDrawData.scale};
+        const float scale{GetTarget().scale};
         return {std::round(position.x * scale) / scale, std::round(position.y * scale) / scale};
     }
 
@@ -264,14 +312,14 @@ namespace kxui
 
     void Painter::AddQuad(const Rect& rect, Vec2 uvMin, Vec2 uvMax, const std::array<Color, 4>& corners)
     {
-        const auto  base{static_cast<uint32_t>(mDrawData.vertices.size())};
+        const auto  base{static_cast<uint32_t>(GetTarget().vertices.size())};
         const float right{rect.x + rect.width};
         const float bottom{rect.y + rect.height};
 
-        mDrawData.vertices.push_back({{rect.x, rect.y}, uvMin, corners[0]});
-        mDrawData.vertices.push_back({{right, rect.y}, {uvMax.x, uvMin.y}, corners[1]});
-        mDrawData.vertices.push_back({{right, bottom}, uvMax, corners[2]});
-        mDrawData.vertices.push_back({{rect.x, bottom}, {uvMin.x, uvMax.y}, corners[3]});
-        mDrawData.indices.insert(mDrawData.indices.end(), {base, base + 1, base + 2, base, base + 2, base + 3});
+        GetTarget().vertices.push_back({{rect.x, rect.y}, uvMin, corners[0]});
+        GetTarget().vertices.push_back({{right, rect.y}, {uvMax.x, uvMin.y}, corners[1]});
+        GetTarget().vertices.push_back({{right, bottom}, uvMax, corners[2]});
+        GetTarget().vertices.push_back({{rect.x, bottom}, {uvMin.x, uvMax.y}, corners[3]});
+        GetTarget().indices.insert(GetTarget().indices.end(), {base, base + 1, base + 2, base, base + 2, base + 3});
     }
 }

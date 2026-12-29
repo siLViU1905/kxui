@@ -84,6 +84,16 @@ namespace kxui
         return IsOpaque() || !mTooltip.empty() || mOnContextMenu ? this : nullptr;
     }
 
+    Widget* Widget::HitTestViewport(ViewportId id, Vec2 position)
+    {
+        return nullptr;
+    }
+
+    std::optional<ViewportId> Widget::GetChildViewport(const Widget& child) const
+    {
+        return std::nullopt;
+    }
+
     const Rect& Widget::GetBounds() const
     {
         return mBounds;
@@ -217,6 +227,14 @@ namespace kxui
     }
 
     void Widget::HandleDescendantPress(const Widget& target)
+    {
+    }
+
+    void Widget::HandleViewportMoved(ViewportId id, Vec2 position)
+    {
+    }
+
+    void Widget::HandleViewportClosed(ViewportId id)
     {
     }
 

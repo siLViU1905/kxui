@@ -38,6 +38,12 @@ namespace kxui
         uint64_t                 version{};
     };
 
+    // The main window is one viewport. Floating windows and popups that leave it get their own.
+    enum class ViewportId : uint64_t
+    {
+        Main = 0
+    };
+
     // Positions and clip rects are in logical units. Multiply by scale to get framebuffer pixels.
     struct DrawData
     {
@@ -48,5 +54,25 @@ namespace kxui
         Vec2                     displaySize;
         float                    scale{1.f};
         uint64_t                 version{};
+    };
+
+    enum class ViewportKind : uint8_t
+    {
+        Window,
+        // Stays above other windows and never takes the keyboard focus.
+        Popup,
+        // Like a popup, but lets the mouse through.
+        Overlay
+    };
+
+    // A part of the UI that needs its own operating system window.
+    struct Viewport
+    {
+        ViewportId   id{};
+        ViewportKind kind{};
+        // In logical units relative to the top left corner of the main window.
+        Rect         rect;
+        Color        background;
+        DrawData     drawData;
     };
 }

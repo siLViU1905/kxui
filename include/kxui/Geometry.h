@@ -55,6 +55,10 @@ namespace kxui
         {
             return point.x >= x && point.y >= y && point.x < x + width && point.y < y + height;
         }
+        constexpr bool Contains(const Rect& other) const
+        {
+            return other.x >= x && other.y >= y && other.x + other.width <= x + width && other.y + other.height <= y + height;
+        }
         constexpr Rect Inset(const Edges& edges) const
         {
             return {x + edges.left, y + edges.top, width - edges.left - edges.right, height - edges.top - edges.bottom};
