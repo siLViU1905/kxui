@@ -53,6 +53,13 @@ namespace basic
         std::unique_ptr<kxui::Widget> BuildThemePage();
         std::unique_ptr<kxui::Widget> BuildStatsPage();
 
+        // Defined in DemoEditorPages.cpp.
+        std::unique_ptr<kxui::Widget> BuildMenusPage();
+        std::unique_ptr<kxui::Widget> BuildSectionsPage();
+        std::unique_ptr<kxui::Widget> BuildListsPage();
+        std::unique_ptr<kxui::Widget> BuildIconsPage();
+        std::unique_ptr<kxui::Widget> BuildDockingPage();
+
         // A button that applies change to the layout options, then refreshes its own text and the preview.
         std::unique_ptr<kxui::Widget> BuildLayoutOption(std::function<std::string()> describe,
                                                         std::function<void()> change);

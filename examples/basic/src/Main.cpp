@@ -16,7 +16,7 @@ namespace basic
 {
     kxui::Result<void> run(const std::filesystem::path& assets)
     {
-        const auto window{Window::create(1000, 760, "kxui demo")};
+        const auto window{Window::create(1100, 760, "kxui demo")};
         if (!window)
             return std::unexpected(window.error());
 

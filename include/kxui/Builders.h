@@ -491,10 +491,10 @@ namespace kxui
         }
     };
 
-    class ColorEditBuilder : public WidgetBuilder<ColorEdit>
+    class ColorEditBuilder : public LinearLayoutBuilder<ColorEdit>
     {
     public:
-        using WidgetBuilder::WidgetBuilder;
+        using LinearLayoutBuilder::LinearLayoutBuilder;
 
         template<typename Self>
         Self&& Alpha(this Self&& self, bool enabled = true)

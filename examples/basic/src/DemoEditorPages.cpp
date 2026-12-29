@@ -1,0 +1,258 @@
+#include "DemoUi.h"
+
+#include <algorithm>
+#include <format>
+#include <iterator>
+#include <utility>
+
+namespace basic
+{
+    namespace details
+    {
+        constexpr kxui::Color kAccent{92, 140, 245};
+        constexpr kxui::Color kMuted{128, 136, 156};
+
+        kxui::LabelBuilder section(std::string text)
+        {
+            return kxui::label(std::move(text)).FontSize(18.f).TextColor(kAccent);
+        }
+
+        kxui::LabelBuilder note(std::string text)
+        {
+            return kxui::label(std::move(text)).FontSize(14.f).TextColor(kMuted);
+        }
+
+        std::vector<kxui::TreeNode> make_scene()
+        {
+            using kxui::IconId;
+            return {
+                {
+                    .id = 1, .text = "Scene", .children = {
+                        {.id = 2, .text = "Camera", .icon = IconId::Play},
+                        {
+                            .id = 3, .text = "Environment", .children = {
+                                {.id = 4, .text = "Sun", .icon = IconId::File},
+                                {.id = 5, .text = "Terrain", .icon = IconId::File}
+                            },
+                            .icon = IconId::Folder
+                        },
+                        {.id = 6, .text = "Player", .icon = IconId::File}
+                    },
+                    .icon = IconId::Folder, .expanded = true
+                }
+            };
+        }
+
+        auto make_transform_row(const char* name, float value)
+        {
+            auto fields{kxui::row().Spacing(6.f).AlignItems(kxui::Align::Center)};
+            fields.Child(kxui::column().MinWidth(64.f).Child(kxui::label(name)));
+            for (const char* axis : {"X", "Y", "Z"})
+                fields.Child(kxui::number_input(value).Step(0.05f).Width(68.f).Tooltip(std::format("{} {}", name, axis)));
+            return fields;
+        }
+    }
+
+    std::unique_ptr<kxui::Widget> DemoUi::BuildMenusPage()
+    {
+        kxui::Label* status{};
+        auto         statusLabel{kxui::label("Nothing selected yet").Bind(status)};
+        const auto   report{[status](std::string text)
+        {
+            return [status, text = std::move(text)] { status->SetText("Selected: " + text); };
+        }};
+
+        const std::vector<kxui::MenuItem> recent{
+            {.text = "castle.scene", .onSelect = report("castle.scene")},
+            {.text = "forest.scene", .onSelect = report("forest.scene")},
+            {.text = "Older", .items = {{.text = "cave.scene", .onSelect = report("cave.scene")}}}
+        };
+        const std::vector<kxui::MenuItem> file{
+            {.text = "New", .onSelect = report("New"), .shortcut = "Ctrl+N"},
+            {.text = "Open recent", .items = recent},
+            {.separator = true},
+            {.text = "Save", .shortcut = "Ctrl+S", .enabled = false}
+        };
+        const std::vector<kxui::MenuItem> view{
+            {.text = "Grid", .onSelect = report("Grid"), .checked = true},
+            {.text = "Gizmos", .onSelect = report("Gizmos")}
+        };
+
+        return kxui::column()
+            .Spacing(12.f)
+            .AlignItems(kxui::Align::Stretch)
+            .Child(details::section("Menu bar"))
+            .Child(kxui::menu_bar().Spacing(4.f).Menu("File", file).Menu("View", view))
+            .Child(std::move(statusLabel))
+            .Child(details::section("Context menu"))
+            .Child(kxui::column()
+                .Padding(24.f)
+                .Background({details::kAccent.r, details::kAccent.g, details::kAccent.b, 32}, 8.f)
+                .ContextMenu(file)
+                .Child(kxui::label("Right click in here")))
+            .Child(details::section("Dialogs"))
+            .Child(kxui::row()
+                .Spacing(8.f)
+                .Child(kxui::button("Delete everything").Icon(kxui::IconId::Trash).OnClick([this, report]
+                {
+                    kxui::open_message(mContext, "Delete everything?", "This only pretends to delete, so nothing is lost.",
+                                       {{"Cancel", report("Cancel")}, {"Delete", report("Delete")}});
+                })))
+            .Child(details::section("Tooltips"))
+            .Child(kxui::button("Rest the pointer here").Tooltip("Tooltips wrap when they are long, and they disappear "
+                                                                 "as soon as you do something else."))
+            .Build();
+    }
+
+    std::unique_ptr<kxui::Widget> DemoUi::BuildSectionsPage()
+    {
+        return kxui::column()
+            .Spacing(12.f)
+            .AlignItems(kxui::Align::Stretch)
+            .Child(details::section("Tabs"))
+            .Child(kxui::tabs()
+                .Tab("General", kxui::column()
+                    .Spacing(8.f)
+                    .Child(kxui::checkbox("Start with the system"))
+                    .Child(kxui::checkbox("Check for updates").Checked()))
+                .Tab("Quality", kxui::radio_group({"Low", "Medium", "High"}).Selected(1))
+                .Tab("About", kxui::label("Hidden tabs keep their state. Change something and come back.")))
+            .Child(details::section("Collapsible"))
+            .Child(kxui::collapsible("Transform", kxui::column()
+                .Spacing(6.f)
+                .Child(details::make_transform_row("Position", 0.f))
+                .Child(details::make_transform_row("Rotation", 0.f))
+                .Child(details::make_transform_row("Scale", 1.f))).Expanded())
+            .Child(kxui::collapsible("Notes", kxui::label("Everything below moves while a section opens or closes.")))
+            .Child(details::section("Splitter"))
+            .Child(kxui::column()
+                .Padding(1.f)
+                .AlignItems(kxui::Align::Stretch)
+                .Background({details::kAccent.r, details::kAccent.g, details::kAccent.b, 32}, 8.f)
+                .Child(kxui::split_row(
+                    kxui::column().Padding(12.f).Child(kxui::label("Drag the edge between these two texts.")),
+                    kxui::column().Padding(12.f).Child(kxui::label("Both sides wrap to the width they get.")))
+                    .Ratio(0.4f)))
+            .Build();
+    }
+
+    std::unique_ptr<kxui::Widget> DemoUi::BuildListsPage()
+    {
+        static constexpr size_t kRowCount{100'000};
+        constexpr float         kRowHeight{26.f};
+
+        kxui::Label*    selected{};
+        kxui::ListView* list{};
+        auto            selectedLabel{kxui::label("Nothing selected").Bind(selected)};
+        auto            rows{
+            kxui::list_view(kRowCount, kRowHeight, [](size_t index)
+            {
+                return kxui::label(std::format("Log line {} of {}", index + 1, kRowCount));
+            })
+            .Bind(list)
+            .Height(180.f)
+        };
+
+        return kxui::column()
+            .Spacing(12.f)
+            .AlignItems(kxui::Align::Stretch)
+            .Child(details::section("Tree"))
+            .Child(kxui::tree_view(details::make_scene())
+                .OnSelect([selected](uint64_t id) { selected->SetText(std::format("Selected node {}", id)); })
+                .OnOpen([selected](uint64_t id) { selected->SetText(std::format("Opened node {}", id)); })
+                .OnNodeMenu([this, selected](uint64_t id, kxui::Vec2 position)
+                {
+                    const auto report{[selected, id](const char* action)
+                    {
+                        return [selected, id, action] { selected->SetText(std::format("{} node {}", action, id)); };
+                    }};
+                    kxui::open_menu(mContext, *selected, {
+                        {.text = "Rename", .onSelect = report("Rename")},
+                        {.text = "Duplicate", .onSelect = report("Duplicate")}
+                    }, {.placement = kxui::PopupPlacement::Position, .position = position});
+                }))
+            .Child(std::move(selectedLabel))
+            .Child(details::note("Double click opens a node and right click shows its menu."))
+            .Child(details::section("100,000 rows"))
+            .Child(std::move(rows))
+            .Child(kxui::row()
+                .Spacing(8.f)
+                .Child(kxui::button("First").OnClick([list] { list->ScrollToRow(0); }))
+                .Child(kxui::button("Middle").OnClick([list] { list->ScrollToRow(kRowCount / 2); }))
+                .Child(kxui::button("Last").OnClick([list] { list->ScrollToRow(kRowCount); })))
+            .Build();
+    }
+
+    std::unique_ptr<kxui::Widget> DemoUi::BuildIconsPage()
+    {
+        constexpr std::pair<const char*, kxui::IconId> icons[]{
+            {"Check", kxui::IconId::Check}, {"Close", kxui::IconId::Close}, {"Plus", kxui::IconId::Plus},
+            {"Minus", kxui::IconId::Minus}, {"ChevronUp", kxui::IconId::ChevronUp},
+            {"ChevronDown", kxui::IconId::ChevronDown}, {"ChevronLeft", kxui::IconId::ChevronLeft},
+            {"ChevronRight", kxui::IconId::ChevronRight}, {"ArrowUp", kxui::IconId::ArrowUp},
+            {"ArrowDown", kxui::IconId::ArrowDown}, {"ArrowLeft", kxui::IconId::ArrowLeft},
+            {"ArrowRight", kxui::IconId::ArrowRight}, {"Menu", kxui::IconId::Menu}, {"Search", kxui::IconId::Search},
+            {"Folder", kxui::IconId::Folder}, {"File", kxui::IconId::File}, {"Trash", kxui::IconId::Trash},
+            {"Edit", kxui::IconId::Edit}, {"Play", kxui::IconId::Play}, {"Pause", kxui::IconId::Pause},
+            {"Warning", kxui::IconId::Warning}
+        };
+        constexpr size_t kPerRow{7};
+
+        auto grid{kxui::column().Spacing(14.f)};
+        for (size_t start{}; start < std::size(icons); start += kPerRow)
+        {
+            auto line{kxui::row().Spacing(28.f)};
+            for (size_t i{start}; i < std::min(start + kPerRow, std::size(icons)); ++i)
+                line.Child(kxui::icon(icons[i].second).Size(28.f).Tooltip(icons[i].first));
+            grid.Child(std::move(line));
+        }
+
+        return kxui::column()
+            .Spacing(12.f)
+            .Child(details::section("Built-in icons"))
+            .Child(std::move(grid))
+            .Child(details::note("Rest the pointer on an icon to see its name."))
+            .Child(details::section("In buttons"))
+            .Child(kxui::row()
+                .Spacing(8.f)
+                .Child(kxui::button("Play").Icon(kxui::IconId::Play))
+                .Child(kxui::button("Edit").Icon(kxui::IconId::Edit))
+                .Child(kxui::button("").Icon(kxui::IconId::Search).Tooltip("Search")))
+            .Child(details::section("Icon fonts"))
+            .Child(details::note("Context::AddFallbackFont makes the characters of an icon font available in every text."))
+            .Build();
+    }
+
+    std::unique_ptr<kxui::Widget> DemoUi::BuildDockingPage()
+    {
+        kxui::Label* inspected{};
+        auto         inspector{
+            kxui::column()
+            .Spacing(8.f)
+            .Child(kxui::label("Nothing selected").Bind(inspected))
+            .Child(kxui::number_input(1.f).Tooltip("Scale"))
+            .Child(kxui::checkbox("Visible").Checked())
+        };
+
+        auto area{
+            kxui::dock_area()
+            .Panel("Viewport", kxui::image(mImage, {288.f, 192.f}), {.closable = false})
+            .Panel("Hierarchy", kxui::tree_view(details::make_scene()).OnSelect([inspected](uint64_t id)
+            {
+                inspected->SetText(std::format("Node {}", id));
+            }), {.side = kxui::DockSide::Left, .ratio = 0.3f})
+            .Panel("Console", kxui::label("Everything is fine."),
+                   {.side = kxui::DockSide::Bottom, .relativeTo = "Viewport", .ratio = 0.3f})
+            .Panel("Assets", kxui::label("Drag my tab somewhere else."), {.relativeTo = "Console"})
+            .Panel("Inspector", std::move(inspector), {.floating = kxui::Rect{330.f, 50.f, 220.f, 190.f}})
+        };
+
+        return kxui::column()
+            .Spacing(12.f)
+            .AlignItems(kxui::Align::Stretch)
+            .Child(details::note("Drag a tab onto a marker to dock it, or drop it anywhere else to make it float. Floating "
+                                 "windows move by the space next to their tabs and resize at their edges."))
+            .Child(std::move(area).Grow())
+            .Build();
+    }
+}

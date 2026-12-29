@@ -1,4 +1,5 @@
 add_executable(kxui_basic
+        src/DemoEditorPages.cpp
         src/DemoUi.cpp
         src/Main.cpp
         src/Swapchain.cpp

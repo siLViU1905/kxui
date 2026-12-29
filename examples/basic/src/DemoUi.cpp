@@ -17,6 +17,7 @@ namespace basic
         constexpr kxui::Color kDanger{222, 88, 88};
         constexpr size_t      kMaxDynamicItems{7};
         constexpr float       kFocusMargin{4.f};
+        constexpr uint64_t    kFirstGroupId{1000};
 
         struct PanelColors
         {
@@ -98,39 +99,68 @@ namespace basic
 
     void DemoUi::BuildShell()
     {
-        const std::pair<const char*, PageBuilder> pages[]{
-            {"Text", &DemoUi::BuildTextPage},
-            {"Buttons", &DemoUi::BuildButtonsPage},
-            {"Checkboxes", &DemoUi::BuildCheckboxesPage},
-            {"Dropdowns", &DemoUi::BuildDropdownsPage},
-            {"Inputs", &DemoUi::BuildInputsPage},
-            {"Sliders", &DemoUi::BuildSlidersPage},
-            {"Colors", &DemoUi::BuildColorsPage},
-            {"Images", &DemoUi::BuildImagesPage},
-            {"Scrolling", &DemoUi::BuildScrollingPage},
-            {"Layout", &DemoUi::BuildLayoutPage},
-            {"Dynamic widgets", &DemoUi::BuildDynamicPage},
-            {"Animation", &DemoUi::BuildAnimationPage},
-            {"Theme", &DemoUi::BuildThemePage},
-            {"Stats", &DemoUi::BuildStatsPage}
+        struct Group
+        {
+            const char*                                       title{};
+            std::vector<std::pair<const char*, PageBuilder>> pages;
         };
+        const std::vector<Group> groups{
+            {"Basics", {
+                {"Text", &DemoUi::BuildTextPage},
+                {"Buttons", &DemoUi::BuildButtonsPage},
+                {"Images", &DemoUi::BuildImagesPage},
+                {"Icons", &DemoUi::BuildIconsPage}
+            }},
+            {"Input", {
+                {"Checkboxes", &DemoUi::BuildCheckboxesPage},
+                {"Dropdowns", &DemoUi::BuildDropdownsPage},
+                {"Text input", &DemoUi::BuildInputsPage},
+                {"Numbers", &DemoUi::BuildSlidersPage},
+                {"Colors", &DemoUi::BuildColorsPage}
+            }},
+            {"Structure", {
+                {"Layout", &DemoUi::BuildLayoutPage},
+                {"Scrolling", &DemoUi::BuildScrollingPage},
+                {"Sections", &DemoUi::BuildSectionsPage},
+                {"Trees and lists", &DemoUi::BuildListsPage},
+                {"Menus and dialogs", &DemoUi::BuildMenusPage},
+                {"Docking", &DemoUi::BuildDockingPage}
+            }},
+            {"Behavior", {
+                {"Dynamic widgets", &DemoUi::BuildDynamicPage},
+                {"Animation", &DemoUi::BuildAnimationPage},
+                {"Theme", &DemoUi::BuildThemePage},
+                {"Stats", &DemoUi::BuildStatsPage}
+            }}
+        };
+
+        std::vector<std::pair<const char*, PageBuilder>> pages;
+        std::vector<kxui::TreeNode>                      nodes;
+        for (const auto& [title, groupPages] : groups)
+        {
+            // Groups have no page, so their ids lie outside of the page indices.
+            kxui::TreeNode node{.id = details::kFirstGroupId + nodes.size(), .text = title, .expanded = true};
+            for (const auto& page : groupPages)
+            {
+                node.children.push_back({.id = pages.size(), .text = page.first});
+                pages.push_back(page);
+            }
+            nodes.push_back(std::move(node));
+        }
 
         auto sidebar{
             kxui::column()
             .Bind(mSidebar)
-            .Padding(16.f)
+            .Padding(12.f)
             .Spacing(8.f)
             .AlignItems(kxui::Align::Stretch)
             .Child(kxui::label("kxui demo").FontSize(22.f))
-            .Child(details::hint("Tab, Enter and Space work too"))
+            .Child(kxui::scroll_view(kxui::tree_view(std::move(nodes)).Selected(0).OnSelect([this, pages](uint64_t id)
+            {
+                if (id < pages.size())
+                    ShowPage(pages[id].first, pages[id].second);
+            })).Height(0.f).Grow())
         };
-        // The margin leaves room for focus rings, which the scroll view would cut off.
-        auto navigation{
-            kxui::column().Padding(details::kFocusMargin).Spacing(8.f).AlignItems(kxui::Align::Stretch)
-        };
-        for (const auto& [title, builder] : pages)
-            navigation.Child(kxui::button(title).OnClick([this, title, builder] { ShowPage(title, builder); }));
-        sidebar.Child(kxui::scroll_view(std::move(navigation)).Height(0.f).Grow());
 
         mContext.SetRoot(kxui::row()
             .Bind(mShell)
@@ -274,6 +304,8 @@ namespace basic
                     topping->SetChecked(checked);
             }))
             .Child(kxui::column().Padding({24.f, 0.f, 0.f, 0.f}).Child(std::move(list)))
+            .Child(details::heading("Radio buttons"))
+            .Child(kxui::radio_group({"Small", "Medium", "Large"}).Selected(1))
             .Child(details::heading("Connected to the theme"))
             .Child(kxui::checkbox("Animate controls")
                 .Checked(mContext.GetTheme().interactionDuration > 0.f)
@@ -357,7 +389,10 @@ namespace basic
             .Child(details::heading("Long text scrolls"))
             .Child(kxui::text_input("This text is longer than the field, so it scrolls to keep the caret visible")
                 .Width(320.f))
-            .Child(details::hint("Drag or hold Shift with the arrows to select. Ctrl+A, C, X and V work as usual."))
+            .Child(details::heading("Several lines"))
+            .Child(kxui::text_area("A text area wraps its text.\n\nPress Enter for a new line.").Size({420.f, 120.f}))
+            .Child(details::hint("Double click selects a word. Ctrl+Z and Ctrl+Y undo and redo, and Ctrl with the arrows moves "
+                                 "by whole words."))
             .Build();
     }
 
@@ -375,6 +410,15 @@ namespace basic
                 .Child(std::move(label));
         }};
 
+        kxui::ProgressBar* progress{};
+        auto               progressBar{kxui::progress_bar(0.4f).Bind(progress)};
+        auto               progressButtons{
+            kxui::row()
+            .Spacing(8.f)
+            .Child(kxui::button("Less").OnClick([progress] { progress->SetValue(progress->GetValue() - 0.2f); }))
+            .Child(kxui::button("More").OnClick([progress] { progress->SetValue(progress->GetValue() + 0.2f); }))
+        };
+
         kxui::Label* preview{};
         auto         sample{kxui::label("Resize me").FontSize(24.f).Bind(preview)};
 
@@ -386,9 +430,17 @@ namespace basic
             .Child(labeled(kxui::slider(-50.f, 50.f).Step(5.f), 0.f, [](float value) { return std::format("{:.0f}", value); }))
             .Child(details::heading("Wide"))
             .Child(labeled(kxui::slider(0.f, 100.f).Width(420.f), 25.f, [](float value) { return std::format("{:.0f} %", value); }))
+            .Child(details::heading("Number inputs"))
+            .Child(kxui::row()
+                .Spacing(8.f)
+                .Child(kxui::number_input(1.5f).Step(0.1f).Tooltip("Drag sideways, or click to type"))
+                .Child(kxui::number_input(50.f).Range(0.f, 100.f).Step(1.f).Decimals(0).Tooltip("From 0 to 100")))
             .Child(details::heading("Live font size"))
             .Child(kxui::slider(12.f, 64.f).Step(1.f).Value(24.f).OnChange([preview](float size) { preview->SetFontSize(size); }))
             .Child(std::move(sample))
+            .Child(details::heading("Progress"))
+            .Child(std::move(progressBar))
+            .Child(std::move(progressButtons))
             .Child(details::hint("The arrow keys, Home and End move a focused slider."))
             .Build();
     }
@@ -422,8 +474,9 @@ namespace basic
             .Child(details::hint("Drag in the field or the bar. With the keyboard, use the arrows, and Shift for the hue."))
             .Child(kxui::row()
                 .Spacing(24.f)
-                .Child(kxui::color_picker(mPickedColor)
-                    .Size({320.f, 260.f})
+                .Child(kxui::color_edit(mPickedColor)
+                    .Alpha()
+                    .MinWidth(340.f)
                     .OnChange([this, swatch, code, describe](kxui::Color color)
                     {
                         mPickedColor = color;
@@ -622,7 +675,7 @@ namespace basic
                 .Child(kxui::button("Remove last").OnClick([this]
                 {
                     if (const auto items{mDynamicItems->GetChildren()}; !items.empty())
-                        mDynamicItems->RemoveChild(*items.back());
+                        mDynamicItems->RemoveChild(*items.back(), {});
                     RefreshDynamicCount();
                 }))
                 .Child(kxui::button("Clear").OnClick([this]
@@ -650,7 +703,7 @@ namespace basic
         auto          builder{kxui::button(std::format("#{}", mNextItem++)).Bind(item).FadeIn().SlideIn({0.f, 16.f})};
         builder.OnClick([this, item]
         {
-            mDynamicItems->RemoveChild(*item);
+            mDynamicItems->RemoveChild(*item, {});
             RefreshDynamicCount();
         });
         mDynamicItems->AddChild(builder.Build());
@@ -659,8 +712,11 @@ namespace basic
 
     void DemoUi::RefreshDynamicCount()
     {
-        mDynamicCount->SetText(std::format("{} of {} items", mDynamicItems->GetChildren().size(),
-                                           details::kMaxDynamicItems));
+        // Removed items stay around until they have faded out.
+        const auto count{
+            std::ranges::count_if(mDynamicItems->GetChildren(), [](const auto& item) { return item->IsReachable(); })
+        };
+        mDynamicCount->SetText(std::format("{} of {} items", count, details::kMaxDynamicItems));
     }
 
     std::unique_ptr<kxui::Widget> DemoUi::BuildAnimationPage()
