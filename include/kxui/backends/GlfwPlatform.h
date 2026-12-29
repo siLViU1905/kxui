@@ -2,6 +2,7 @@
 
 #include <map>
 #include <memory>
+#include <vector>
 
 #include "kxui/Context.h"
 
@@ -14,6 +15,8 @@ namespace kxui
     {
         // When false, the host forwards its own GLFW callbacks to the Handle methods.
         bool installCallbacks{true};
+        // Lets content leave the main window. Not available on Wayland, where windows cannot be positioned.
+        bool viewports{true};
     };
 
     // Previously installed callbacks keep working and the window user pointer is left to the host.
@@ -28,6 +31,11 @@ namespace kxui
                                                             const GlfwPlatformOptions& options = {});
 
         void NewFrame();
+        // Opens, moves and hides the windows of Context::GetViewports. Call it after Context::Update and before the
+        // renderer draws them. A hidden window is destroyed by the next call, once the renderer has let go of it.
+        void        UpdateViewports();
+        // Null when the viewport has no window.
+        GLFWwindow* GetWindow(ViewportId id) const;
 
         void HandleCursorPosition(double x, double y);
         void HandleCursorEnter(bool entered);
@@ -40,9 +48,34 @@ namespace kxui
     private:
         struct Callbacks;
 
+        struct ViewportWindow
+        {
+            ViewportId  id{};
+            GLFWwindow* window{};
+            int         x{};
+            int         y{};
+            int         width{};
+            int         height{};
+            double      changeTime{};
+            bool        stale{};
+        };
+
         GlfwPlatform(Context& context, GLFWwindow* window);
 
+        void       UpdateDesktop();
+        void       OpenWindow(const Viewport& viewport);
+        void       PlaceWindow(ViewportWindow& target, const Rect& rect);
+        void       AcceptUserChanges(ViewportWindow& target);
+        void       ApplyCursor(GLFWwindow* window) const;
+        bool       IsAnyWindow(int attribute) const;
+        bool       IsMousePressed() const;
+        ViewportId FindViewport(GLFWwindow* window) const;
+        // Screen coordinates per logical unit.
+        float      GetScreenScale() const;
+        void       HandleCursor(GLFWwindow* window, double x, double y);
+
         void InstallCallbacks();
+        static void set_callbacks(GLFWwindow* window);
 
         static GlfwPlatform* find(GLFWwindow* window);
 
@@ -60,6 +93,9 @@ namespace kxui
         std::map<CursorShape, GLFWcursor*> mCursors;
         CursorShape                mCursorShape;
         double                     mLastFrameTime;
+        bool                       mViewportsEnabled{};
+        bool                       mFocusChanged{};
+        std::vector<ViewportWindow> mViewportWindows;
         std::unique_ptr<Callbacks> mPreviousCallbacks;
     };
 }
