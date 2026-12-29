@@ -468,3 +468,24 @@ TEST_F(WidgetsTest, CollapsibleShowsItsContent)
     EXPECT_GT(after->GetBounds().y, collapsed + 20.f);
     EXPECT_FALSE(mContext->IsAnimating());
 }
+
+TEST_F(WidgetsTest, TabsShowOneContent)
+{
+    kxui::Tabs*  tabs{};
+    kxui::Label* first{};
+    kxui::Label* second{};
+    size_t       changed{};
+    Show(kxui::tabs()
+        .Bind(tabs)
+        .Tab("First", kxui::label("1").Bind(first))
+        .Tab("Second", kxui::label("2").Bind(second))
+        .OnChange([&](size_t index) { changed = index; })
+        .Build());
+    EXPECT_TRUE(first->IsVisible());
+    EXPECT_FALSE(second->IsVisible());
+
+    Drag({80.f, 10.f}, {80.f, 10.f});
+    EXPECT_EQ(changed, 1);
+    EXPECT_FALSE(first->IsVisible());
+    EXPECT_TRUE(second->IsVisible());
+}

@@ -23,6 +23,7 @@
 #include "kxui/widgets/RadioGroup.h"
 #include "kxui/widgets/ScrollView.h"
 #include "kxui/widgets/Slider.h"
+#include "kxui/widgets/Tabs.h"
 #include "kxui/widgets/TextArea.h"
 #include "kxui/widgets/TextInput.h"
 
@@ -580,6 +581,38 @@ namespace kxui
     CollapsibleBuilder collapsible(std::string title, Builder content)
     {
         return CollapsibleBuilder{std::in_place, std::move(title), content.Build()};
+    }
+
+    class TabsBuilder : public LinearLayoutBuilder<Tabs>
+    {
+    public:
+        using LinearLayoutBuilder::LinearLayoutBuilder;
+
+        template<typename Self, BuildsWidget Builder>
+        Self&& Tab(this Self&& self, std::string title, Builder content)
+        {
+            self.mWidget->AddTab(std::move(title), content.Build());
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& Selected(this Self&& self, size_t index)
+        {
+            self.mWidget->SetSelected(index);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& OnChange(this Self&& self, Tabs::OnChange onChange)
+        {
+            self.mWidget->SetOnChange(std::move(onChange));
+            return std::forward<Self>(self);
+        }
+    };
+
+    inline TabsBuilder tabs()
+    {
+        return TabsBuilder{std::in_place};
     }
 
     class IconBuilder : public WidgetBuilder<Icon>

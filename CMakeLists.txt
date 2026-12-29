@@ -62,6 +62,8 @@ add_library(kxui_core STATIC
         src/widgets/ScrollBar.cpp
         src/widgets/ScrollView.cpp
         src/widgets/Slider.cpp
+        src/widgets/TabTitle.cpp
+        src/widgets/Tabs.cpp
         src/widgets/TextArea.cpp
         src/widgets/TextAreaContent.cpp
         src/widgets/TextInput.cpp

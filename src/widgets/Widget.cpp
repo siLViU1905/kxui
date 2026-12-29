@@ -212,6 +212,14 @@ namespace kxui
     {
     }
 
+    void Widget::HandleRelease(Vec2 position)
+    {
+    }
+
+    void Widget::HandleHover(Vec2 position)
+    {
+    }
+
     bool Widget::HandleKey(const KeyPressed& event)
     {
         return false;

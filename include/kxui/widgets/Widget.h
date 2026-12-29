@@ -92,6 +92,11 @@ namespace kxui
         // continues outside of the bounds. The count is 2 for a double click, 3 for a triple click and so on.
         virtual void HandlePress(Vec2 position, int clickCount);
         virtual void HandleDrag(Vec2 position);
+        // Follows every press, unless the window lost the focus meanwhile. Activate comes after it when the
+        // pointer is still on the widget.
+        virtual void HandleRelease(Vec2 position);
+        // The pointer moved inside the widget.
+        virtual void HandleHover(Vec2 position);
         // Called on the focused widget. Return true to skip the default, which is moving focus with Tab and
         // activating with Enter and Space.
         virtual bool HandleKey(const KeyPressed& event);

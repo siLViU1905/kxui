@@ -347,6 +347,8 @@ namespace kxui
                            RefreshHover();
                            if (mPressed)
                                mPressed->HandleDrag(moved.position);
+                           else if (mHovered)
+                               mHovered->HandleHover(moved.position);
                        },
                        [this](const MouseLeftWindow&)
                        {
@@ -426,6 +428,12 @@ namespace kxui
             return;
 
         auto* pressed{mPressed};
+        if (mMousePosition)
+            pressed->HandleRelease(*mMousePosition);
+        // Releasing can remove the widget, for example when a dragged tab is dropped.
+        if (mPressed != pressed)
+            return;
+
         SetInteraction(mPressed, nullptr);
         if (pressed == mHovered)
             pressed->Activate();
