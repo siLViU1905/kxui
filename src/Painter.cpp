@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <utility>
 
 #include "TextSize.h"
 #include "Utf8.h"
@@ -89,6 +90,38 @@ namespace kxui
         const Vec2 position{rect.Position() + mLayers.back().offset};
         SelectTexture(texture);
         AddQuad({position.x, position.y, rect.width, rect.height}, {0.f, 0.f}, {1.f, 1.f}, Fade(tint));
+    }
+
+    void Painter::DrawLine(Vec2 from, Vec2 to, float width, Color color)
+    {
+        const Vec2  delta{to - from};
+        const float length{std::hypot(delta.x, delta.y)};
+        color = Fade(color);
+        if (length <= 0.f || color.a == 0)
+            return;
+
+        SelectTexture(TextureId::FontAtlas);
+        const Vec2  offset{mLayers.back().offset};
+        const Vec2  direction{delta * (1.f / length)};
+        const Vec2  normal{-direction.y, direction.x};
+        const Vec2  start{from + offset - direction * (width / 2.f)};
+        const Vec2  end{to + offset + direction * (width / 2.f)};
+        const Vec2  white{ToUv(mFont.GetWhitePixel())};
+        const float halfPixel{0.5f / mDrawData.scale};
+        const float inner{std::max(0.f, width / 2.f - halfPixel)};
+        const float outer{width / 2.f + halfPixel};
+        const Color transparent{color.r, color.g, color.b, 0};
+        const auto  base{static_cast<uint32_t>(mDrawData.vertices.size())};
+
+        // Four parallel edges, where the outer two are transparent to antialias the sides.
+        const std::pair<float, Color> edges[]{{-outer, transparent}, {-inner, color}, {inner, color}, {outer, transparent}};
+        for (const auto& [distance, edgeColor] : edges)
+        {
+            mDrawData.vertices.push_back({start + normal * distance, white, edgeColor});
+            mDrawData.vertices.push_back({end + normal * distance, white, edgeColor});
+        }
+        for (uint32_t i{base}; i < base + 6; i += 2)
+            mDrawData.indices.insert(mDrawData.indices.end(), {i, i + 1, i + 3, i, i + 3, i + 2});
     }
 
     void Painter::DrawString(Vec2 position, std::string_view text, float fontSize, Color color)

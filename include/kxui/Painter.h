@@ -20,6 +20,8 @@ namespace kxui
         // Colors are given clockwise from the top left corner and blend linearly along each axis.
         void FillGradient(const Rect& rect, const std::array<Color, 4>& corners);
         void DrawImage(const Rect& rect, TextureId texture, Color tint = {255, 255, 255});
+        // Extends past both ends by half the width, so that connected lines leave no gap.
+        void DrawLine(Vec2 from, Vec2 to, float width, Color color);
         void DrawString(Vec2 position, std::string_view text, float fontSize, Color color);
         void Finish();
 

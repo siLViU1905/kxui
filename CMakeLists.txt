@@ -39,6 +39,7 @@ add_library(kxui_core STATIC
         src/Painter.cpp
         src/Utf8.cpp
         src/widgets/Button.cpp
+        src/widgets/Checkbox.cpp
         src/widgets/ColorPicker.cpp
         src/widgets/Container.cpp
         src/widgets/Control.cpp

@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "kxui/widgets/Button.h"
+#include "kxui/widgets/Checkbox.h"
 #include "kxui/widgets/ColorPicker.h"
 #include "kxui/widgets/Image.h"
 #include "kxui/widgets/Label.h"
@@ -105,6 +106,26 @@ namespace kxui
         Self&& OnClick(this Self&& self, Button::OnClick onClick)
         {
             self.mWidget->SetOnClick(std::move(onClick));
+            return std::forward<Self>(self);
+        }
+    };
+
+    class CheckboxBuilder : public WidgetBuilder<Checkbox>
+    {
+    public:
+        using WidgetBuilder::WidgetBuilder;
+
+        template<typename Self>
+        Self&& Checked(this Self&& self, bool checked = true)
+        {
+            self.mWidget->SetChecked(checked);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& OnChange(this Self&& self, Checkbox::OnChange onChange)
+        {
+            self.mWidget->SetOnChange(std::move(onChange));
             return std::forward<Self>(self);
         }
     };
@@ -299,6 +320,11 @@ namespace kxui
     inline ButtonBuilder button(std::string text)
     {
         return ButtonBuilder{std::in_place, std::move(text)};
+    }
+
+    inline CheckboxBuilder checkbox(std::string text)
+    {
+        return CheckboxBuilder{std::in_place, std::move(text)};
     }
 
     inline ImageBuilder image(TextureId texture, Vec2 size)

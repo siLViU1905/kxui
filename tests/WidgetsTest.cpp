@@ -203,3 +203,18 @@ TEST_F(WidgetsTest, ScrollViewClipsClicks)
     Drag({10.f, 10.f}, {10.f, 10.f});
     EXPECT_EQ(clicks, 1);
 }
+
+TEST_F(WidgetsTest, CheckboxToggles)
+{
+    kxui::Checkbox* checkbox{};
+    int             changes{};
+    Show(kxui::checkbox("Enabled").Bind(checkbox).Checked().OnChange([&](bool) { ++changes; }).Build());
+    EXPECT_TRUE(checkbox->IsChecked());
+    EXPECT_EQ(changes, 0);
+
+    Drag({30.f, 10.f}, {30.f, 10.f});
+    EXPECT_FALSE(checkbox->IsChecked());
+    Press(kxui::Key::Space);
+    EXPECT_TRUE(checkbox->IsChecked());
+    EXPECT_EQ(changes, 2);
+}
