@@ -20,7 +20,6 @@ namespace kxui
         constexpr float  kPanStep{40.f};
         constexpr float  kPinReach{12.f};
         constexpr float  kLinkReach{6.f};
-        constexpr float  kLinkWidth{2.5f};
         constexpr float  kDragDistance{3.f};
         constexpr float  kViewMargin{32.f};
         constexpr size_t kCurveSamples{32};
@@ -48,6 +47,12 @@ namespace kxui
             const float progress{squared > 0.f ? std::clamp((offset.x * delta.x + offset.y * delta.y) / squared, 0.f, 1.f) : 0.f};
             const Vec2  rest{offset - delta * progress};
             return std::hypot(rest.x, rest.y);
+        }
+
+        // Large pins can be hit everywhere.
+        float get_pin_reach(const NodeStyle& style)
+        {
+            return std::max(kPinReach, style.pinRadius + style.pinHoverGrowth);
         }
 
         void toggle_id(std::set<uint64_t>& ids, uint64_t id)
@@ -474,19 +479,21 @@ namespace kxui
     void NodeEditor::PaintContent(Painter& painter) const
     {
         const auto& theme{painter.GetTheme()};
+        const auto& style{theme.modules.Get<NodeStyle>()};
         const auto  transform{GetContentTransform()};
         const Rect  visible{GetVisibleArea()};
+        // How far borders and pins reach over the edges of a node.
+        const float overhang{std::max({details::get_pin_reach(style) + 1.f, style.borderWidth, style.selectedBorderWidth})};
 
         PaintFocusRing(painter, GetBounds(), 0.f);
         painter.PushClip(GetBounds());
-        painter.FillRect(GetBounds(), theme.field);
+        painter.FillRect(GetBounds(), style.canvas.value_or(theme.field));
         PaintGrid(painter);
 
         painter.PushLayer(transform.offset, 1.f, transform.scale);
         PaintLinks(painter);
         for (const auto& frame : mFrames)
-            // The pins reach over the edges.
-            if (details::overlaps(frame->GetBounds().Inset(Edges::all(-details::kPinReach)), visible))
+            if (details::overlaps(frame->GetBounds().Inset(Edges::all(-overhang)), visible))
                 frame->Paint(painter);
 
         if (mGesture == Gesture::DragLink && FindPin(mLinkPin))
@@ -496,79 +503,87 @@ namespace kxui
             const Vec2  start{GetPinPosition(mLinkPin)};
             const Vec2  end{mHoveredPin && CanLink(mLinkPin, *mHoveredPin) ? GetPinPosition(*mHoveredPin) : mPointer};
             const auto  curve{output ? get_curve(start, end) : get_curve(end, start)};
-            painter.DrawBezier(curve[0], curve[1], curve[2], curve[3], details::kLinkWidth, pin->color.value_or(theme.accent));
+            painter.DrawBezier(curve[0], curve[1], curve[2], curve[3], style.linkWidth,
+                               pin->color.value_or(style.pin.value_or(theme.accent)));
         }
         painter.PopLayer();
 
         if (mGesture == Gesture::SelectArea && mGestureMoved)
         {
             const Rect area{details::make_area(transform.ToOuter(mGestureStart), transform.ToOuter(mPointer))};
-            auto       fill{theme.accent};
+            const auto color{style.selectionArea.value_or(theme.accent)};
+            auto       fill{color};
             fill.a = 40;
             painter.FillRect(area, fill);
             const std::array<Vec2, 4> outline{{
                 area.Position(), {area.x + area.width, area.y}, area.Position() + area.Size(), {area.x, area.y + area.height}
             }};
-            painter.DrawPolyline(outline, 1.f, theme.accent, true);
+            painter.DrawPolyline(outline, 1.f, color, true);
         }
         painter.PopClip();
     }
 
     void NodeEditor::PaintGrid(Painter& painter) const
     {
-        constexpr float kSpacing{24.f};
         constexpr float kMinSpacing{14.f};
         constexpr int   kMajor{4};
+
+        const auto& theme{painter.GetTheme()};
+        const auto& style{theme.modules.Get<NodeStyle>()};
+        if (style.gridSpacing <= 0.f)
+            return;
 
         const auto& bounds{GetBounds()};
         const auto  transform{GetContentTransform()};
         const Rect  visible{GetVisibleArea()};
-        float       spacing{kSpacing};
+        float       spacing{style.gridSpacing};
         while (spacing * mZoom < kMinSpacing)
             spacing *= static_cast<float>(kMajor);
 
-        const auto getColor{[&painter](int line)
+        const auto fade{[&theme](uint8_t opacity)
         {
-            auto color{painter.GetTheme().fieldBorder};
-            color.a = line % kMajor == 0 ? 110 : 45;
+            auto color{theme.fieldBorder};
+            color.a = opacity;
             return color;
         }};
+        const Color minor{style.grid.value_or(fade(45))};
+        const Color major{style.gridMajor.value_or(fade(110))};
         // Calls paint with the position on the screen and the color of every line that starts in a range of the canvas.
         const auto forEachLine{[&](float start, float length, float offset, const auto& paint)
         {
             for (int line{static_cast<int>(std::ceil(start / spacing))}; static_cast<float>(line) * spacing < start + length; ++line)
-                paint(offset + static_cast<float>(line) * spacing * mZoom, getColor(line));
+                paint(offset + static_cast<float>(line) * spacing * mZoom, line % kMajor == 0 ? major : minor);
         }};
         forEachLine(visible.x, visible.width, transform.offset.x, [&](float x, Color color)
         {
-            painter.FillRect({x, bounds.y, 1.f, bounds.height}, color);
+            painter.FillRect({x, bounds.y, style.gridLineWidth, bounds.height}, color);
         });
         forEachLine(visible.y, visible.height, transform.offset.y, [&](float y, Color color)
         {
-            painter.FillRect({bounds.x, y, bounds.width, 1.f}, color);
+            painter.FillRect({bounds.x, y, bounds.width, style.gridLineWidth}, color);
         });
     }
 
     void NodeEditor::PaintLinks(Painter& painter) const
     {
-        constexpr float kOutline{2.f};
-
         const auto& theme{painter.GetTheme()};
+        const auto& style{theme.modules.Get<NodeStyle>()};
         for (const auto& link : mLinks)
         {
             if (mGesture == Gesture::DragLink && mTakenLink == link.id)
                 continue;
 
             const auto  curve{get_curve(GetPinPosition(link.from), GetPinPosition(link.to))};
-            const Color color{FindPin(link.from)->color.value_or(theme.accent)};
+            const Color color{FindPin(link.from)->color.value_or(style.pin.value_or(theme.accent))};
             const bool  selected{mSelection.links.contains(link.id)};
             if (selected || mHoveredLink == link.id)
             {
-                auto outline{selected ? theme.text : color};
+                auto outline{selected ? style.selectedLink.value_or(theme.text) : color};
                 outline.a = selected ? 255 : 90;
-                painter.DrawBezier(curve[0], curve[1], curve[2], curve[3], details::kLinkWidth + 2.f * kOutline, outline);
+                painter.DrawBezier(curve[0], curve[1], curve[2], curve[3], style.linkWidth + 2.f * style.linkOutlineWidth,
+                                   outline);
             }
-            painter.DrawBezier(curve[0], curve[1], curve[2], curve[3], details::kLinkWidth, color);
+            painter.DrawBezier(curve[0], curve[1], curve[2], curve[3], style.linkWidth, color);
         }
     }
 
@@ -602,7 +617,7 @@ namespace kxui
     std::optional<uint64_t> NodeEditor::FindPinAt(Vec2 position) const
     {
         // Pins stay easy to hit when they are small on the screen, but do not cover the text when they are large.
-        const float reach{details::kPinReach / std::min(1.f, mZoom)};
+        const float reach{details::get_pin_reach(GetTheme().modules.Get<NodeStyle>()) / std::min(1.f, mZoom)};
         for (const auto& child : mFrames | std::views::reverse)
         {
             const auto& frame{details::to_node_frame(child)};
@@ -616,7 +631,7 @@ namespace kxui
 
     std::optional<uint64_t> NodeEditor::FindLinkAt(Vec2 position) const
     {
-        const float reach{details::kLinkReach / mZoom};
+        const float reach{std::max(details::kLinkReach / mZoom, GetTheme().modules.Get<NodeStyle>().linkWidth / 2.f)};
         for (const auto& link : mLinks | std::views::reverse)
         {
             const auto curve{get_curve(GetPinPosition(link.from), GetPinPosition(link.to))};

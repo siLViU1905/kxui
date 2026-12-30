@@ -300,3 +300,31 @@ TEST_F(NodeEditorTest, HandlersCanChangeTheGraph)
     mContext->Update();
     EXPECT_FALSE(mDropped);
 }
+
+TEST_F(NodeEditorTest, StyledPinsStayWhereTheyAreHit)
+{
+    constexpr kxui::Color kGreen{46, 160, 90};
+    const auto            getPin{[this](uint64_t node, bool output)
+    {
+        const auto& bounds{mEditor->GetChildren()[GetIndex(node)]->GetBounds()};
+        const float line{mContext->GetLayoutContext().MeasureText("", mContext->GetTheme().fontSize).y};
+        return kxui::Vec2{bounds.x + (output ? bounds.width : 0.f), bounds.y + line * 1.5f + 2.f * 20.f + 30.f};
+    }};
+    auto  theme{mContext->GetTheme()};
+    auto& style{theme.modules.Get<kxui::NodeStyle>()};
+    style.titlePadding = 20.f;
+    style.sectionGap = 30.f;
+    style.minWidth = 200.f;
+    style.pinRadius = 18.f;
+    style.pin = kGreen;
+    mContext->SetTheme(theme);
+    mContext->Update();
+    EXPECT_FLOAT_EQ(mEditor->GetChildren()[GetIndex(1)]->GetBounds().width, 200.f);
+    EXPECT_GT(std::ranges::count(mContext->GetDrawData().vertices, kGreen, &kxui::DrawVertex::color), 0);
+
+    // Close to the edge of the large pins.
+    Drag(getPin(1, true) + kxui::Vec2{16.f, 0.f}, getPin(3, false) - kxui::Vec2{16.f, 0.f});
+    ASSERT_EQ(mLinked.size(), 1);
+    EXPECT_EQ(mLinked[0].from, 12);
+    EXPECT_EQ(mLinked[0].to, 31);
+}

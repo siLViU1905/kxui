@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cmath>
 #include <memory>
 #include <numbers>
@@ -369,4 +370,40 @@ TEST_F(GizmoTest, HandlersMayRemoveTheGizmo)
     MoveTo(Project({2.f, 0.f, 0.f}));
     Release();
     EXPECT_FALSE(mContext->WantsMouse());
+}
+
+TEST_F(GizmoTest, TheThemeStylesTheHandles)
+{
+    constexpr kxui::Color kViolet{150, 60, 200};
+    constexpr kxui::Color kGreen{46, 160, 90};
+    const auto            count{[this](kxui::Color color)
+    {
+        return std::ranges::count(mContext->GetDrawData().vertices, color, &kxui::DrawVertex::color);
+    }};
+    const auto isHandle{[this](kxui::Vec2 position)
+    {
+        MoveTo(position);
+        return mGizmo->GetCursorShape() == kxui::CursorShape::Hand;
+    }};
+    const auto center{Project({})};
+    const auto up{Project({0.f, 1.f, 0.f}) - center};
+    const auto far{center + up * (150.f / std::hypot(up.x, up.y))};
+    EXPECT_FALSE(isHandle(far));
+
+    auto  theme{mContext->GetTheme()};
+    auto& style{theme.modules.Get<kxui::GizmoStyle>()};
+    style.handleSize = 200.f;
+    style.colors.center = kViolet;
+    mContext->SetTheme(theme);
+    mContext->Update();
+    EXPECT_TRUE(isHandle(far));
+    EXPECT_GT(count(kViolet), 0);
+
+    // What is set on the widget wins.
+    mGizmo->SetHandleSize(96.f);
+    mGizmo->SetColors({.center = kGreen});
+    mContext->Update();
+    EXPECT_FALSE(isHandle(far));
+    EXPECT_EQ(count(kViolet), 0);
+    EXPECT_GT(count(kGreen), 0);
 }

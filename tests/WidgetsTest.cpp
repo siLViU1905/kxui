@@ -1604,3 +1604,40 @@ TEST_F(DragDropTest, DraggingAtTheEdgeScrolls)
     EXPECT_FLOAT_EQ(view->GetScroll(), stopped);
     EXPECT_FALSE(mContext->IsAnimating());
 }
+
+TEST_F(WidgetsTest, ThemesCarryStylesOfOtherLibraries)
+{
+    struct FirstStyle
+    {
+        float size{1.f};
+    };
+    struct SecondStyle
+    {
+        float size{2.f};
+    };
+
+    kxui::Label* inside{};
+    kxui::Label* outside{};
+    Show(kxui::column()
+        .Child(kxui::label("Inside").Bind(inside).Style([](kxui::Theme& theme) { theme.modules.Get<FirstStyle>().size *= 3.f; }))
+        .Child(kxui::label("Outside").Bind(outside))
+        .Build());
+    const auto getSize{[]<typename T>(const kxui::Widget* widget, T)
+    {
+        const auto theme{widget->GetTheme()};
+        return theme.modules.Get<T>().size;
+    }};
+    EXPECT_FLOAT_EQ(getSize(inside, FirstStyle{}), 3.f);
+    EXPECT_FLOAT_EQ(getSize(outside, FirstStyle{}), 1.f);
+
+    auto  theme{mContext->GetTheme()};
+    auto& first{theme.modules.Get<FirstStyle>()};
+    theme.modules.Get<SecondStyle>().size = 20.f;
+    first.size = 10.f;
+    mContext->SetTheme(theme);
+    // A copy, so later changes do not reach the context.
+    first.size = 100.f;
+    EXPECT_FLOAT_EQ(getSize(inside, FirstStyle{}), 30.f);
+    EXPECT_FLOAT_EQ(getSize(outside, FirstStyle{}), 10.f);
+    EXPECT_FLOAT_EQ(getSize(inside, SecondStyle{}), 20.f);
+}

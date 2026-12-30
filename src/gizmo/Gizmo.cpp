@@ -17,17 +17,7 @@ namespace kxui
     namespace details
     {
         constexpr float kPi{std::numbers::pi_v<float>};
-        constexpr float kLineWidth{3.f};
         constexpr float kPickDistance{8.f};
-        constexpr float kArrowLength{16.f};
-        constexpr float kArrowHalfWidth{6.f};
-        constexpr float kBoxSize{11.f};
-        constexpr float kCenterRadius{7.f};
-        // The free space around the center, relative to the length of an axis.
-        constexpr float kAxisStart{0.16f};
-        constexpr float kPlaneStart{0.28f};
-        constexpr float kPlaneEnd{0.52f};
-        constexpr float kViewRingScale{1.2f};
         constexpr int   kRingSegments{64};
         // Below this slope a ring is dragged along its edge instead of around its center.
         constexpr float kMinRingSlope{0.25f};
@@ -42,6 +32,7 @@ namespace kxui
             Vec3                toCamera;
             // World length of an axis.
             float               size{};
+            GizmoStyle          style;
 
             // Axes that point at the camera cannot be used, so they fade out.
             float GetAxisOpacity(size_t axis) const
@@ -64,8 +55,9 @@ namespace kxui
                 const Vec3 v{towardsCamera(axes[(axis + 2) % 3]) * size};
 
                 std::vector<Vec2> corners;
-                for (const auto& [x, y] : {Vec2{kPlaneStart, kPlaneStart}, Vec2{kPlaneEnd, kPlaneStart}, Vec2{kPlaneEnd, kPlaneEnd},
-                                           Vec2{kPlaneStart, kPlaneEnd}})
+                const float start{style.planeStart};
+                const float end{style.planeEnd};
+                for (const auto& [x, y] : {Vec2{start, start}, Vec2{end, start}, Vec2{end, end}, Vec2{start, end}})
                     if (const auto corner{view.Project(center + u * x + v * y)})
                         corners.push_back(*corner);
                 return corners.size() == 4 ? corners : std::vector<Vec2>{};
@@ -180,7 +172,6 @@ namespace kxui
     }
 
     Gizmo::Gizmo() : mSize{320.f, 240.f},
-                     mHandleSize(96.f),
                      mMode(GizmoMode::Move),
                      mSpace(GizmoSpace::World),
                      mHoveredHandle(Handle::None)
@@ -373,13 +364,15 @@ namespace kxui
         if (!screenCenter)
             return std::nullopt;
 
+        const auto          style{GetGizmoStyle()};
         details::GizmoFrame frame{
             .view = *view,
             .center = mTransform->position,
             .screenCenter = *screenCenter,
             .axes = {details::kUnitAxes[0], details::kUnitAxes[1], details::kUnitAxes[2]},
             .toCamera = view->GetDirectionToCamera(mTransform->position),
-            .size = view->GetUnitLength(mTransform->position) * mHandleSize
+            .size = view->GetUnitLength(mTransform->position) * style.handleSize,
+            .style = style
         };
         if (mSpace == GizmoSpace::Local || mMode == GizmoMode::Scale)
             for (auto& axis : frame.axes)
@@ -393,9 +386,12 @@ namespace kxui
         if (!frame)
             return Handle::None;
 
-        Handle     best{Handle::None};
-        float      bestDistance{details::kPickDistance};
-        const auto offer{[&best, &bestDistance](Handle handle, float distance)
+        const auto& style{frame->style};
+        const float headSize{mMode == GizmoMode::Move ? style.arrowWidth : mMode == GizmoMode::Scale ? style.boxSize : 0.f};
+        Handle      best{Handle::None};
+        // Large handles can be hit everywhere.
+        float       bestDistance{std::max({details::kPickDistance, style.lineWidth / 2.f, headSize / 2.f})};
+        const auto  offer{[&best, &bestDistance](Handle handle, float distance)
         {
             if (distance > bestDistance)
                 return;
@@ -412,18 +408,18 @@ namespace kxui
                     if (points[i - 1] && points[i])
                         offer(handle, details::distance_to_segment(position, *points[i - 1], *points[i]));
             }};
-            offerRing(Handle::Center, frame->GetRing(frame->toCamera, frame->size * details::kViewRingScale, true));
+            offerRing(Handle::Center, frame->GetRing(frame->toCamera, frame->size * style.viewRingScale, true));
             for (const auto handle : {Handle::X, Handle::Y, Handle::Z})
                 offerRing(handle, frame->GetRing(frame->axes[get_axis(handle)], frame->size, false));
             return best;
         }
 
-        if (details::distance_between(position, frame->screenCenter) <= details::kCenterRadius + 2.f)
+        if (details::distance_between(position, frame->screenCenter) <= style.centerRadius + 2.f)
             return Handle::Center;
         for (const auto handle : {Handle::X, Handle::Y, Handle::Z})
         {
             const Vec3 axis{frame->axes[get_axis(handle)] * frame->size};
-            const auto from{frame->view.Project(frame->center + axis * details::kAxisStart)};
+            const auto from{frame->view.Project(frame->center + axis * style.axisStart)};
             const auto to{frame->view.Project(frame->center + axis)};
             if (from && to && frame->GetAxisOpacity(get_axis(handle)) > 0.f)
                 offer(handle, details::distance_to_segment(position, *from, *to));
@@ -492,7 +488,7 @@ namespace kxui
         if (mMode == GizmoMode::Rotate)
         {
             const bool  center{handle == Handle::Center};
-            const float radius{frame.size * (center ? details::kViewRingScale : 1.f)};
+            const float radius{frame.size * (center ? frame.style.viewRingScale : 1.f)};
             const auto  ring{frame.GetRing(mDrag.normal, radius, center)};
             const auto  points{details::project_all(frame.view, ring)};
             float       closest{std::numeric_limits<float>::max()};
@@ -595,7 +591,7 @@ namespace kxui
         if (mDrag.tangent)
         {
             const Vec2 moved{position - mDrag.pointerStart};
-            mDrag.angle = (moved.x * mDrag.tangent->x + moved.y * mDrag.tangent->y) / mHandleSize;
+            mDrag.angle = (moved.x * mDrag.tangent->x + moved.y * mDrag.tangent->y) / frame.style.handleSize;
         }
         else
         {
@@ -622,7 +618,7 @@ namespace kxui
         {
             // Right and up make it larger.
             const Vec2 moved{position - mDrag.pointerStart};
-            mDrag.factor = std::max(details::kMinScaleFactor, 1.f + (moved.x - moved.y) / mHandleSize);
+            mDrag.factor = std::max(details::kMinScaleFactor, 1.f + (moved.x - moved.y) / frame.style.handleSize);
             if (mSnap.scale > 0.f)
                 mDrag.factor = std::max(mSnap.scale, details::snap(mDrag.factor, mSnap.scale));
             scale = scale * mDrag.factor;
@@ -686,11 +682,20 @@ namespace kxui
             onChange(transform);
     }
 
-    Color Gizmo::GetHandleColor(Handle handle) const
+    GizmoStyle Gizmo::GetGizmoStyle() const
+    {
+        const auto theme{GetTheme()};
+        auto       style{theme.modules.Get<GizmoStyle>()};
+        style.handleSize = mHandleSize.value_or(style.handleSize);
+        style.colors = mColors.value_or(style.colors);
+        return style;
+    }
+
+    Color Gizmo::GetHandleColor(Handle handle, const GizmoColors& colors) const
     {
         if (handle == (IsDragging() ? mDrag.handle : mHoveredHandle))
-            return mColors.highlight;
-        return handle == Handle::Center ? mColors.center : mColors.axes[get_axis(handle)];
+            return colors.highlight;
+        return handle == Handle::Center ? colors.center : colors.axes[get_axis(handle)];
     }
 
     void Gizmo::PaintContent(Painter& painter) const
@@ -713,17 +718,18 @@ namespace kxui
             PaintCenter(painter, *frame);
         }
         if (IsDragging())
-            PaintReadout(painter);
+            PaintReadout(painter, frame->style);
         painter.PopClip();
     }
 
     void Gizmo::PaintAxes(Painter& painter, const details::GizmoFrame& frame) const
     {
+        const auto& style{frame.style};
         // Shows how far the object has been moved.
         if (const auto start{frame.view.Project(mDrag.start.position)}; mMode == GizmoMode::Move && IsDragging() && start)
         {
-            painter.DrawLine(*start, frame.screenCenter, 1.f, details::fade(mColors.center, 0.6f));
-            details::fill_circle(painter, *start, 3.f, mColors.center);
+            painter.DrawLine(*start, frame.screenCenter, 1.f, details::fade(style.colors.center, 0.6f));
+            details::fill_circle(painter, *start, 3.f, style.colors.center);
         }
 
         // From back to front.
@@ -734,8 +740,8 @@ namespace kxui
             const size_t index{get_axis(handle)};
             const bool   scaled{mDrag.handle == handle || mDrag.handle == Handle::Center};
             const Vec3   axis{frame.axes[index] * (frame.size * (mMode == GizmoMode::Scale && scaled ? mDrag.factor : 1.f))};
-            const Color  color{details::fade(GetHandleColor(handle), frame.GetAxisOpacity(index))};
-            const auto   from{frame.view.Project(frame.center + axis * details::kAxisStart)};
+            const Color  color{details::fade(GetHandleColor(handle, style.colors), frame.GetAxisOpacity(index))};
+            const auto   from{frame.view.Project(frame.center + axis * style.axisStart)};
             const auto   to{frame.view.Project(frame.center + axis)};
             if (!from || !to || color.a == 0)
                 continue;
@@ -747,24 +753,26 @@ namespace kxui
             const Vec2 side{-direction.y, direction.x};
             if (mMode == GizmoMode::Scale)
             {
-                const Vec2 along{direction * (details::kBoxSize / 2.f)};
-                const Vec2 across{side * (details::kBoxSize / 2.f)};
+                const Vec2 along{direction * (style.boxSize / 2.f)};
+                const Vec2 across{side * (style.boxSize / 2.f)};
                 const Vec2 box[]{*to - along - across, *to + along - across, *to + along + across, *to - along + across};
-                painter.DrawLine(*from, *to - along, details::kLineWidth, color);
+                painter.DrawLine(*from, *to - along, style.lineWidth, color);
                 painter.FillPolygon(box, color);
                 continue;
             }
-            const float arrow{std::min(details::kArrowLength, distance)};
+            const float arrow{std::min(style.arrowLength, distance)};
             const Vec2  base{*to - direction * arrow};
-            const Vec2  head[]{*to, base + side * details::kArrowHalfWidth, base - side * details::kArrowHalfWidth};
+            const Vec2  half{side * (style.arrowWidth / 2.f)};
+            const Vec2  head[]{*to, base + half, base - half};
             if (arrow < distance)
-                painter.DrawLine(*from, base, details::kLineWidth, color);
+                painter.DrawLine(*from, base, style.lineWidth, color);
             painter.FillPolygon(head, color);
         }
     }
 
     void Gizmo::PaintPlanes(Painter& painter, const details::GizmoFrame& frame) const
     {
+        const auto& style{frame.style};
         for (const auto handle : {Handle::PlaneX, Handle::PlaneY, Handle::PlaneZ})
         {
             const size_t axis{get_axis(handle)};
@@ -773,30 +781,31 @@ namespace kxui
             if (corners.empty() || opacity <= 0.f)
                 continue;
 
-            const Color color{details::fade(GetHandleColor(handle), opacity)};
-            painter.FillPolygon(corners, details::fade(color, 0.4f));
+            const Color color{details::fade(GetHandleColor(handle, style.colors), opacity)};
+            painter.FillPolygon(corners, details::fade(color, style.planeOpacity));
             for (size_t i{}; i < corners.size(); ++i)
-                painter.DrawLine(corners[i], corners[(i + 1) % corners.size()], 1.5f, color);
+                painter.DrawLine(corners[i], corners[(i + 1) % corners.size()], style.outlineWidth, color);
         }
     }
 
     void Gizmo::PaintCenter(Painter& painter, const details::GizmoFrame& frame) const
     {
-        const Color color{GetHandleColor(Handle::Center)};
+        const Color color{GetHandleColor(Handle::Center, frame.style.colors)};
         if (mMode == GizmoMode::Move)
         {
-            details::fill_circle(painter, frame.screenCenter, details::kCenterRadius, color);
+            details::fill_circle(painter, frame.screenCenter, frame.style.centerRadius, color);
             return;
         }
-        constexpr float kHalf{details::kCenterRadius - 1.f};
+        const float half{frame.style.centerRadius - 1.f};
         const auto [x, y]{frame.screenCenter};
-        const Vec2 box[]{{x - kHalf, y - kHalf}, {x + kHalf, y - kHalf}, {x + kHalf, y + kHalf}, {x - kHalf, y + kHalf}};
+        const Vec2 box[]{{x - half, y - half}, {x + half, y - half}, {x + half, y + half}, {x - half, y + half}};
         painter.FillPolygon(box, color);
     }
 
     void Gizmo::PaintRings(Painter& painter, const details::GizmoFrame& frame) const
     {
-        const float viewRadius{frame.size * details::kViewRingScale};
+        const auto& style{frame.style};
+        const float viewRadius{frame.size * style.viewRingScale};
         if (IsDragging())
         {
             // The slice between where the ring was grabbed and where it is now.
@@ -814,30 +823,27 @@ namespace kxui
                     slice.push_back(*point);
             }
 
-            const Color color{GetHandleColor(mDrag.handle)};
-            painter.FillPolygon(slice, details::fade(color, 0.3f));
+            const Color color{GetHandleColor(mDrag.handle, style.colors)};
+            painter.FillPolygon(slice, details::fade(color, style.sliceOpacity));
             details::draw_path(painter, details::project_all(frame.view, frame.GetRing(mDrag.normal, radius, true)),
-                               details::kLineWidth, color);
+                               style.lineWidth, color);
             if (slice.size() > 2)
             {
-                painter.DrawLine(slice[0], slice[1], 1.5f, color);
-                painter.DrawLine(slice[0], slice.back(), 1.5f, color);
+                painter.DrawLine(slice[0], slice[1], style.outlineWidth, color);
+                painter.DrawLine(slice[0], slice.back(), style.outlineWidth, color);
             }
             return;
         }
 
         details::draw_path(painter, details::project_all(frame.view, frame.GetRing(frame.toCamera, viewRadius, true)),
-                           details::kLineWidth - 1.f, GetHandleColor(Handle::Center));
+                           style.viewRingWidth, GetHandleColor(Handle::Center, style.colors));
         for (const auto handle : {Handle::X, Handle::Y, Handle::Z})
             details::draw_path(painter, details::project_all(frame.view, frame.GetRing(frame.axes[get_axis(handle)], frame.size, false)),
-                               details::kLineWidth, GetHandleColor(handle));
+                               style.lineWidth, GetHandleColor(handle, style.colors));
     }
 
-    void Gizmo::PaintReadout(Painter& painter) const
+    void Gizmo::PaintReadout(Painter& painter, const GizmoStyle& style) const
     {
-        constexpr Vec2 kPointerOffset{18.f, 18.f};
-        constexpr auto kPadding{Edges::symmetric(8.f, 4.f)};
-
         std::string text;
         switch (mMode)
         {
@@ -863,14 +869,16 @@ namespace kxui
 
         const auto& theme{painter.GetTheme()};
         const auto& bounds{GetBounds()};
-        const float fontSize{theme.fontSize * 0.875f};
-        const Vec2  size{GetLayoutContext().MeasureText(text, fontSize) + kPadding.Size()};
-        const Vec2  wanted{mDrag.pointer + kPointerOffset};
+        const float fontSize{theme.fontSize * style.readoutFontScale};
+        const Vec2  size{GetLayoutContext().MeasureText(text, fontSize) + style.readoutPadding.Size()};
+        const Vec2  wanted{mDrag.pointer + style.readoutOffset};
         const Vec2  position{
             std::max(bounds.x, std::min(wanted.x, bounds.x + bounds.width - size.x)),
             std::max(bounds.y, std::min(wanted.y, bounds.y + bounds.height - size.y))
         };
-        painter.FillRect({position.x, position.y, size.x, size.y}, theme.popup, theme.fieldRadius);
-        painter.DrawString(position + Vec2{kPadding.left, kPadding.top}, text, fontSize, theme.text);
+        painter.FillRect({position.x, position.y, size.x, size.y}, style.readoutBackground.value_or(theme.popup),
+                         theme.fieldRadius);
+        painter.DrawString(position + Vec2{style.readoutPadding.left, style.readoutPadding.top}, text, fontSize,
+                           style.readoutText.value_or(theme.text));
     }
 }

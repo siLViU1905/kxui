@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "kxui/nodes/NodeGraph.h"
+#include "kxui/nodes/NodeStyle.h"
 #include "kxui/widgets/Control.h"
 
 namespace kxui

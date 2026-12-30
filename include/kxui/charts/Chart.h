@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "kxui/charts/ChartData.h"
+#include "kxui/charts/ChartStyle.h"
 #include "kxui/widgets/Control.h"
 
 namespace kxui
@@ -91,8 +92,8 @@ namespace kxui
         {
             ChartRange x;
             ChartRange y;
-            // In units of x, for the bars of all series at the same value.
-            double     barWidth{};
+            // Between the closest bars, in units of x. Bars of all series at the same value share it.
+            double     barDistance{};
         };
 
         const Extent& GetExtent() const;
