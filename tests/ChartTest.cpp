@@ -298,3 +298,32 @@ TEST_F(ChartTest, DrawsManyPointsWithFewVertices)
         EXPECT_GT(mContext->GetDrawData().vertices.size(), 2000u);
     }
 }
+
+TEST_F(ChartTest, StylesChangeTheSpaceAndTheColors)
+{
+    constexpr kxui::Color kGreen{46, 160, 90};
+    constexpr kxui::Color kViolet{150, 60, 200};
+    const auto            count{[this](kxui::Color color)
+    {
+        return std::ranges::count(mContext->GetDrawData().vertices, color, &kxui::DrawVertex::color);
+    }};
+    const auto before{mChart->GetPlotArea()};
+    mChart->SetStyle([=](kxui::Theme& theme)
+    {
+        auto& style{theme.modules.Get<kxui::ChartStyle>()};
+        style.padding = 32.f;
+        style.seriesColors = {kGreen};
+        style.background = kViolet;
+    });
+    mContext->Update();
+    const auto after{mChart->GetPlotArea()};
+    EXPECT_FLOAT_EQ(after.x, before.x + 20.f);
+    EXPECT_FLOAT_EQ(after.width, before.width - 40.f);
+    EXPECT_GT(count(kGreen), 0);
+    EXPECT_GT(count(kViolet), 0);
+
+    mChart->SetStyle({});
+    mContext->Update();
+    EXPECT_EQ(mChart->GetPlotArea(), before);
+    EXPECT_EQ(count(kGreen), 0);
+}

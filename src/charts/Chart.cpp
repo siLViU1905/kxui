@@ -18,23 +18,13 @@ namespace kxui
     {
         constexpr float  kChartHeight{280.f};
         constexpr float  kChartWidth{480.f};
-        // Relative to the font size of the theme.
-        constexpr float  kChartFont{0.8125f};
-        constexpr float  kPadding{12.f};
-        constexpr float  kLabelGap{8.f};
         // The space for labels grows in steps, so that the plot does not jitter while the view moves.
         constexpr float  kLabelStep{12.f};
         constexpr float  kMinTickDistance{80.f};
         constexpr float  kMinCategoryDistance{24.f};
-        constexpr float  kSwatchWidth{14.f};
-        constexpr float  kSwatchGap{6.f};
-        constexpr float  kLegendGap{18.f};
-        constexpr float  kPointRadius{4.f};
         constexpr float  kDragDistance{4.f};
         constexpr float  kPanStep{40.f};
         constexpr double kZoomStep{1.15};
-        // The share of the space between two values that bars take.
-        constexpr double kBarShare{0.7};
         // The free space above and below the data.
         constexpr double kMargin{0.05};
 
@@ -133,6 +123,12 @@ namespace kxui
         static bool is_dark(Color color)
         {
             return color.r * 299 + color.g * 587 + color.b * 114 < 128 * 1000;
+        }
+
+        // Where a line around this position starts, on whole units so that it stays sharp.
+        static float align_line(float position, float width)
+        {
+            return std::round(position - (width - 1.f) / 2.f);
         }
 
         static Rect make_area(Vec2 a, Vec2 b)
@@ -359,7 +355,7 @@ namespace kxui
                     distance = std::min(distance, positions[i] - positions[i - 1]);
             if (distance == kInfinity)
                 distance = 1.;
-            extent.barWidth = distance * details::kBarShare;
+            extent.barDistance = distance;
             x.min = std::min(x.min, positions.front() - distance / 2.);
             x.max = std::max(x.max, positions.back() + distance / 2.);
             y.min = std::min(y.min, 0.);
@@ -390,9 +386,10 @@ namespace kxui
     details::ChartFrame Chart::CreateFrame() const
     {
         const auto          layout{GetLayoutContext()};
-        const Rect          area{GetBounds().Inset(Edges::all(details::kPadding))};
+        const auto&         style{layout.GetTheme().modules.Get<ChartStyle>()};
+        const Rect          area{GetBounds().Inset(Edges::all(style.padding))};
         details::ChartFrame frame;
-        frame.fontSize = layout.GetTheme().fontSize * details::kChartFont;
+        frame.fontSize = layout.GetTheme().fontSize * style.fontScale;
         frame.lineHeight = layout.MeasureText("", frame.fontSize).y;
         const auto getWidth{[&](std::string_view text) { return layout.MeasureText(text, frame.fontSize).x; }};
 
@@ -402,18 +399,18 @@ namespace kxui
             Vec2 position{area.x, top};
             for (size_t i{}; i < mSeries.size(); ++i)
             {
-                const float width{details::kSwatchWidth + details::kSwatchGap + getWidth(mSeries[i].name)};
+                const float width{style.swatchWidth + style.swatchGap + getWidth(mSeries[i].name)};
                 if (position.x > area.x && position.x + width > area.x + area.width)
                     position = {area.x, position.y + frame.lineHeight + 4.f};
                 frame.legend.push_back({i, {position.x, position.y, width, frame.lineHeight}});
-                position.x += width + details::kLegendGap;
+                position.x += width + style.legendGap;
             }
-            top = position.y + frame.lineHeight + details::kPadding;
+            top = position.y + frame.lineHeight + style.padding;
         }
         if (!mYAxis.title.empty())
         {
             frame.yTitle = {area.x, top};
-            top += frame.lineHeight + details::kLabelGap;
+            top += frame.lineHeight + style.labelGap;
         }
         else
             // Half of the label at the top reaches over the plot.
@@ -426,7 +423,7 @@ namespace kxui
             frame.xTitle.y = bottom;
             bottom -= 4.f;
         }
-        bottom -= frame.lineHeight + details::kLabelGap;
+        bottom -= frame.lineHeight + style.labelGap;
 
         frame.plot = {area.x, top, area.width, bottom - top};
         if (frame.IsEmpty())
@@ -445,7 +442,7 @@ namespace kxui
             labelWidth = std::max(labelWidth, width);
             frame.yTicks.push_back({value, std::move(text), width});
         }
-        labelWidth = std::ceil(labelWidth / details::kLabelStep) * details::kLabelStep + details::kLabelGap;
+        labelWidth = std::ceil(labelWidth / details::kLabelStep) * details::kLabelStep + style.labelGap;
         frame.plot.x += labelWidth;
         frame.plot.width -= labelWidth;
         if (frame.IsEmpty())
@@ -481,7 +478,7 @@ namespace kxui
                 widest = std::max(widest, width);
                 frame.xTicks.push_back({value, std::move(text), width});
             }
-            if (frame.xTicks.size() < 2 || widest + details::kPadding <= xStep / frame.x.GetPixelSize())
+            if (frame.xTicks.size() < 2 || widest + style.padding <= xStep / frame.x.GetPixelSize())
                 return frame;
             xStep = details::get_nice_step(xStep * 1.1);
         }
@@ -745,18 +742,26 @@ namespace kxui
 
     Color Chart::GetSeriesColor(size_t series, const Theme& theme) const
     {
-        const auto& colors{details::is_dark(theme.field) ? details::kDarkColors : details::kLightColors};
-        return mSeries[series].color.value_or(colors[series % colors.size()]);
+        if (mSeries[series].color)
+            return *mSeries[series].color;
+
+        const auto& style{theme.modules.Get<ChartStyle>()};
+        if (!style.seriesColors.empty())
+            return style.seriesColors[series % style.seriesColors.size()];
+        const bool  dark{details::is_dark(style.background.value_or(theme.field))};
+        const auto& colors{dark ? details::kDarkColors : details::kLightColors};
+        return colors[series % colors.size()];
     }
 
     void Chart::PaintContent(Painter& painter) const
     {
         const auto& theme{painter.GetTheme()};
+        const auto& style{theme.modules.Get<ChartStyle>()};
         const auto  frame{CreateFrame()};
 
         PaintFocusRing(painter, GetBounds(), theme.fieldRadius);
         painter.PushClip(GetBounds());
-        painter.FillRect(GetBounds(), theme.field, theme.fieldRadius);
+        painter.FillRect(GetBounds(), style.background.value_or(theme.field), theme.fieldRadius);
         PaintLegend(painter, frame);
         if (!frame.IsEmpty())
         {
@@ -772,11 +777,12 @@ namespace kxui
                     area = {frame.plot.x, area.y, frame.plot.width, area.height};
                 if (!CanZoom(ChartZoom::Y))
                     area = {area.x, frame.plot.y, area.width, frame.plot.height};
-                painter.FillRect(area, details::fade(theme.accent, 0.16f));
+                const Color color{style.selectionArea.value_or(theme.accent)};
+                painter.FillRect(area, details::fade(color, 0.16f));
                 const std::array<Vec2, 4> outline{{
                     area.Position(), {area.x + area.width, area.y}, area.Position() + area.Size(), {area.x, area.y + area.height}
                 }};
-                painter.DrawPolyline(outline, 1.f, theme.accent, true);
+                painter.DrawPolyline(outline, 1.f, color, true);
             }
             painter.PopClip();
             if (hoveredX)
@@ -788,15 +794,16 @@ namespace kxui
     void Chart::PaintLegend(Painter& painter, const details::ChartFrame& frame) const
     {
         const auto& theme{painter.GetTheme()};
+        const auto& style{theme.modules.Get<ChartStyle>()};
         for (const auto& [index, bounds] : frame.legend)
         {
             const auto& series{mSeries[index]};
             const float opacity{series.visible ? 1.f : theme.disabledOpacity};
             const float height{series.kind == ChartKind::Bars ? 10.f : 3.f};
-            painter.FillRect({bounds.x, bounds.y + (bounds.height - height) / 2.f, details::kSwatchWidth, height},
+            painter.FillRect({bounds.x, bounds.y + (bounds.height - height) / 2.f, style.swatchWidth, height},
                              details::fade(GetSeriesColor(index, theme), opacity), 2.f);
-            const auto& color{mHoveredItem == index ? theme.focusRing : theme.text};
-            painter.DrawString({bounds.x + details::kSwatchWidth + details::kSwatchGap, bounds.y}, series.name, frame.fontSize,
+            const Color color{mHoveredItem == index ? theme.focusRing : style.title.value_or(theme.text)};
+            painter.DrawString({bounds.x + style.swatchWidth + style.swatchGap, bounds.y}, series.name, frame.fontSize,
                                details::fade(color, opacity));
         }
     }
@@ -804,17 +811,22 @@ namespace kxui
     void Chart::PaintAxes(Painter& painter, const details::ChartFrame& frame) const
     {
         const auto&  theme{painter.GetTheme()};
+        const auto&  style{theme.modules.Get<ChartStyle>()};
         const auto&  plot{frame.plot};
-        const Color  grid{mix(theme.field, theme.text, 0.1f)};
-        const Color  axis{mix(theme.field, theme.text, 0.35f)};
-        const double bottom{plot.y + plot.height};
+        const Color  background{style.background.value_or(theme.field)};
+        const Color  grid{style.grid.value_or(mix(background, theme.text, 0.1f))};
+        const Color  axis{style.axis.value_or(mix(background, theme.text, 0.35f))};
+        const Color  label{style.label.value_or(theme.placeholder)};
+        const Color  title{style.title.value_or(theme.text)};
+        const float  bottom{plot.y + plot.height};
 
-        for (const auto& [value, text, width] : frame.yTicks)
+        for (const auto& [value, text, textWidth] : frame.yTicks)
         {
             const auto y{static_cast<float>(frame.y.ToScreen(value))};
-            painter.FillRect({plot.x, std::round(y), plot.width, 1.f}, value == 0. ? axis : grid);
-            painter.DrawString({plot.x - details::kLabelGap - width, y - frame.lineHeight / 2.f}, text, frame.fontSize,
-                               theme.placeholder);
+            const bool  zero{value == 0.};
+            const float width{zero ? style.axisLineWidth : style.gridLineWidth};
+            painter.FillRect({plot.x, details::align_line(y, width), plot.width, width}, zero ? axis : grid);
+            painter.DrawString({plot.x - style.labelGap - textWidth, y - frame.lineHeight / 2.f}, text, frame.fontSize, label);
         }
 
         const auto& bounds{GetBounds()};
@@ -824,20 +836,20 @@ namespace kxui
             const auto x{static_cast<float>(frame.x.ToScreen(value))};
             // Categories stand on their own, without a position on a scale.
             if (mXAxis.categories.empty())
-                painter.FillRect({std::round(x), plot.y, 1.f, plot.height}, grid);
+                painter.FillRect({details::align_line(x, style.gridLineWidth), plot.y, style.gridLineWidth, plot.height}, grid);
             // The outer labels move inwards instead of over the edge.
             const float left{std::clamp(x - width / 2.f, bounds.x, std::max(bounds.x, bounds.x + bounds.width - width - 4.f))};
             if (left < free)
                 continue;
-            painter.DrawString({left, plot.y + plot.height + details::kLabelGap}, text, frame.fontSize, theme.placeholder);
+            painter.DrawString({left, plot.y + plot.height + style.labelGap}, text, frame.fontSize, label);
             free = left + width + 4.f;
         }
-        painter.FillRect({plot.x, static_cast<float>(std::round(bottom)), plot.width, 1.f}, axis);
+        painter.FillRect({plot.x, details::align_line(bottom, style.axisLineWidth), plot.width, style.axisLineWidth}, axis);
 
         if (!mXAxis.title.empty())
-            painter.DrawString(frame.xTitle, mXAxis.title, frame.fontSize, theme.text);
+            painter.DrawString(frame.xTitle, mXAxis.title, frame.fontSize, title);
         if (!mYAxis.title.empty())
-            painter.DrawString(frame.yTitle, mYAxis.title, frame.fontSize, theme.text);
+            painter.DrawString(frame.yTitle, mYAxis.title, frame.fontSize, title);
     }
 
     void Chart::PaintBars(Painter& painter, const details::ChartFrame& frame, std::optional<double> hoveredX) const
@@ -846,6 +858,7 @@ namespace kxui
         constexpr double kMinGapWidth{6.};
 
         const auto& theme{painter.GetTheme()};
+        const auto& style{theme.modules.Get<ChartStyle>()};
         const auto  count{std::ranges::count_if(mSeries, [](const ChartSeries& series)
         {
             return series.visible && series.kind == ChartKind::Bars && !series.points.empty();
@@ -858,9 +871,10 @@ namespace kxui
         const double plotTop{frame.plot.y};
         const double plotBottom{plotTop + frame.plot.height};
         const double pixel{frame.x.GetPixelSize()};
-        const double total{GetExtent().barWidth / pixel};
+        const double group{GetExtent().barDistance * std::clamp(style.barShare, 0.f, 1.f)};
+        const double total{group / pixel};
         const double width{total / static_cast<double>(count)};
-        const double gap{width > kMinGapWidth ? 1. : 0.};
+        const double gap{width > kMinGapWidth ? std::min(style.barGap / 2., width / 4.) : 0.};
         const double zero{std::clamp(frame.y.ToScreen(0.), plotTop, plotBottom)};
 
         size_t slot{};
@@ -872,7 +886,7 @@ namespace kxui
 
             const Color  color{GetSeriesColor(i, theme)};
             const double offset{static_cast<double>(slot++) * width - total / 2.};
-            const double reach{GetExtent().barWidth / 2.};
+            const double reach{group / 2.};
             // Bars that share a column of pixels are drawn as one.
             std::optional<Rect> pending;
             const auto          flush{[&painter, &pending, color]
@@ -1008,16 +1022,18 @@ namespace kxui
         };
 
         constexpr float kSwatch{8.f};
-        constexpr float kDistance{12.f};
+        constexpr float kColumnGap{12.f};
 
         const auto& theme{painter.GetTheme()};
+        const auto& style{theme.modules.Get<ChartStyle>()};
         const auto  layout{GetLayoutContext()};
         const auto  getWidth{[&](std::string_view text) { return layout.MeasureText(text, frame.fontSize).x; }};
         const auto  screenX{static_cast<float>(frame.x.ToScreen(x))};
 
         // The line goes below all points.
         if (std::ranges::any_of(mSeries, [](const ChartSeries& series) { return series.visible && series.kind == ChartKind::Line; }))
-            painter.FillRect({std::round(screenX), frame.plot.y, 1.f, frame.plot.height}, details::fade(theme.text, 0.35f));
+            painter.FillRect({std::round(screenX), frame.plot.y, 1.f, frame.plot.height},
+                             style.marker.value_or(details::fade(theme.text, 0.35f)));
 
         const auto       title{details::describe_x(mXAxis, frame.x, x)};
         std::vector<Row> rows;
@@ -1036,8 +1052,8 @@ namespace kxui
             };
             if (series.kind == ChartKind::Line && frame.plot.Inset(Edges::all(-1.f)).Contains(position))
             {
-                painter.FillCircle(position, details::kPointRadius + 2.f, theme.field);
-                painter.FillCircle(position, details::kPointRadius, color);
+                painter.FillCircle(position, style.pointRadius + 2.f, style.background.value_or(theme.field));
+                painter.FillCircle(position, style.pointRadius, color);
             }
 
             auto        value{details::describe_y(mYAxis, frame.y, point->y)};
@@ -1047,32 +1063,34 @@ namespace kxui
             valueWidth = std::max(valueWidth, width);
         }
 
-        const float rowWidth{kSwatch + details::kSwatchGap + nameWidth + (nameWidth > 0.f ? kDistance : 0.f) + valueWidth};
+        const float rowWidth{kSwatch + style.swatchGap + nameWidth + (nameWidth > 0.f ? kColumnGap : 0.f) + valueWidth};
         const float rowHeight{frame.lineHeight + 2.f};
         const Vec2  size{
-            std::max(getWidth(title), rowWidth) + 20.f, rowHeight * static_cast<float>(rows.size() + 1) + 14.f
+            std::max(getWidth(title), rowWidth) + style.tooltipPadding.left + style.tooltipPadding.right,
+            rowHeight * static_cast<float>(rows.size() + 1) + style.tooltipPadding.top + style.tooltipPadding.bottom
         };
         // On the other side of the pointer when there is no space, and never outside of the widget.
         const auto& bounds{GetBounds()};
-        float       left{screenX + kDistance};
+        float       left{screenX + style.tooltipDistance};
         if (left + size.x > bounds.x + bounds.width - 4.f)
-            left = screenX - kDistance - size.x;
+            left = screenX - style.tooltipDistance - size.x;
         const Rect box{
             std::max(left, bounds.x + 4.f),
             std::clamp(mPointer->y - size.y / 2.f, bounds.y + 4.f, std::max(bounds.y + 4.f, bounds.y + bounds.height - size.y - 4.f)),
             size.x, size.y
         };
-        painter.FillRect(box.Inset(Edges::all(-1.f)), theme.popupBorder, theme.fieldRadius + 1.f);
-        painter.FillRect(box, theme.popup, theme.fieldRadius);
+        painter.FillRect(box.Inset(Edges::all(-1.f)), style.tooltipBorder.value_or(theme.popupBorder), theme.fieldRadius + 1.f);
+        painter.FillRect(box, style.tooltipBackground.value_or(theme.popup), theme.fieldRadius);
 
-        Vec2 position{box.x + 10.f, box.y + 7.f};
+        Vec2 position{box.x + style.tooltipPadding.left, box.y + style.tooltipPadding.top};
         painter.DrawString(position, title, frame.fontSize, theme.placeholder);
         for (const auto& row : rows)
         {
             position.y += rowHeight;
             painter.FillRect({position.x, position.y + (frame.lineHeight - kSwatch) / 2.f, kSwatch, kSwatch}, row.color, 2.f);
-            painter.DrawString({position.x + kSwatch + details::kSwatchGap, position.y}, row.name, frame.fontSize, theme.text);
-            painter.DrawString({box.x + box.width - 10.f - row.valueWidth, position.y}, row.value, frame.fontSize, theme.text);
+            painter.DrawString({position.x + kSwatch + style.swatchGap, position.y}, row.name, frame.fontSize, theme.text);
+            painter.DrawString({box.x + box.width - style.tooltipPadding.right - row.valueWidth, position.y}, row.value,
+                               frame.fontSize, theme.text);
         }
     }
 }

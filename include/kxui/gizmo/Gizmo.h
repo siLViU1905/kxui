@@ -5,6 +5,7 @@
 #include <functional>
 #include <optional>
 
+#include "kxui/gizmo/GizmoStyle.h"
 #include "kxui/gizmo/Math.h"
 #include "kxui/widgets/Widget.h"
 
@@ -51,15 +52,6 @@ namespace kxui
         constexpr bool operator==(const GizmoSnap&) const = default;
     };
 
-    struct GizmoColors
-    {
-        // For the X, Y and Z axis.
-        std::array<Color, 3> axes{{{236, 82, 92}, {122, 196, 80}, {78, 142, 250}}};
-        Color                center{226, 229, 236};
-        // The handle under the pointer or being dragged.
-        Color                highlight{255, 200, 64};
-    };
-
     // Handles for moving, rotating and scaling an object in a 3D view. The widget covers the view that the host draws its
     // scene in, and the camera fills its bounds. The pointer only belongs to the widget while it is over a handle, so the
     // host can use everything else. Escape cancels a drag.
@@ -89,8 +81,9 @@ namespace kxui
         void SetTexture(std::optional<TextureId> texture);
         // The size that the widget asks for. It can still grow.
         void SetSize(Vec2 size);
-        // The length of an axis on the screen.
+        // The length of an axis on the screen, instead of GizmoStyle::handleSize.
         void SetHandleSize(float size);
+        // Replaces GizmoStyle::colors.
         void SetColors(const GizmoColors& colors);
 
         // Called on every change while the user drags, and with the original transform when the drag is cancelled.
@@ -168,8 +161,10 @@ namespace kxui
         static size_t get_axis(Handle handle);
 
         std::optional<details::GizmoFrame> CreateFrame() const;
-        Handle FindHandle(Vec2 position) const;
-        Color  GetHandleColor(Handle handle) const;
+        Handle     FindHandle(Vec2 position) const;
+        // The one of the theme, with what was set on this widget.
+        GizmoStyle GetGizmoStyle() const;
+        Color      GetHandleColor(Handle handle, const GizmoColors& colors) const;
 
         bool BeginDrag(const details::GizmoFrame& frame, Handle handle, Vec2 position);
         // Each returns nothing while the pointer is where no sensible result exists, like above the horizon.
@@ -183,20 +178,20 @@ namespace kxui
         void PaintPlanes(Painter& painter, const details::GizmoFrame& frame) const;
         void PaintCenter(Painter& painter, const details::GizmoFrame& frame) const;
         void PaintRings(Painter& painter, const details::GizmoFrame& frame) const;
-        void PaintReadout(Painter& painter) const;
+        void PaintReadout(Painter& painter, const GizmoStyle& style) const;
 
-        GizmoCamera              mCamera;
-        std::optional<Transform> mTransform;
-        std::optional<TextureId> mTexture;
-        GizmoColors              mColors;
-        GizmoSnap                mSnap;
-        Drag                     mDrag;
-        Vec2                     mSize;
-        float                    mHandleSize;
-        GizmoMode                mMode;
-        GizmoSpace               mSpace;
-        Handle                   mHoveredHandle;
-        OnChange                 mOnChange;
-        OnFinish                 mOnFinish;
+        GizmoCamera                mCamera;
+        std::optional<Transform>   mTransform;
+        std::optional<TextureId>   mTexture;
+        std::optional<GizmoColors> mColors;
+        GizmoSnap                  mSnap;
+        Drag                       mDrag;
+        Vec2                       mSize;
+        std::optional<float>       mHandleSize;
+        GizmoMode                  mMode;
+        GizmoSpace                 mSpace;
+        Handle                     mHoveredHandle;
+        OnChange                   mOnChange;
+        OnFinish                   mOnFinish;
     };
 }

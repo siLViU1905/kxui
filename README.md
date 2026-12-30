@@ -256,6 +256,19 @@ if (const auto mono{(*context)->LoadFont("JetBrainsMono-Regular.ttf")})
 An empty color follows a general one. With the theme above, check boxes turn green, while sliders still use `accent`. Menus, dialogs and
 tooltips use the theme of the context, not the style of the widget that opens them.
 
+The libraries next to the core keep their styles in `Theme::modules`, where the type selects the style: `NodeStyle`,
+`ChartStyle` or `GizmoStyle`, each in a header of that name. They work the same way, for the whole context or for one widget:
+
+```cpp
+theme.modules.Get<kxui::NodeStyle>().radius = 14.f;
+theme.modules.Get<kxui::GizmoStyle>().lineWidth = 5.f;
+(*context)->SetTheme(theme);
+
+kxui::chart().Style([](kxui::Theme& theme) { theme.modules.Get<kxui::ChartStyle>().barShare = 0.9f; });
+```
+
+An application can store a style for its own widgets there too. Any type that can be copied and default constructed works.
+
 ### Drawing
 
 A widget of your own derives from `Widget`, or from `Control` to get hover, press and focus, and draws with the `Painter`.

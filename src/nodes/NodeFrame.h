@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "kxui/nodes/NodeGraph.h"
+#include "kxui/nodes/NodeStyle.h"
 #include "kxui/widgets/Widget.h"
 
 namespace kxui::details
@@ -54,6 +55,8 @@ namespace kxui::details
         // Empty or a single widget.
         std::vector<std::unique_ptr<Widget>> mContent;
         std::vector<float>                   mOutputWidths;
+        // Of the last layout, because the positions of the pins have to match it.
+        NodeStyle                            mStyle;
         float                                mLineHeight;
         bool                                 mSelected;
     };

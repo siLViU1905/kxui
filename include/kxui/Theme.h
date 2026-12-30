@@ -4,6 +4,7 @@
 
 #include "kxui/FontId.h"
 #include "kxui/Geometry.h"
+#include "kxui/ModuleStyles.h"
 
 namespace kxui
 {
@@ -248,5 +249,7 @@ namespace kxui
         TableStyle       table;
         ColorPickerStyle colorPicker;
         DockStyle        dock;
+        // NodeStyle, ChartStyle and GizmoStyle, which belong to libraries of their own.
+        ModuleStyles     modules;
     };
 }
