@@ -10,6 +10,7 @@
 
 #include "kxui/Core.h"
 #include "kxui/DrawData.h"
+#include "kxui/FontId.h"
 
 struct FT_LibraryRec_;
 struct FT_FaceRec_;
@@ -28,12 +29,6 @@ namespace kxui
     {
         float ascender{};
         float lineHeight{};
-    };
-
-    // Returned by Context::LoadFont.
-    enum class FontId : uint8_t
-    {
-        Default = 0
     };
 
     // Rasterizes glyphs the first time they are used and grows when it runs out of space.

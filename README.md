@@ -211,7 +211,14 @@ theme.scrollBar.width = 8.f;
 (*context)->SetTheme(theme);
 ```
 
-An empty color follows a general one. Here the check boxes turn green, while sliders still use `accent`. Menus, dialogs and
+`font` selects one of the loaded fonts for all text, here only inside of one field:
+
+```cpp
+if (const auto mono{(*context)->LoadFont("JetBrainsMono-Regular.ttf")})
+    editor.Style([font = *mono](kxui::Theme& theme) { theme.font = font; });
+```
+
+An empty color follows a general one. With the theme above, check boxes turn green, while sliders still use `accent`. Menus, dialogs and
 tooltips use the theme of the context, not the style of the widget that opens them.
 
 ### Grids

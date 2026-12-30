@@ -306,7 +306,7 @@ namespace kxui
         DrawPolyline(MakeCircle(center, radius), width, color, true);
     }
 
-    void Painter::DrawString(Vec2 position, std::string_view text, float fontSize, Color color, FontId font)
+    void Painter::DrawString(Vec2 position, std::string_view text, float fontSize, Color color, std::optional<FontId> font)
     {
         color = Fade(color);
         if (color.a == 0)
@@ -314,15 +314,16 @@ namespace kxui
 
         SelectTexture(TextureId::FontAtlas);
         position = ToTarget(position);
+        const FontId   usedFont{font.value_or(GetTheme().font)};
         const float    layerScale{GetLayerScale()};
         const float    scale{GetTarget().scale};
         const float    toLogical{1.f / scale};
         // Scaled text keeps the proportions it was measured with.
         const uint32_t layoutSize{details::to_pixel_size(fontSize, scale)};
         const uint32_t pixelSize{details::to_pixel_size(fontSize * layerScale, scale)};
-        const float    lineHeight{layerScale == 1.f ? std::round(mFont.GetMetrics(layoutSize, font).lineHeight)
-                                                    : mFont.GetMetrics(layoutSize, font).lineHeight * layerScale};
-        const auto     metrics{mFont.GetMetrics(pixelSize, font)};
+        const float    lineHeight{layerScale == 1.f ? std::round(mFont.GetMetrics(layoutSize, usedFont).lineHeight)
+                                                    : mFont.GetMetrics(layoutSize, usedFont).lineHeight * layerScale};
+        const auto     metrics{mFont.GetMetrics(pixelSize, usedFont)};
         const Vec2     origin{std::round(position.x * scale), std::round(position.y * scale + metrics.ascender)};
         const float    clipTop{mClips.back().y * scale};
         const float    clipBottom{(mClips.back().y + mClips.back().height) * scale};
@@ -340,7 +341,7 @@ namespace kxui
             if (pen.y - metrics.ascender > clipBottom)
                 return;
             const bool  above{pen.y - metrics.ascender + metrics.lineHeight < clipTop};
-            const auto  glyph{mFont.GetGlyph(codepoint, pixelSize, font)};
+            const auto  glyph{mFont.GetGlyph(codepoint, pixelSize, usedFont)};
             const auto& atlasRect{glyph.atlasRect};
             if (atlasRect.width > 0.f && !above)
             {
@@ -350,7 +351,7 @@ namespace kxui
                 AddQuad({corner.x, corner.y, atlasRect.width * toLogical, atlasRect.height * toLogical},
                         ToUv(atlasRect.Position()), ToUv(atlasRect.Position() + atlasRect.Size()), color);
             }
-            pen.x += pixelSize == layoutSize ? glyph.advance : mFont.GetGlyph(codepoint, layoutSize, font).advance * layerScale;
+            pen.x += pixelSize == layoutSize ? glyph.advance : mFont.GetGlyph(codepoint, layoutSize, usedFont).advance * layerScale;
         }
     }
 

@@ -2,7 +2,7 @@
 
 namespace kxui
 {
-    Label::Label(std::string text) : mText(std::move(text)), mFont(FontId::Default), mWrap(true)
+    Label::Label(std::string text) : mText(std::move(text)), mWrap(true)
     {
     }
 
@@ -33,7 +33,7 @@ namespace kxui
         InvalidateLayout();
     }
 
-    void Label::SetFont(FontId font)
+    void Label::SetFont(std::optional<FontId> font)
     {
         mFont = font;
         InvalidateLayout();

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -13,10 +14,11 @@ namespace kxui
     public:
         LayoutContext(FontAtlas& font, const Theme& theme, float scale);
 
-        Vec2         MeasureText(std::string_view text, float fontSize, FontId font = FontId::Default) const;
+        // Without a font, these use the one of the theme, like Painter::DrawString.
+        Vec2         MeasureText(std::string_view text, float fontSize, std::optional<FontId> font = {}) const;
         // Replaces spaces with line breaks where needed. Words that are too long overflow.
         std::string  WrapText(std::string_view text, float fontSize, float maxWidth,
-                              FontId font = FontId::Default) const;
+                              std::optional<FontId> font = {}) const;
         const Theme& GetTheme() const;
         LayoutContext WithTheme(const Theme& theme) const;
 

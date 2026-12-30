@@ -1169,6 +1169,51 @@ TEST_F(WidgetsTest, StylesChangeTheThemeOfASubtree)
     EXPECT_EQ(count(red), 0);
 }
 
+TEST_F(WidgetsTest, WidgetsUseTheFontOfTheTheme)
+{
+    // Both ids have the same glyphs, so the atlas only stays the same when nothing falls back to the default font.
+    const auto draw{[](bool themed, std::optional<kxui::FontId> labelFont) -> std::vector<uint8_t>
+    {
+        auto context{kxui::Context::create({.fontPath = KXUI_TEST_FONT})};
+        if (!context)
+            return {};
+        const auto font{(*context)->LoadFont(KXUI_TEST_FONT)};
+        if (!font)
+            return {};
+
+        auto theme{(*context)->GetTheme()};
+        theme.font = themed ? *font : kxui::FontId::Default;
+        (*context)->SetTheme(theme);
+        (*context)->SetDisplay({600.f, 1200.f}, 1.f);
+        auto label{std::make_unique<kxui::Label>("Label that wraps")};
+        label->SetFont(labelFont);
+        (*context)->SetRoot(kxui::column()
+            .Child(std::move(label))
+            .Child(kxui::button("Button"))
+            .Child(kxui::checkbox("Checkbox"))
+            .Child(kxui::radio_group({"Radio"}))
+            .Child(kxui::dropdown({"Dropdown"}).Selected(0))
+            .Child(kxui::text_input("Input"))
+            .Child(kxui::text_area("Area"))
+            .Child(kxui::number_input(12.5f))
+            .Child(kxui::collapsible("Section", kxui::label("Inside")))
+            .Child(kxui::tabs().Tab("Tab", kxui::label("Page")))
+            .Child(kxui::tree_view({{.id = 1, .text = "Tree"}}))
+            .Child(kxui::menu_bar().Menu("Menu", {{.text = "Item"}}))
+            .Child(kxui::table({{.title = "Title"}}, 1, [](size_t, size_t) { return std::string{"Cell"}; }))
+            .Build());
+        (*context)->Update();
+        const auto pixels{(*context)->GetDrawData().fontTexture.pixels};
+        return {pixels.begin(), pixels.end()};
+    }};
+
+    const auto expected{draw(false, {})};
+    ASSERT_FALSE(expected.empty());
+    EXPECT_TRUE(draw(true, {}) == expected);
+    // A label can still choose another font, which adds its glyphs.
+    EXPECT_FALSE(draw(true, kxui::FontId::Default) == expected);
+}
+
 TEST_F(WidgetsTest, EmptyStyleColorsFollowTheTheme)
 {
     constexpr kxui::Color green{46, 160, 90};

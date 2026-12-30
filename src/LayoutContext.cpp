@@ -1,7 +1,5 @@
 #include "kxui/LayoutContext.h"
 
-#include <optional>
-
 #include "TextSize.h"
 #include "Utf8.h"
 
@@ -13,16 +11,18 @@ namespace kxui
     {
     }
 
-    Vec2 LayoutContext::MeasureText(std::string_view text, float fontSize, FontId font) const
+    Vec2 LayoutContext::MeasureText(std::string_view text, float fontSize, std::optional<FontId> font) const
     {
-        return mFont.MeasureText(text, details::to_pixel_size(fontSize, mScale), font) * (1.f / mScale);
+        return mFont.MeasureText(text, details::to_pixel_size(fontSize, mScale), font.value_or(mTheme.font)) * (1.f / mScale);
     }
 
-    std::string LayoutContext::WrapText(std::string_view text, float fontSize, float maxWidth, FontId font) const
+    std::string LayoutContext::WrapText(std::string_view text, float fontSize, float maxWidth,
+                                        std::optional<FontId> font) const
     {
         // Absorbs rounding, so that text measured at its own width does not wrap.
         constexpr float kTolerance{0.01f};
 
+        const FontId          usedFont{font.value_or(mTheme.font)};
         const uint32_t        pixelSize{details::to_pixel_size(fontSize, mScale)};
         const float           limit{maxWidth * mScale + kTolerance};
         std::string           result;
@@ -48,7 +48,7 @@ namespace kxui
                 continue;
             }
 
-            const float advance{mFont.GetGlyph(codepoint, pixelSize, font).advance};
+            const float advance{mFont.GetGlyph(codepoint, pixelSize, usedFont).advance};
             if (lineWidth + advance > limit)
             {
                 if (codepoint == U' ')

@@ -2,6 +2,7 @@
 
 #include <optional>
 
+#include "kxui/FontId.h"
 #include "kxui/Geometry.h"
 
 namespace kxui
@@ -191,6 +192,8 @@ namespace kxui
 
     struct Theme
     {
+        // Used for all text, unless a label has a font of its own.
+        FontId font{FontId::Default};
         float fontSize{16.f};
         float buttonRadius{6.f};
         float buttonIconSize{16.f};

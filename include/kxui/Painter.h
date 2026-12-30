@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <optional>
 #include <span>
 #include <string_view>
 #include <vector>
@@ -34,8 +35,9 @@ namespace kxui
         void DrawCircle(Vec2 center, float radius, float width, Color color);
         // The polygon has to be convex, or at least visible as a whole from its first point, like a slice of a circle.
         void FillPolygon(std::span<const Vec2> points, Color color);
+        // Without a font, the one of the theme is used.
         void DrawString(Vec2 position, std::string_view text, float fontSize, Color color,
-                        FontId font = FontId::Default);
+                        std::optional<FontId> font = {});
         void Finish();
 
         // Moves, scales and fades everything drawn until the matching PopLayer. Layers combine when nested. Scaled text
