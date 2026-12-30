@@ -1,6 +1,7 @@
 #include "kxui/widgets/TreeView.h"
 
 #include <algorithm>
+#include <utility>
 
 #include "kxui/Context.h"
 
@@ -23,6 +24,22 @@ namespace kxui
                     return found;
             }
             return nullptr;
+        }
+
+        // Returns false when the node is not among nodes or inside of them.
+        bool expand_ancestors(std::vector<TreeNode>& nodes, uint64_t id)
+        {
+            for (auto& node : nodes)
+            {
+                if (node.id == id)
+                    return true;
+                if (expand_ancestors(node.children, id))
+                {
+                    node.expanded = true;
+                    return true;
+                }
+            }
+            return false;
         }
     }
 
@@ -56,6 +73,11 @@ namespace kxui
         RefreshRows();
     }
 
+    const std::vector<TreeNode>& TreeView::GetNodes() const
+    {
+        return mNodes;
+    }
+
     std::optional<uint64_t> TreeView::GetSelected() const
     {
         return mSelected;
@@ -80,6 +102,23 @@ namespace kxui
             node->expanded = expanded;
             RefreshRows();
         }
+    }
+
+    void TreeView::ScrollToNode(uint64_t id)
+    {
+        if (!GetContext() || !details::expand_ancestors(mNodes, id))
+            return;
+
+        RefreshRows();
+        // The row only has a position once the expanded nodes are laid out.
+        mScrollTarget = id;
+        GetContext()->NotifyAfterLayout(*this);
+    }
+
+    void TreeView::HandleLayoutFinished()
+    {
+        if (const auto row{FindRow(std::exchange(mScrollTarget, {}))})
+            RevealRow(*row);
     }
 
     void TreeView::SetOnSelect(OnSelect onSelect)
@@ -178,7 +217,7 @@ namespace kxui
 
     bool TreeView::HandleKey(const KeyPressed& event)
     {
-        const auto row{GetSelectedRow()};
+        const auto row{FindRow(mSelected)};
         switch (event.key)
         {
             case Key::Up:
@@ -327,12 +366,17 @@ namespace kxui
         return row < mRows.size() ? std::optional{row} : std::nullopt;
     }
 
-    std::optional<size_t> TreeView::GetSelectedRow() const
+    std::optional<size_t> TreeView::FindRow(std::optional<uint64_t> id) const
     {
         for (size_t i{}; i < mRows.size(); ++i)
-            if (mSelected == mRows[i].node->id)
+            if (id == mRows[i].node->id)
                 return i;
         return std::nullopt;
+    }
+
+    void TreeView::RevealRow(size_t row)
+    {
+        RevealInAncestors({GetBounds().x, GetBounds().y + static_cast<float>(row) * mRowHeight, 0.f, mRowHeight});
     }
 
     float TreeView::GetIndent(size_t depth) const
@@ -343,7 +387,7 @@ namespace kxui
     void TreeView::Select(size_t row)
     {
         const auto id{mRows[row].node->id};
-        RevealInAncestors({GetBounds().x, GetBounds().y + static_cast<float>(row) * mRowHeight, 0.f, mRowHeight});
+        RevealRow(row);
         if (mSelected == id)
             return;
 
