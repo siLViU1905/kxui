@@ -166,6 +166,7 @@ namespace kxui
         void HandleMouseReleased(MouseButton button);
         void HandleMouseScrolled(Vec2 lines);
         void HandleKeyPressed(const KeyPressed& event);
+        void HandleFilesDropped(const FilesDropped& dropped);
         void RefreshHover();
         void SetFocus(Widget* widget, bool visible);
         void MoveFocus(bool backwards);

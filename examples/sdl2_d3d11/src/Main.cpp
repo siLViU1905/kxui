@@ -117,6 +117,9 @@ namespace sdl2_d3d11
             for (SDL_Event event; SDL_PollEvent(&event);)
             {
                 (*platform)->ProcessEvent(event);
+                // SDL2 leaves the text of these events to the application.
+                if (event.type == SDL_DROPFILE || event.type == SDL_DROPTEXT)
+                    SDL_free(event.drop.file);
                 const bool isMain{
                     event.type == SDL_WINDOWEVENT && event.window.windowID == SDL_GetWindowID(window.get())
                 };

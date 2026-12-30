@@ -10,6 +10,7 @@
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
 
+#include "FilePath.h"
 #include "GlfwX11.h"
 #include "ViewportWindows.h"
 
@@ -91,6 +92,7 @@ namespace kxui
         GLFWkeyfun         key{};
         GLFWcharfun        character{};
         GLFWwindowfocusfun windowFocus{};
+        GLFWdropfun        drop{};
     };
 
     class GlfwPlatform::Windows : public details::WindowSystem
@@ -254,6 +256,7 @@ namespace kxui
             glfwSetKeyCallback(mWindow, mPreviousCallbacks->key);
             glfwSetCharCallback(mWindow, mPreviousCallbacks->character);
             glfwSetWindowFocusCallback(mWindow, mPreviousCallbacks->windowFocus);
+            glfwSetDropCallback(mWindow, mPreviousCallbacks->drop);
         }
 
         mWindows.reset();
@@ -477,6 +480,25 @@ namespace kxui
             mContext.PushEvent(WindowFocusLost{});
     }
 
+    void GlfwPlatform::HandleDrop(int count, const char** paths)
+    {
+        DropFiles(mWindow, count, paths);
+    }
+
+    void GlfwPlatform::DropFiles(GLFWwindow* window, int count, const char** paths)
+    {
+        // The pointer can reach the window without a cursor event while another application drags.
+        double x{};
+        double y{};
+        glfwGetCursorPos(window, &x, &y);
+        HandleCursor(window, x, y);
+
+        FilesDropped dropped;
+        for (int i{}; i < count; ++i)
+            dropped.files.push_back(details::to_path(paths[i]));
+        mContext.PushEvent(dropped);
+    }
+
     void GlfwPlatform::InstallCallbacks()
     {
         mPreviousCallbacks = std::make_unique<Callbacks>();
@@ -487,6 +509,7 @@ namespace kxui
         mPreviousCallbacks->key = glfwSetKeyCallback(mWindow, glfw_key_callback);
         mPreviousCallbacks->character = glfwSetCharCallback(mWindow, glfw_character_callback);
         mPreviousCallbacks->windowFocus = glfwSetWindowFocusCallback(mWindow, glfw_window_focus_callback);
+        mPreviousCallbacks->drop = glfwSetDropCallback(mWindow, glfw_drop_callback);
     }
 
     void GlfwPlatform::set_callbacks(GLFWwindow* window)
@@ -498,6 +521,7 @@ namespace kxui
         glfwSetKeyCallback(window, glfw_key_callback);
         glfwSetCharCallback(window, glfw_character_callback);
         glfwSetWindowFocusCallback(window, glfw_window_focus_callback);
+        glfwSetDropCallback(window, glfw_drop_callback);
     }
 
     GlfwPlatform* GlfwPlatform::find(GLFWwindow* window)
@@ -586,5 +610,15 @@ namespace kxui
         if (window == self->mWindow && self->mPreviousCallbacks->windowFocus)
             self->mPreviousCallbacks->windowFocus(window, focused);
         self->mFocusChanged = true;
+    }
+
+    void GlfwPlatform::glfw_drop_callback(GLFWwindow* window, int count, const char** paths)
+    {
+        auto* self{find(window)};
+        if (!self)
+            return;
+        if (window == self->mWindow && self->mPreviousCallbacks->drop)
+            self->mPreviousCallbacks->drop(window, count, paths);
+        self->DropFiles(window, count, paths);
     }
 }

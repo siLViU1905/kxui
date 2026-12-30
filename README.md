@@ -169,6 +169,19 @@ kxui::label("Drop here").OnDrop("asset", [](const kxui::DragPayload& payload) { 
 between nodes. A `ScrollView` scrolls by itself when the pointer gets close to its edge. Payloads can also be dragged
 between the main window and floating ones.
 
+Files dropped from the file manager arrive as a payload too, in the main window and in floating ones:
+
+```cpp
+kxui::label("Drop files here").OnDrop(kxui::kFilesType, [](const kxui::DragPayload& payload)
+{
+    for (const auto& file : *payload.Get<std::vector<std::filesystem::path>>())
+        load(file);
+});
+```
+
+The target does not light up while the files are still being dragged, because GLFW and SDL2 only report the drop. With
+SDL2, call `SDL_free(event.drop.file)` after passing a `SDL_DROPFILE` or `SDL_DROPTEXT` event to the platform.
+
 ### SDL
 
 Enable it with `-o sdl=2` or `-o sdl=3` in the `conan install` command. Conan cannot install both at once. Pass every event

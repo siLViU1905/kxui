@@ -1,7 +1,9 @@
 #pragma once
 
+#include <filesystem>
 #include <map>
 #include <memory>
+#include <vector>
 
 #include "kxui/Context.h"
 
@@ -62,6 +64,8 @@ namespace kxui
         bool                               mUsesGlobalMouse;
         // The window in which this object turned text input on.
         SDL_Window*                        mTextWindow;
+        // SDL reports the files of one drop in separate events.
+        std::vector<std::filesystem::path> mDroppedFiles;
         // Null when viewports are not available.
         std::unique_ptr<Windows>           mWindows;
     };

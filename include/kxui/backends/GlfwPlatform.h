@@ -43,6 +43,7 @@ namespace kxui
         void HandleKey(int key, int scancode, int action, int mods);
         void HandleCharacter(unsigned int codepoint);
         void HandleWindowFocus(bool focused);
+        void HandleDrop(int count, const char** paths);
 
     private:
         struct Callbacks;
@@ -57,6 +58,7 @@ namespace kxui
         // Screen coordinates per logical unit.
         float      GetScreenScale() const;
         void       HandleCursor(GLFWwindow* window, double x, double y);
+        void       DropFiles(GLFWwindow* window, int count, const char** paths);
 
         void InstallCallbacks();
         static void set_callbacks(GLFWwindow* window);
@@ -70,6 +72,7 @@ namespace kxui
         static void glfw_key_callback(GLFWwindow* window, int key, int scancode, int action, int mods);
         static void glfw_character_callback(GLFWwindow* window, unsigned int codepoint);
         static void glfw_window_focus_callback(GLFWwindow* window, int focused);
+        static void glfw_drop_callback(GLFWwindow* window, int count, const char** paths);
 
         Context&                           mContext;
         GLFWwindow*                        mWindow;

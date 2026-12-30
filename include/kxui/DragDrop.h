@@ -6,6 +6,10 @@
 
 namespace kxui
 {
+    // Type of the payload for files dropped from other applications. Its data is a std::vector<std::filesystem::path>
+    // and its label is empty.
+    inline constexpr char kFilesType[]{"kxui.files"};
+
     struct DragPayload
     {
         // Chosen by the application. Only targets for the same type accept the payload.

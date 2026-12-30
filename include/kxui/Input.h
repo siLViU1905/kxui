@@ -1,7 +1,9 @@
 #pragma once
 
 #include <cstdint>
+#include <filesystem>
 #include <variant>
+#include <vector>
 
 #include "kxui/DrawData.h"
 #include "kxui/Geometry.h"
@@ -88,10 +90,16 @@ namespace kxui
         char32_t codepoint{};
     };
 
+    // Files dropped from another application, at the position of the last MouseMoved.
+    struct FilesDropped
+    {
+        std::vector<std::filesystem::path> files;
+    };
+
     struct WindowFocusLost
     {
     };
 
     using InputEvent = std::variant<MouseMoved, MouseLeftWindow, MousePressed, MouseReleased,
-                                    MouseScrolled, KeyPressed, TextEntered, WindowFocusLost>;
+                                    MouseScrolled, KeyPressed, TextEntered, FilesDropped, WindowFocusLost>;
 }

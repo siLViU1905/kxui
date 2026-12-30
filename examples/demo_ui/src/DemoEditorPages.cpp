@@ -1,12 +1,14 @@
 #include "DemoUi.h"
 
 #include <algorithm>
+#include <filesystem>
 #include <format>
 #include <fstream>
 #include <iterator>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace demo
 {
@@ -414,6 +416,25 @@ namespace demo
                 .ordered = true
             });
 
+        kxui::Label* fileNames{};
+        auto         fileArea{kxui::column()
+            .Padding(24.f)
+            .Background(kEmptySlot, 6.f)
+            .Child(kxui::label("Drop files from the file manager here").Bind(fileNames))};
+        fileArea.OnDrop(kxui::kFilesType, [fileNames, status](const kxui::DragPayload& payload)
+        {
+            const auto& files{*payload.Get<std::vector<std::filesystem::path>>()};
+            std::string names;
+            for (const auto& file : files)
+            {
+                const auto name{file.filename().u8string()};
+                names += names.empty() ? "" : "\n";
+                names.append(name.begin(), name.end());
+            }
+            fileNames->SetText(names);
+            status->SetText(std::format("Files dropped: {}", files.size()));
+        });
+
         return kxui::column()
             .Spacing(12.f)
             .AlignItems(kxui::Align::Stretch)
@@ -422,6 +443,8 @@ namespace demo
             .Child(details::section("Colors"))
             .Child(std::move(palette))
             .Child(std::move(slots))
+            .Child(details::section("Files"))
+            .Child(std::move(fileArea))
             .Child(details::section("Scene"))
             .Child(std::move(treeBuilder))
             .Child(kxui::row()

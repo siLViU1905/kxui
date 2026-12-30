@@ -505,6 +505,7 @@ namespace kxui
                            if (mFocused)
                                mFocused->HandleText(entered.codepoint);
                        },
+                       [this](const FilesDropped& dropped) { HandleFilesDropped(dropped); },
                        [this](const WindowFocusLost&)
                        {
                            FinishDrag(false);
@@ -756,6 +757,27 @@ namespace kxui
             ClosePopup();
         else if (mFocused && (event.key == Key::Enter || event.key == Key::Space))
             mFocused->Activate();
+    }
+
+    void Context::HandleFilesDropped(const FilesDropped& dropped)
+    {
+        if (!mMousePosition || dropped.files.empty())
+            return;
+
+        HideTooltip();
+        // Like a press outside of them.
+        if (!FindHovered())
+            ClosePopups();
+
+        const Vec2        position{*mMousePosition};
+        const DragPayload payload{kFilesType, dropped.files, {}};
+        for (auto* widget{FindHovered()}; widget; widget = widget->GetParent())
+            if (widget->IsEnabled() && widget->GetDropArea(payload, position))
+            {
+                widget->HandleDrop(payload, position);
+                break;
+            }
+        RefreshHover();
     }
 
     void Context::RefreshHover()

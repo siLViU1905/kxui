@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <filesystem>
 #include <memory>
 #include <optional>
 #include <string>
@@ -952,6 +953,31 @@ TEST_F(DragDropTest, TargetsMayBeRemovedMeanwhileOrByTheirHandler)
     EXPECT_EQ(mDropped, 7);
 }
 
+TEST_F(DragDropTest, FilesFromOutsideReachTheTargetBelowThePointer)
+{
+    using Files = std::vector<std::filesystem::path>;
+
+    Files dropped;
+    mTexts->AddDropTarget({.type = kxui::kFilesType, .onDrop = [&](const kxui::DragPayload& payload) { dropped = *payload.Get<Files>(); }});
+    const Files files{"a.png", "b.png"};
+
+    mContext->PushEvent(kxui::MouseMoved{GetCenter(*mNumbers)});
+    mContext->PushEvent(kxui::FilesDropped{files});
+    mContext->Update();
+    EXPECT_TRUE(dropped.empty());
+    EXPECT_EQ(mDropped, 0);
+
+    // An open popup closes, like it does for a click outside of it.
+    mContext->OpenPopup(kxui::label("Popup").Build(), *mSource, {.placement = kxui::PopupPlacement::Position, .position = {300.f, 250.f}});
+    mContext->Update();
+    mContext->PushEvent(kxui::MouseMoved{GetCenter(*mTexts)});
+    mContext->PushEvent(kxui::FilesDropped{files});
+    mContext->Update();
+    EXPECT_EQ(dropped, files);
+    EXPECT_FALSE(mContext->HasPopup());
+    EXPECT_FALSE(mContext->GetDragPayload());
+}
+
 TEST_F(DragDropTest, TreeNodesCanBeDraggedOntoEachOther)
 {
     std::vector<std::pair<uint64_t, std::optional<uint64_t>>> drops;
@@ -1000,6 +1026,19 @@ TEST_F(ViewportTest, DragsPayloadsBetweenWindows)
     mContext->Update();
     EXPECT_EQ(dropped, 5);
     EXPECT_EQ(mContext->GetViewports().size(), 1);
+}
+
+TEST_F(ViewportTest, AcceptsFilesInFloatingWindows)
+{
+    size_t dropped{};
+    mTree->AddDropTarget({.type = kxui::kFilesType, .onDrop = [&](const kxui::DragPayload& payload)
+    {
+        dropped = payload.Get<std::vector<std::filesystem::path>>()->size();
+    }});
+    mContext->PushEvent(kxui::MouseMoved{mTree->GetBounds().Position() + kxui::Vec2{5.f, 5.f}, mViewport});
+    mContext->PushEvent(kxui::FilesDropped{{"a.png", "b.png"}});
+    mContext->Update();
+    EXPECT_EQ(dropped, 2);
 }
 
 TEST_F(WidgetsTest, DisabledWidgetsIgnoreInput)

@@ -11,6 +11,7 @@
 
 #include <SDL3/SDL.h>
 
+#include "FilePath.h"
 #include "ViewportWindows.h"
 
 namespace kxui
@@ -280,6 +281,21 @@ namespace kxui
             }
             case SDL_EVENT_TEXT_INPUT:
                 mContext.PushText(event.text.text);
+                break;
+            case SDL_EVENT_DROP_BEGIN:
+                mDroppedFiles.clear();
+                break;
+            case SDL_EVENT_DROP_FILE:
+                if (event.drop.data)
+                    mDroppedFiles.push_back(details::to_path(event.drop.data));
+                break;
+            case SDL_EVENT_DROP_COMPLETE:
+                // Also sent without files, when the drag leaves the window.
+                if (!mDroppedFiles.empty())
+                {
+                    PushMousePosition(window, event.drop.x, event.drop.y);
+                    mContext.PushEvent(FilesDropped{std::exchange(mDroppedFiles, {})});
+                }
                 break;
             case SDL_EVENT_WINDOW_MOUSE_LEAVE:
                 mContext.PushEvent(MouseLeftWindow{mWindows ? mWindows->list.FindViewport(window) : ViewportId::Main});

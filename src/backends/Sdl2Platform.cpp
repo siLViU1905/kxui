@@ -11,6 +11,7 @@
 
 #include <SDL.h>
 
+#include "FilePath.h"
 #include "ViewportWindows.h"
 
 namespace kxui
@@ -78,6 +79,9 @@ namespace kxui
                 case SDL_MOUSEWHEEL: return SDL_GetWindowFromID(event.wheel.windowID);
                 case SDL_KEYDOWN: return SDL_GetWindowFromID(event.key.windowID);
                 case SDL_TEXTINPUT: return SDL_GetWindowFromID(event.text.windowID);
+                case SDL_DROPBEGIN:
+                case SDL_DROPFILE:
+                case SDL_DROPCOMPLETE: return SDL_GetWindowFromID(event.drop.windowID);
                 case SDL_WINDOWEVENT: return SDL_GetWindowFromID(event.window.windowID);
                 default: return nullptr;
             }
@@ -299,6 +303,27 @@ namespace kxui
             }
             case SDL_TEXTINPUT:
                 mContext.PushText(event.text.text);
+                break;
+            case SDL_DROPBEGIN:
+                mDroppedFiles.clear();
+                break;
+            case SDL_DROPFILE:
+                if (event.drop.file)
+                    mDroppedFiles.push_back(details::to_path(event.drop.file));
+                break;
+            case SDL_DROPCOMPLETE:
+                if (!mDroppedFiles.empty())
+                {
+                    // SDL2 does not report where the files were dropped.
+                    int mouseX{};
+                    int mouseY{};
+                    int windowX{};
+                    int windowY{};
+                    SDL_GetGlobalMouseState(&mouseX, &mouseY);
+                    SDL_GetWindowPosition(window, &windowX, &windowY);
+                    PushMousePosition(window, static_cast<float>(mouseX - windowX), static_cast<float>(mouseY - windowY));
+                    mContext.PushEvent(FilesDropped{std::exchange(mDroppedFiles, {})});
+                }
                 break;
             case SDL_WINDOWEVENT:
                 if (event.window.event == SDL_WINDOWEVENT_LEAVE)

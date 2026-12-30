@@ -1,7 +1,9 @@
 #pragma once
 
+#include <filesystem>
 #include <map>
 #include <memory>
+#include <vector>
 
 #include "kxui/Context.h"
 
@@ -33,6 +35,7 @@ namespace kxui
                                                             const Sdl2PlatformOptions& options = {});
 
         // Call it with every event from SDL_PollEvent or SDL_WaitEvent. Events of unrelated windows are ignored.
+        // SDL_DROPFILE and SDL_DROPTEXT still belong to the host, which has to pass event.drop.file to SDL_free.
         void ProcessEvent(const SDL_Event& event);
         void NewFrame();
         // Opens, moves and hides the windows of Context::GetViewports. Call it after Context::Update and before the
@@ -65,6 +68,8 @@ namespace kxui
         bool                               mUsesGlobalMouse;
         float                              mScale;
         bool                               mTextStarted;
+        // SDL reports the files of one drop in separate events.
+        std::vector<std::filesystem::path> mDroppedFiles;
         // Null when viewports are not available.
         std::unique_ptr<Windows>           mWindows;
     };
