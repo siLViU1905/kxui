@@ -25,12 +25,33 @@ namespace kxui
         InvalidateLayout();
     }
 
+    void ProgressBar::SetPaintFunction(PaintFunction paint)
+    {
+        mPaint = std::move(paint);
+        InvalidatePaint();
+    }
+
     Vec2 ProgressBar::MeasureContent(const LayoutContext& layout, float maxWidth)
     {
         return {mWidth, layout.GetTheme().progressBar.height};
     }
 
     void ProgressBar::PaintContent(Painter& painter) const
+    {
+        if (!mPaint)
+        {
+            PaintDefault(painter);
+            return;
+        }
+        ProgressBarState state;
+        state.bounds = GetBounds();
+        state.enabled = IsEnabled();
+        state.paintDefault = [this, &painter] { PaintDefault(painter); };
+        state.progress = mValue.Get();
+        mPaint(painter, state);
+    }
+
+    void ProgressBar::PaintDefault(Painter& painter) const
     {
         const auto& theme{painter.GetTheme()};
         const auto& style{theme.progressBar};

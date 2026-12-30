@@ -202,6 +202,14 @@ namespace kxui
     public:
         using WidgetBuilder::WidgetBuilder;
 
+        // Replaces the look of the widget, while its size and its reactions stay. See PaintState.h.
+        template<typename Self>
+        Self&& Paint(this Self&& self, Button::PaintFunction paint)
+        {
+            self.mWidget->SetPaintFunction(std::move(paint));
+            return std::forward<Self>(self);
+        }
+
         template<typename Self>
         Self&& Icon(this Self&& self, IconId icon)
         {
@@ -221,6 +229,14 @@ namespace kxui
     {
     public:
         using WidgetBuilder::WidgetBuilder;
+
+        // Replaces the look of the widget, while its size and its reactions stay. See PaintState.h.
+        template<typename Self>
+        Self&& Paint(this Self&& self, Checkbox::PaintFunction paint)
+        {
+            self.mWidget->SetPaintFunction(std::move(paint));
+            return std::forward<Self>(self);
+        }
 
         template<typename Self>
         Self&& Checked(this Self&& self, bool checked = true)
@@ -295,6 +311,14 @@ namespace kxui
     {
     public:
         using WidgetBuilder::WidgetBuilder;
+
+        // Replaces the look of the widget, while its size and its reactions stay. See PaintState.h.
+        template<typename Self>
+        Self&& Paint(this Self&& self, Slider::PaintFunction paint)
+        {
+            self.mWidget->SetPaintFunction(std::move(paint));
+            return std::forward<Self>(self);
+        }
 
         template<typename Self>
         Self&& Step(this Self&& self, float step)
@@ -643,6 +667,14 @@ namespace kxui
     public:
         using WidgetBuilder::WidgetBuilder;
 
+        // Replaces the look of the widget, while its size and its reactions stay. See PaintState.h.
+        template<typename Self>
+        Self&& Paint(this Self&& self, ProgressBar::PaintFunction paint)
+        {
+            self.mWidget->SetPaintFunction(std::move(paint));
+            return std::forward<Self>(self);
+        }
+
         template<typename Self>
         Self&& Width(this Self&& self, float width)
         {
@@ -660,6 +692,14 @@ namespace kxui
     {
     public:
         using LinearLayoutBuilder::LinearLayoutBuilder;
+
+        // Replaces the look of the widget, while its size and its reactions stay. See PaintState.h.
+        template<typename Self>
+        Self&& Paint(this Self&& self, RadioGroup::PaintFunction paint)
+        {
+            self.mWidget->SetPaintFunction(std::move(paint));
+            return std::forward<Self>(self);
+        }
 
         template<typename Self>
         Self&& Selected(this Self&& self, size_t index)

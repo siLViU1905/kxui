@@ -1214,6 +1214,91 @@ TEST_F(WidgetsTest, WidgetsUseTheFontOfTheTheme)
     EXPECT_FALSE(draw(true, kxui::FontId::Default) == expected);
 }
 
+TEST_F(WidgetsTest, PaintFunctionsReplaceTheLookOnly)
+{
+    constexpr kxui::Color red{250, 1, 2};
+    const auto            count{[this](kxui::Color color)
+    {
+        return std::ranges::count(mContext->GetDrawData().vertices, color, &kxui::DrawVertex::color);
+    }};
+    kxui::Button*     button{};
+    kxui::ButtonState seen;
+    int               clicks{};
+    Show(kxui::button("Play").Bind(button).OnClick([&] { ++clicks; }).Build());
+    const auto size{button->GetDesiredSize()};
+    ASSERT_GT(count(mContext->GetTheme().button), 0);
+
+    button->SetPaintFunction([&](kxui::Painter& painter, const kxui::ButtonState& state)
+    {
+        seen = state;
+        EXPECT_EQ(state.text, "Play");
+        painter.FillRect(state.bounds, red);
+    });
+    mContext->Update();
+    EXPECT_EQ(count(red), 4);
+    EXPECT_EQ(mContext->GetDrawData().vertices.size(), 4);
+    EXPECT_EQ(button->GetDesiredSize(), size);
+    EXPECT_FLOAT_EQ(seen.hover, 0.f);
+    EXPECT_FALSE(seen.icon);
+
+    Drag({5.f, 5.f}, {5.f, 5.f});
+    mContext->AdvanceTime(1.f);
+    mContext->Update();
+    EXPECT_EQ(clicks, 1);
+    EXPECT_FLOAT_EQ(seen.hover, 1.f);
+
+    // The usual look can stay below something else, or come back.
+    button->SetPaintFunction([&](kxui::Painter& painter, const kxui::ButtonState& state)
+    {
+        state.paintDefault();
+        painter.FillRect({0.f, 0.f, 2.f, 2.f}, red);
+    });
+    mContext->Update();
+    EXPECT_EQ(count(red), 4);
+    EXPECT_GT(count(mContext->GetTheme().text), 0);
+    button->SetPaintFunction({});
+    mContext->Update();
+    EXPECT_EQ(count(red), 0);
+    EXPECT_GT(count(mContext->GetTheme().text), 0);
+}
+
+TEST_F(WidgetsTest, PaintFunctionsReceiveTheState)
+{
+    kxui::CheckboxState      checkbox;
+    kxui::SliderState        slider;
+    kxui::ProgressBarState   progress;
+    std::vector<float>       selected(2);
+    std::vector<std::string> options(2);
+    kxui::RadioGroup*        group{};
+    Show(kxui::column()
+        .Child(kxui::checkbox("Check").Checked().Paint([&](kxui::Painter&, const kxui::CheckboxState& state) { checkbox = state; }))
+        .Child(kxui::slider(10.f, 20.f).Value(15.f).Width(100.f).Enabled(false)
+            .Paint([&](kxui::Painter&, const kxui::SliderState& state) { slider = state; }))
+        .Child(kxui::progress_bar(0.25f).Paint([&](kxui::Painter&, const kxui::ProgressBarState& state) { progress = state; }))
+        .Child(kxui::radio_group({"One", "Two"}).Selected(1).Bind(group).Paint([&](kxui::Painter&, const kxui::RadioState& state)
+        {
+            selected[state.index] = state.selected;
+            options[state.index] = state.text;
+        }))
+        .Build());
+    EXPECT_FLOAT_EQ(checkbox.checked, 1.f);
+    EXPECT_TRUE(checkbox.enabled);
+    EXPECT_FLOAT_EQ(checkbox.box.width, 20.f);
+    EXPECT_FALSE(slider.enabled);
+    EXPECT_FLOAT_EQ(slider.value, 15.f);
+    EXPECT_FLOAT_EQ(slider.progress, 0.5f);
+    EXPECT_FLOAT_EQ(slider.thumb.x, 50.f);
+    EXPECT_FLOAT_EQ(progress.progress, 0.25f);
+    EXPECT_EQ(selected, (std::vector{0.f, 1.f}));
+    EXPECT_EQ(options, (std::vector<std::string>{"One", "Two"}));
+
+    group->SetSelected(0);
+    mContext->Update();
+    mContext->AdvanceTime(1.f);
+    mContext->Update();
+    EXPECT_EQ(selected, (std::vector{1.f, 0.f}));
+}
+
 TEST_F(WidgetsTest, EmptyStyleColorsFollowTheTheme)
 {
     constexpr kxui::Color green{46, 160, 90};

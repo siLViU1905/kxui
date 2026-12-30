@@ -83,6 +83,86 @@ namespace demo
             return theme;
         }
 
+        void paint_glowing_button(kxui::Painter& painter, const kxui::ButtonState& state)
+        {
+            constexpr kxui::Color kLeft{92, 140, 245};
+            constexpr kxui::Color kRight{186, 92, 235};
+
+            const auto& theme{painter.GetTheme()};
+            const float radius{state.bounds.height / 2.f};
+            auto        glow{kLeft};
+            glow.a = static_cast<uint8_t>(90.f + 120.f * state.hover);
+            painter.DrawShadow(state.bounds, {.color = glow, .blur = 8.f + 8.f * state.hover, .offset = {0.f, 3.f}}, radius);
+
+            const auto left{kxui::mix(kLeft, {0, 0, 0}, 0.25f * state.press)};
+            const auto right{kxui::mix(kRight, {0, 0, 0}, 0.25f * state.press)};
+            painter.FillGradient(state.bounds, {left, right, right, left}, radius);
+            if (state.focus > 0.f)
+                painter.StrokeRect(state.bounds, theme.focusRingWidth, {255, 255, 255}, radius);
+            if (state.icon)
+                kxui::paint_icon(painter, *state.icon, state.iconBounds, {255, 255, 255});
+            painter.DrawString(state.textPosition, state.text, theme.fontSize, {255, 255, 255});
+        }
+
+        // Needs room for a switch that is twice as wide as the box.
+        void paint_switch(kxui::Painter& painter, const kxui::CheckboxState& state)
+        {
+            const auto&      theme{painter.GetTheme()};
+            const float      radius{state.box.height / 2.f};
+            const kxui::Rect track{state.box.x, state.box.y, 2.f * state.box.width, state.box.height};
+            painter.FillRect(track, kxui::mix(theme.fieldBorder, theme.accent, state.checked), radius);
+            if (state.focus > 0.f)
+                painter.StrokeRect(track, theme.focusRingWidth, theme.focusRing, radius);
+
+            const float x{track.x + radius + (track.width - 2.f * radius) * state.checked};
+            painter.FillCircle({x, track.y + radius}, radius - 3.f + state.hover, theme.thumb);
+            painter.DrawString(state.textPosition, state.text, theme.fontSize, theme.text);
+        }
+
+        void paint_card(kxui::Painter& painter, const kxui::RadioState& state)
+        {
+            const auto& theme{painter.GetTheme()};
+            painter.FillRect(state.bounds, kxui::mix(theme.field, theme.button, state.hover), theme.fieldRadius);
+            painter.StrokeRect(state.bounds, 1.f + state.selected, kxui::mix(theme.fieldBorder, theme.accent, state.selected),
+                               theme.fieldRadius);
+            if (state.focus > 0.f)
+                painter.StrokeRect(state.bounds.Inset(kxui::Edges::all(4.f)), 1.f, theme.focusRing, theme.fieldRadius);
+            painter.DrawString(state.textPosition, state.text, theme.fontSize,
+                               kxui::mix(theme.placeholder, theme.text, state.selected));
+        }
+
+        // The usual slider, on top of marks for every tenth of the range.
+        void paint_marked_slider(kxui::Painter& painter, const kxui::SliderState& state)
+        {
+            constexpr int kMarks{10};
+
+            const auto& theme{painter.GetTheme()};
+            const float inset{theme.slider.thumbRadius};
+            for (int i{}; i <= kMarks; ++i)
+            {
+                const float progress{static_cast<float>(i) / static_cast<float>(kMarks)};
+                const float x{state.bounds.x + inset + (state.bounds.width - 2.f * inset) * progress};
+                painter.FillRect({x - 1.f, state.bounds.y, 2.f, state.bounds.height},
+                                 progress <= state.progress ? theme.accent : theme.fieldBorder);
+            }
+            state.paintDefault();
+        }
+
+        void paint_segments(kxui::Painter& painter, const kxui::ProgressBarState& state)
+        {
+            constexpr int   kSegments{12};
+            constexpr float kGap{3.f};
+
+            const auto& theme{painter.GetTheme()};
+            const float width{(state.bounds.width + kGap) / static_cast<float>(kSegments)};
+            for (int i{}; i < kSegments; ++i)
+            {
+                const float amount{std::clamp(state.progress * static_cast<float>(kSegments) - static_cast<float>(i), 0.f, 1.f)};
+                painter.FillRect({state.bounds.x + width * static_cast<float>(i), state.bounds.y, width - kGap, state.bounds.height},
+                                 kxui::mix(theme.fieldBorder, theme.accent, amount), 2.f);
+            }
+        }
+
         std::string_view to_string(kxui::Align align)
         {
             switch (align)
@@ -194,6 +274,7 @@ namespace demo
                 {"Dynamic widgets", &DemoUi::BuildDynamicPage},
                 {"Animation", &DemoUi::BuildAnimationPage},
                 {"Theme", &DemoUi::BuildThemePage},
+                {"Custom looks", &DemoUi::BuildLooksPage},
                 {"Stats", &DemoUi::BuildStatsPage}
             }}
         };
@@ -985,6 +1066,49 @@ namespace demo
                 .Child(kxui::button("Off").OnClick(edit([](kxui::Theme& theme) { theme.interactionDuration = 0.f; })))
                 .Child(kxui::button("Normal").OnClick(edit([](kxui::Theme& theme) { theme.interactionDuration = 0.12f; })))
                 .Child(kxui::button("Slow").OnClick(edit([](kxui::Theme& theme) { theme.interactionDuration = 0.6f; }))))
+            .Build();
+    }
+
+    std::unique_ptr<kxui::Widget> DemoUi::BuildLooksPage()
+    {
+        kxui::ProgressBar* progress{};
+        auto               bar{kxui::progress_bar(0.4f).Bind(progress).Width(280.f).Paint(details::paint_segments)};
+        bar.Style([](kxui::Theme& theme) { theme.progressBar.height = 14.f; });
+
+        return kxui::column()
+            .Spacing(16.f)
+            .Child(details::hint("Only the drawing is replaced. Clicks, keys, focus and animations work as before."))
+            .Child(details::heading("Buttons"))
+            .Child(kxui::row()
+                .Spacing(16.f)
+                .Child(kxui::button("Play").Icon(kxui::IconId::Play).Paint(details::paint_glowing_button))
+                .Child(kxui::button("Stop").Paint(details::paint_glowing_button))
+                .Child(kxui::button("Disabled").Paint(details::paint_glowing_button).Enabled(false)))
+            .Child(details::heading("Checkboxes as switches"))
+            .Child(kxui::column()
+                .Spacing(8.f)
+                .Style([](kxui::Theme& theme)
+                {
+                    theme.checkbox.size = 24.f;
+                    theme.checkbox.textGap = 36.f;
+                })
+                .Child(kxui::checkbox("Shadows").Checked().Paint(details::paint_switch))
+                .Child(kxui::checkbox("Reflections").Paint(details::paint_switch)))
+            .Child(details::heading("Radio buttons as cards"))
+            .Child(kxui::radio_group({"Low quality", "High quality"})
+                .Selected(1)
+                .AlignItems(kxui::Align::Stretch)
+                .MinWidth(200.f)
+                .Paint(details::paint_card)
+                .Style([](kxui::Theme& theme)
+                {
+                    theme.radio.size = 40.f;
+                    theme.radio.textGap = -24.f;
+                }))
+            .Child(details::heading("Slider with marks, progress in segments"))
+            .Child(kxui::slider(0.f, 1.f).Value(0.4f).Width(280.f).Paint(details::paint_marked_slider)
+                .OnChange([progress](float value) { progress->SetValue(value, kxui::kInstant); }))
+            .Child(std::move(bar))
             .Build();
     }
 

@@ -241,6 +241,25 @@ void PaintContent(kxui::Painter& painter) const override
 Containers and images do some of it without a widget of your own: `Background(color, radii)`, `DropShadow()` and
 `Image::Radius`.
 
+### Custom looks
+
+`Paint` replaces how a `Button`, `Checkbox`, `RadioGroup`, `Slider` or `ProgressBar` is drawn. Its size, clicks, keyboard
+focus and animations stay.
+
+```cpp
+kxui::button("Play").Paint([](kxui::Painter& painter, const kxui::ButtonState& state)
+{
+    const auto& theme{painter.GetTheme()};
+    painter.FillRect(state.bounds, kxui::mix(blue, cyan, state.hover), 20.f);
+    if (state.focus > 0.f)
+        painter.StrokeRect(state.bounds, 2.f, theme.focusRing, 20.f);
+    painter.DrawString(state.textPosition, state.text, theme.fontSize, theme.text);
+});
+```
+
+`PaintState.h` lists what each widget passes, such as `SliderState::thumb` or `CheckboxState::checked`. Call
+`state.paintDefault()` to keep the usual look and only add to it.
+
 ### Grids
 
 ```cpp

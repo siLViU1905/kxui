@@ -10,6 +10,7 @@ namespace kxui
     {
     public:
         using OnChange = std::function<void(float)>;
+        using PaintFunction = std::function<void(Painter&, const SliderState&)>;
 
         Slider(float min, float max);
 
@@ -22,6 +23,8 @@ namespace kxui
         void  SetWidth(float width);
         // Called when the user moves the slider.
         void  SetOnChange(OnChange onChange);
+        // Draws the slider instead of its usual look. An empty function brings that back.
+        void  SetPaintFunction(PaintFunction paint);
 
     protected:
         Vec2 MeasureContent(const LayoutContext& layout, float maxWidth) override;
@@ -32,14 +35,17 @@ namespace kxui
         bool HandleKey(const KeyPressed& event) override;
 
     private:
-        float Constrain(float value) const;
-        void  ChangeValue(float value);
+        float       Constrain(float value) const;
+        void        ChangeValue(float value);
+        SliderState GetState(const Theme& theme) const;
+        void        PaintDefault(Painter& painter, const SliderState& state) const;
 
-        float    mMin;
-        float    mMax;
-        float    mValue;
-        float    mStep;
-        float    mWidth;
-        OnChange mOnChange;
+        float         mMin;
+        float         mMax;
+        float         mValue;
+        float         mStep;
+        float         mWidth;
+        OnChange      mOnChange;
+        PaintFunction mPaint;
     };
 }

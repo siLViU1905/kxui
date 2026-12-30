@@ -49,6 +49,12 @@ namespace kxui
         mOnChange = std::move(onChange);
     }
 
+    void Slider::SetPaintFunction(PaintFunction paint)
+    {
+        mPaint = std::move(paint);
+        InvalidatePaint();
+    }
+
     Vec2 Slider::MeasureContent(const LayoutContext& layout, float maxWidth)
     {
         const auto& style{layout.GetTheme().slider};
@@ -57,21 +63,42 @@ namespace kxui
 
     void Slider::PaintContent(Painter& painter) const
     {
-        const auto& theme{painter.GetTheme()};
+        auto state{GetState(painter.GetTheme())};
+        if (!mPaint)
+        {
+            PaintDefault(painter, state);
+            return;
+        }
+        state.paintDefault = [this, &painter, &state] { PaintDefault(painter, state); };
+        mPaint(painter, state);
+    }
+
+    SliderState Slider::GetState(const Theme& theme) const
+    {
         const auto& style{theme.slider};
         const auto& bounds{GetBounds()};
         const float centerY{bounds.y + bounds.height / 2.f};
         const float travel{std::max(0.f, bounds.width - 2.f * style.thumbRadius)};
-        const float progress{mMax > mMin ? (mValue - mMin) / (mMax - mMin) : 0.f};
-        const float thumbX{bounds.x + style.thumbRadius + travel * progress};
+        SliderState state;
+        FillState(state);
+        state.value = mValue;
+        state.progress = mMax > mMin ? (mValue - mMin) / (mMax - mMin) : 0.f;
+        state.track = {bounds.x, centerY - style.trackHeight / 2.f, bounds.width, style.trackHeight};
+        state.thumb = {bounds.x + style.thumbRadius + travel * state.progress, centerY};
+        return state;
+    }
 
-        const Rect  track{bounds.x, centerY - style.trackHeight / 2.f, bounds.width, style.trackHeight};
+    void Slider::PaintDefault(Painter& painter, const SliderState& state) const
+    {
+        const auto& theme{painter.GetTheme()};
+        const auto& style{theme.slider};
+        const auto& track{state.track};
         const float trackRadius{style.trackRadius.value_or(style.trackHeight / 2.f)};
         painter.FillRect(track, style.track.value_or(theme.fieldBorder), trackRadius);
-        painter.FillRect({track.x, track.y, thumbX - track.x, track.height}, style.fill.value_or(theme.accent), trackRadius);
+        painter.FillRect({track.x, track.y, state.thumb.x - track.x, track.height}, style.fill.value_or(theme.accent), trackRadius);
 
-        const float radius{style.thumbRadius + style.thumbHoverGrowth * GetHoverAmount()};
-        const Rect  thumb{thumbX - radius, centerY - radius, 2.f * radius, 2.f * radius};
+        const float radius{style.thumbRadius + style.thumbHoverGrowth * state.hover};
+        const Rect  thumb{state.thumb.x - radius, state.thumb.y - radius, 2.f * radius, 2.f * radius};
         PaintFocusRing(painter, thumb, radius);
         painter.FillRect(thumb, style.thumb.value_or(theme.thumb), radius);
     }

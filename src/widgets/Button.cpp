@@ -8,23 +8,45 @@ namespace kxui
 
     void Button::PaintContent(Painter& painter) const
     {
-        const auto& theme{painter.GetTheme()};
+        auto state{GetState(painter.GetTheme())};
+        if (!mPaint)
+        {
+            PaintDefault(painter, state);
+            return;
+        }
+        state.paintDefault = [this, &painter, &state] { PaintDefault(painter, state); };
+        mPaint(painter, state);
+    }
+
+    ButtonState Button::GetState(const Theme& theme) const
+    {
         const auto& bounds{GetBounds()};
+        ButtonState state;
+        FillState(state);
+        state.text = mText;
+        state.icon = mIcon;
 
-        PaintFocusRing(painter, bounds, theme.buttonRadius);
-
-        const Color hovered{mix(theme.button, theme.buttonHovered, GetHoverAmount())};
-        const Color background{mix(hovered, theme.buttonPressed, GetPressAmount())};
-
-        painter.FillRect(bounds, background, theme.buttonRadius);
         float x{bounds.x + (bounds.width - GetContentWidth(theme)) / 2.f};
         if (mIcon)
         {
-            paint_icon(painter, *mIcon, {x, bounds.y + (bounds.height - theme.buttonIconSize) / 2.f,
-                                         theme.buttonIconSize, theme.buttonIconSize}, theme.text);
+            state.iconBounds = {x, bounds.y + (bounds.height - theme.buttonIconSize) / 2.f, theme.buttonIconSize, theme.buttonIconSize};
             x += theme.buttonIconSize + theme.buttonIconGap;
         }
-        painter.DrawString({x, bounds.y + (bounds.height - mTextSize.y) / 2.f}, mText, theme.fontSize, theme.text);
+        state.textPosition = {x, bounds.y + (bounds.height - mTextSize.y) / 2.f};
+        return state;
+    }
+
+    void Button::PaintDefault(Painter& painter, const ButtonState& state) const
+    {
+        const auto& theme{painter.GetTheme()};
+        PaintFocusRing(painter, state.bounds, theme.buttonRadius);
+
+        const Color hovered{mix(theme.button, theme.buttonHovered, state.hover)};
+        const Color background{mix(hovered, theme.buttonPressed, state.press)};
+        painter.FillRect(state.bounds, background, theme.buttonRadius);
+        if (state.icon)
+            paint_icon(painter, *state.icon, state.iconBounds, theme.text);
+        painter.DrawString(state.textPosition, state.text, theme.fontSize, theme.text);
     }
 
     void Button::Activate()
@@ -60,6 +82,12 @@ namespace kxui
     void Button::SetOnClick(OnClick onClick)
     {
         mOnClick = std::move(onClick);
+    }
+
+    void Button::SetPaintFunction(PaintFunction paint)
+    {
+        mPaint = std::move(paint);
+        InvalidatePaint();
     }
 
     Vec2 Button::MeasureContent(const LayoutContext& layout, float maxWidth)

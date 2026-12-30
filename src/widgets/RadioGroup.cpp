@@ -12,9 +12,9 @@ namespace kxui
         class RadioItem : public Control
         {
         public:
-            RadioItem(std::string text, std::function<void()> onSelect) : mText(std::move(text)),
-                                                                          mSelected(0.f),
-                                                                          mOnSelect(std::move(onSelect))
+            // The function that draws the options belongs to the group and can change.
+            RadioItem(size_t index, std::string text, const RadioGroup::PaintFunction& paint, std::function<void()> onSelect)
+                : mIndex(index), mText(std::move(text)), mPaint(paint), mSelected(0.f), mOnSelect(std::move(onSelect))
             {
             }
 
@@ -41,24 +41,14 @@ namespace kxui
 
             void PaintContent(Painter& painter) const override
             {
-                const auto& theme{painter.GetTheme()};
-                const auto& style{theme.radio};
-                const auto& bounds{GetBounds()};
-                const float radius{style.size / 2.f};
-                const float amount{mSelected.Get()};
-                const float dotRadius{style.dotRadius * amount};
-                const Color fill{style.fill.value_or(theme.accent)};
-                const Color border{mix(style.border.value_or(theme.fieldBorder), fill, std::max(amount, GetHoverAmount()))};
-                const Rect  circle{bounds.x, bounds.y + (bounds.height - style.size) / 2.f, style.size, style.size};
-
-                PaintFocusRing(painter, circle, radius);
-                painter.FillRect(circle, border, radius);
-                painter.FillRect(circle.Inset(Edges::all(style.borderWidth)),
-                                 mix(style.background.value_or(theme.field), fill, amount),
-                                 std::max(0.f, radius - style.borderWidth));
-                painter.FillRect(circle.Inset(Edges::all(radius - dotRadius)), style.dot.value_or(theme.thumb), dotRadius);
-                painter.DrawString({circle.x + style.size + style.textGap, bounds.y + (bounds.height - mTextSize.y) / 2.f},
-                                   mText, theme.fontSize, theme.text);
+                auto state{GetState(painter.GetTheme())};
+                if (!mPaint)
+                {
+                    PaintDefault(painter, state);
+                    return;
+                }
+                state.paintDefault = [this, &painter, &state] { PaintDefault(painter, state); };
+                mPaint(painter, state);
             }
 
             bool AnimateContent(float deltaTime) override
@@ -69,10 +59,45 @@ namespace kxui
             }
 
         private:
-            std::string           mText;
-            Vec2                  mTextSize;
-            Animated<float>       mSelected;
-            std::function<void()> mOnSelect;
+            RadioState GetState(const Theme& theme) const
+            {
+                const auto& style{theme.radio};
+                const auto& bounds{GetBounds()};
+                RadioState  state;
+                FillState(state);
+                state.index = mIndex;
+                state.text = mText;
+                state.circle = {bounds.x, bounds.y + (bounds.height - style.size) / 2.f, style.size, style.size};
+                state.textPosition = {state.circle.x + style.size + style.textGap, bounds.y + (bounds.height - mTextSize.y) / 2.f};
+                state.selected = mSelected.Get();
+                return state;
+            }
+
+            void PaintDefault(Painter& painter, const RadioState& state) const
+            {
+                const auto& theme{painter.GetTheme()};
+                const auto& style{theme.radio};
+                const auto& circle{state.circle};
+                const float radius{style.size / 2.f};
+                const float dotRadius{style.dotRadius * state.selected};
+                const Color fill{style.fill.value_or(theme.accent)};
+                const Color border{mix(style.border.value_or(theme.fieldBorder), fill, std::max(state.selected, state.hover))};
+
+                PaintFocusRing(painter, circle, radius);
+                painter.FillRect(circle, border, radius);
+                painter.FillRect(circle.Inset(Edges::all(style.borderWidth)),
+                                 mix(style.background.value_or(theme.field), fill, state.selected),
+                                 std::max(0.f, radius - style.borderWidth));
+                painter.FillRect(circle.Inset(Edges::all(radius - dotRadius)), style.dot.value_or(theme.thumb), dotRadius);
+                painter.DrawString(state.textPosition, state.text, theme.fontSize, theme.text);
+            }
+
+            size_t                           mIndex;
+            std::string                      mText;
+            Vec2                             mTextSize;
+            const RadioGroup::PaintFunction& mPaint;
+            Animated<float>                  mSelected;
+            std::function<void()>            mOnSelect;
         };
     }
 
@@ -81,7 +106,7 @@ namespace kxui
         constexpr float kSpacing{8.f};
         SetSpacing(kSpacing);
         for (size_t i{}; i < options.size(); ++i)
-            AddChild(std::make_unique<details::RadioItem>(options[i], [this, i] { Select(i); }));
+            AddChild(std::make_unique<details::RadioItem>(i, options[i], mPaint, [this, i] { Select(i); }));
     }
 
     std::optional<size_t> RadioGroup::GetSelected() const
@@ -107,6 +132,12 @@ namespace kxui
     void RadioGroup::SetOnChange(OnChange onChange)
     {
         mOnChange = std::move(onChange);
+    }
+
+    void RadioGroup::SetPaintFunction(PaintFunction paint)
+    {
+        mPaint = std::move(paint);
+        InvalidatePaint();
     }
 
     void RadioGroup::Select(size_t index)

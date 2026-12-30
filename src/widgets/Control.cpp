@@ -50,6 +50,15 @@ namespace kxui
         return mFocus.Get();
     }
 
+    void Control::FillState(ControlState& state) const
+    {
+        state.bounds = GetBounds();
+        state.enabled = IsEnabled();
+        state.hover = GetHoverAmount();
+        state.press = GetPressAmount();
+        state.focus = GetFocusAmount();
+    }
+
     bool Control::ShowsFocus() const
     {
         return HasVisibleFocus();

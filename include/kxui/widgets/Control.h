@@ -1,5 +1,6 @@
 #pragma once
 
+#include "kxui/PaintState.h"
 #include "kxui/widgets/Widget.h"
 
 namespace kxui
@@ -18,6 +19,9 @@ namespace kxui
         float GetHoverAmount() const;
         float GetPressAmount() const;
         float GetFocusAmount() const;
+
+        // Everything but paintDefault.
+        void         FillState(ControlState& state) const;
 
         virtual bool ShowsFocus() const;
         void         PaintFocusRing(Painter& painter, const Rect& rect, float radius) const;

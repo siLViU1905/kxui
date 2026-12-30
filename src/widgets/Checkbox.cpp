@@ -50,6 +50,12 @@ namespace kxui
         mOnChange = std::move(onChange);
     }
 
+    void Checkbox::SetPaintFunction(PaintFunction paint)
+    {
+        mPaint = std::move(paint);
+        InvalidatePaint();
+    }
+
     Vec2 Checkbox::MeasureContent(const LayoutContext& layout, float maxWidth)
     {
         const auto& theme{layout.GetTheme()};
@@ -61,16 +67,40 @@ namespace kxui
 
     void Checkbox::PaintContent(Painter& painter) const
     {
+        auto state{GetState(painter.GetTheme())};
+        if (!mPaint)
+        {
+            PaintDefault(painter, state);
+            return;
+        }
+        state.paintDefault = [this, &painter, &state] { PaintDefault(painter, state); };
+        mPaint(painter, state);
+    }
+
+    CheckboxState Checkbox::GetState(const Theme& theme) const
+    {
+        const auto&   style{theme.checkbox};
+        const auto&   bounds{GetBounds()};
+        CheckboxState state;
+        FillState(state);
+        state.text = mText;
+        state.box = {bounds.x, bounds.y + (bounds.height - style.size) / 2.f, style.size, style.size};
+        state.textPosition = {state.box.x + state.box.width + style.textGap, bounds.y + (bounds.height - mTextSize.y) / 2.f};
+        state.checked = mCheck.Get();
+        return state;
+    }
+
+    void Checkbox::PaintDefault(Painter& painter, const CheckboxState& state) const
+    {
         const auto& theme{painter.GetTheme()};
         const auto& style{theme.checkbox};
-        const auto& bounds{GetBounds()};
-        const float amount{mCheck.Get()};
+        const auto& box{state.box};
+        const float amount{state.checked};
         const Color fill{style.fill.value_or(theme.accent)};
         const Color mark{style.mark.value_or(theme.thumb)};
-        const Rect  box{bounds.x, bounds.y + (bounds.height - style.size) / 2.f, style.size, style.size};
 
         PaintFocusRing(painter, box, style.radius);
-        const Color border{mix(style.border.value_or(theme.fieldBorder), fill, std::max(amount, GetHoverAmount()))};
+        const Color border{mix(style.border.value_or(theme.fieldBorder), fill, std::max(amount, state.hover))};
         painter.FillRect(box, border, style.radius);
         painter.FillRect(box.Inset(Edges::all(style.borderWidth)), mix(style.background.value_or(theme.field), fill, amount),
                          std::max(0.f, style.radius - style.borderWidth));
@@ -88,8 +118,7 @@ namespace kxui
                 painter.DrawLine(corner, corner + (end - corner) * second, style.markWidth, mark);
         }
 
-        painter.DrawString({box.x + box.width + style.textGap, bounds.y + (bounds.height - mTextSize.y) / 2.f}, mText,
-                           theme.fontSize, theme.text);
+        painter.DrawString(state.textPosition, state.text, theme.fontSize, theme.text);
     }
 
     bool Checkbox::AnimateContent(float deltaTime)
