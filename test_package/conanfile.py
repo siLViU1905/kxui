@@ -22,6 +22,8 @@ class KxuiTest(ConanFile):
             backends.append(f"sdl{options.sdl}")
         if options.gizmo:
             backends.append("gizmo")
+        if options.charts:
+            backends.append("charts")
 
         tc = CMakeToolchain(self)
         tc.cache_variables["KXUI_TEST_BACKENDS"] = ";".join(backends)

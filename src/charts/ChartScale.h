@@ -1,0 +1,57 @@
+#pragma once
+
+#include <optional>
+#include <span>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "kxui/charts/ChartData.h"
+
+namespace kxui::details
+{
+    // Larger values would overflow in calculations with ranges.
+    bool is_usable(double value);
+
+    // Converts between the values of an axis and the screen. Double precision, because values that are far outside of a zoomed
+    // view do not fit into a float.
+    struct AxisScale
+    {
+        ChartRange range;
+        double     start{};
+        // Negative for an axis that points up.
+        double     length{};
+
+        double ToScreen(double value) const;
+        double ToValue(double position) const;
+        // Values per pixel, without the direction.
+        double GetPixelSize() const;
+    };
+
+    struct ScreenPoint
+    {
+        double x{};
+        double y{};
+
+        constexpr bool operator==(const ScreenPoint&) const = default;
+    };
+
+    // The smallest of 1, 2 or 5 times a power of ten that is at least minimum.
+    double get_nice_step(double minimum);
+    // The multiples of step inside of the range.
+    std::vector<double> get_ticks(const ChartRange& range, double step);
+    // With as many decimals as the step needs.
+    std::string format_tick(double value, double step);
+    // As exactly as the pointer can tell values apart, without zeros at the end.
+    std::string format_value(double value, double pixelSize);
+
+    // Moves the range into the limits. Not longer than them, and long enough for the precision of the values.
+    ChartRange clamp_range(const ChartRange& range, const ChartRange& limits);
+
+    // The part of the line inside of the rectangle, or nothing.
+    std::optional<std::pair<ScreenPoint, ScreenPoint>> clip_line(ScreenPoint from, ScreenPoint to, const Rect& area);
+
+    // Leaves out points that make no visible difference, so that the number depends on the width in pixels. The points have
+    // to be sorted by x.
+    std::vector<ScreenPoint> reduce_points(std::span<const ScreenPoint> points);
+}

@@ -1,0 +1,167 @@
+#include "ChartScale.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <format>
+#include <limits>
+
+namespace kxui
+{
+    std::vector<ChartPoint> make_chart_points(std::span<const double> values)
+    {
+        std::vector<ChartPoint> points;
+        points.reserve(values.size());
+        for (const double value : values)
+            points.push_back({static_cast<double>(points.size()), value});
+        return points;
+    }
+}
+
+namespace kxui::details
+{
+    bool is_usable(double value)
+    {
+        // False for NaN as well.
+        return std::abs(value) <= 1e300;
+    }
+
+    double AxisScale::ToScreen(double value) const
+    {
+        return start + (value - range.min) / range.Length() * length;
+    }
+
+    double AxisScale::ToValue(double position) const
+    {
+        return length != 0. ? range.min + (position - start) / length * range.Length() : range.min;
+    }
+
+    double AxisScale::GetPixelSize() const
+    {
+        return length != 0. ? range.Length() / std::abs(length) : 0.;
+    }
+
+    double get_nice_step(double minimum)
+    {
+        const double power{std::pow(10., std::floor(std::log10(minimum)))};
+        for (const double factor : {1., 2., 5.})
+            // Tolerates rounding, so that 0.2 does not become 0.5.
+            if (power * factor >= minimum * (1. - 1e-9))
+                return power * factor;
+        return power * 10.;
+    }
+
+    std::vector<double> get_ticks(const ChartRange& range, double step)
+    {
+        constexpr double kTolerance{1e-6};
+        constexpr int    kMaxTicks{1000};
+
+        std::vector<double> ticks;
+        const double        first{std::ceil(range.min / step - kTolerance)};
+        const double        last{std::floor(range.max / step + kTolerance)};
+        for (int i{}; i < kMaxTicks && first + i <= last; ++i)
+            // Adding zero turns -0 into 0.
+            ticks.push_back((first + i) * step + 0.);
+        return ticks;
+    }
+
+    std::string format_tick(double value, double step)
+    {
+        constexpr double kMaxPlain{1e9};
+        constexpr double kMinPlain{1e-6};
+
+        const int decimals{std::max(0, -static_cast<int>(std::floor(std::log10(step) + 1e-9)))};
+        if (value == 0.)
+            return "0";
+        if (std::abs(value) < kMaxPlain && step >= kMinPlain)
+            return std::format("{:.{}f}", value, decimals);
+        // As many digits as it takes to tell neighbors apart.
+        const int digits{static_cast<int>(std::ceil(std::log10(std::abs(value) / step) + 1e-9)) + 1};
+        return std::format("{:.{}g}", value, std::clamp(digits, 1, std::numeric_limits<double>::max_digits10));
+    }
+
+    std::string format_value(double value, double pixelSize)
+    {
+        auto text{format_tick(value, pixelSize > 0. ? pixelSize / 10. : 1.)};
+        if (text.contains('.') && !text.contains('e'))
+        {
+            text.erase(text.find_last_not_of('0') + 1);
+            if (text.ends_with('.'))
+                text.pop_back();
+        }
+        return text == "-0" ? "0" : text;
+    }
+
+    ChartRange clamp_range(const ChartRange& range, const ChartRange& limits)
+    {
+        constexpr double kMaxZoom{1e6};
+        constexpr double kPrecision{1e-12};
+
+        const double largest{std::max(std::abs(limits.min), std::abs(limits.max))};
+        const double shortest{std::min(limits.Length(), std::max(limits.Length() / kMaxZoom, largest * kPrecision))};
+        if (range.Length() >= limits.Length())
+            return limits;
+
+        const double length{std::max(range.Length(), shortest)};
+        const double center{range.min + range.Length() / 2.};
+        const double min{std::clamp(center - length / 2., limits.min, std::max(limits.min, limits.max - length))};
+        return {min, min + length};
+    }
+
+    std::optional<std::pair<ScreenPoint, ScreenPoint>> clip_line(ScreenPoint from, ScreenPoint to, const Rect& area)
+    {
+        const double deltaX{to.x - from.x};
+        const double deltaY{to.y - from.y};
+        double       enter{0.};
+        double       leave{1.};
+
+        // For every side, how fast the line moves out through it and how far it is from it.
+        const std::array<std::pair<double, double>, 4> sides{{
+            {-deltaX, from.x - area.x}, {deltaX, area.x + area.width - from.x}, {-deltaY, from.y - area.y},
+            {deltaY, area.y + area.height - from.y}
+        }};
+        for (const auto& [speed, distance] : sides)
+        {
+            if (speed == 0. && distance < 0.)
+                return std::nullopt;
+            if (speed < 0.)
+                enter = std::max(enter, distance / speed);
+            else if (speed > 0.)
+                leave = std::min(leave, distance / speed);
+        }
+        if (enter > leave)
+            return std::nullopt;
+
+        // Points that stay have to keep their exact value, because lines are joined where they are equal.
+        const auto at{[&](double progress) -> ScreenPoint { return {from.x + deltaX * progress, from.y + deltaY * progress}; }};
+        return std::pair{enter > 0. ? at(enter) : from, leave < 1. ? at(leave) : to};
+    }
+
+    std::vector<ScreenPoint> reduce_points(std::span<const ScreenPoint> points)
+    {
+        std::vector<ScreenPoint> result;
+        for (size_t begin{}; begin < points.size();)
+        {
+            // Of all points in the same column of pixels, only the ends and the extremes matter.
+            const double column{std::floor(points[begin].x)};
+            size_t       lowest{begin};
+            size_t       highest{begin};
+            size_t       end{begin};
+            for (; end < points.size() && std::floor(points[end].x) == column; ++end)
+            {
+                if (points[end].y < points[lowest].y)
+                    lowest = end;
+                if (points[end].y > points[highest].y)
+                    highest = end;
+            }
+
+            std::array<size_t, 4> kept{begin, lowest, highest, end - 1};
+            std::ranges::sort(kept);
+            for (size_t i{}; i < kept.size(); ++i)
+                if (i == 0 || kept[i] != kept[i - 1])
+                    result.push_back(points[kept[i]]);
+            begin = end;
+        }
+        return result;
+    }
+}

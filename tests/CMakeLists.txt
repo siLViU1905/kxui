@@ -18,5 +18,10 @@ if(KXUI_BUILD_NODES)
     target_link_libraries(kxui_tests PRIVATE kxui::nodes)
 endif()
 
+if(KXUI_BUILD_CHARTS)
+    target_sources(kxui_tests PRIVATE ChartTest.cpp)
+    target_link_libraries(kxui_tests PRIVATE kxui::charts)
+endif()
+
 include(GoogleTest)
 gtest_discover_tests(kxui_tests)

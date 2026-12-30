@@ -144,6 +144,9 @@ namespace demo
 #ifdef KXUI_DEMO_GIZMO
                 {"Gizmos", &DemoUi::BuildGizmoPage},
 #endif
+#ifdef KXUI_DEMO_CHARTS
+                {"Charts", &DemoUi::BuildChartsPage},
+#endif
                 {"Dynamic widgets", &DemoUi::BuildDynamicPage},
                 {"Animation", &DemoUi::BuildAnimationPage},
                 {"Theme", &DemoUi::BuildThemePage},

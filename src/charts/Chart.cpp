@@ -1,0 +1,1078 @@
+#include "kxui/charts/Chart.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <iterator>
+#include <limits>
+#include <string>
+#include <utility>
+
+#include "../Log.h"
+#include "ChartScale.h"
+#include "kxui/Context.h"
+
+namespace kxui
+{
+    namespace details
+    {
+        constexpr float  kChartHeight{280.f};
+        constexpr float  kChartWidth{480.f};
+        // Relative to the font size of the theme.
+        constexpr float  kChartFont{0.8125f};
+        constexpr float  kPadding{12.f};
+        constexpr float  kLabelGap{8.f};
+        // The space for labels grows in steps, so that the plot does not jitter while the view moves.
+        constexpr float  kLabelStep{12.f};
+        constexpr float  kMinTickDistance{80.f};
+        constexpr float  kMinCategoryDistance{24.f};
+        constexpr float  kSwatchWidth{14.f};
+        constexpr float  kSwatchGap{6.f};
+        constexpr float  kLegendGap{18.f};
+        constexpr float  kPointRadius{4.f};
+        constexpr float  kDragDistance{4.f};
+        constexpr float  kPanStep{40.f};
+        constexpr double kZoomStep{1.15};
+        // The share of the space between two values that bars take.
+        constexpr double kBarShare{0.7};
+        // The free space above and below the data.
+        constexpr double kMargin{0.05};
+
+        // Neighbors stay apart with color blindness too, as long as the order stays the same.
+        constexpr std::array<Color, 8> kDarkColors{{
+            {51, 140, 237}, {231, 102, 36}, {0, 168, 136}, {210, 142, 5}, {226, 77, 139}, {10, 172, 35}, {152, 135, 239},
+            {235, 98, 99}
+        }};
+        constexpr std::array<Color, 8> kLightColors{{
+            {37, 125, 224}, {244, 114, 48}, {0, 184, 148}, {242, 166, 0}, {238, 127, 172}, {0, 138, 23}, {106, 76, 226},
+            {236, 70, 71}
+        }};
+
+        struct ChartTick
+        {
+            double      value{};
+            std::string text;
+            float       width{};
+        };
+
+        struct LegendItem
+        {
+            size_t series{};
+            Rect   bounds;
+        };
+
+        struct ChartFrame
+        {
+            Rect                    plot;
+            AxisScale               x;
+            AxisScale               y;
+            std::vector<ChartTick>  xTicks;
+            std::vector<ChartTick>  yTicks;
+            std::vector<LegendItem> legend;
+            // Positions of the axis titles.
+            Vec2                    xTitle;
+            Vec2                    yTitle;
+            float                   fontSize{};
+            float                   lineHeight{};
+
+            // Too small to show anything.
+            bool IsEmpty() const
+            {
+                return plot.width < 1.f || plot.height < 1.f;
+            }
+        };
+
+        // Static, because the other libraries have helpers with the same names.
+        static bool is_valid(const std::optional<ChartRange>& range)
+        {
+            return range && is_usable(range->min) && is_usable(range->max) && range->min < range->max;
+        }
+
+        // A single value gets some space around it.
+        static ChartRange make_range(double min, double max)
+        {
+            if (min > max)
+                return {0., 1.};
+            const double largest{std::max(std::abs(min), std::abs(max))};
+            if (max - min > largest * 1e-12)
+                return {min, max};
+            const double space{std::max(0.5, largest * 0.05)};
+            return {min - space, max + space};
+        }
+
+        static void sort_points(std::vector<ChartPoint>& points)
+        {
+            std::erase_if(points, [](const ChartPoint& point) { return !is_usable(point.x); });
+            if (!std::ranges::is_sorted(points, {}, &ChartPoint::x))
+                std::ranges::stable_sort(points, {}, &ChartPoint::x);
+        }
+
+        static std::span<const ChartPoint> get_points_between(const std::vector<ChartPoint>& points, double min, double max)
+        {
+            const auto first{std::ranges::lower_bound(points, min, {}, &ChartPoint::x)};
+            const auto last{std::ranges::upper_bound(points, max, {}, &ChartPoint::x)};
+            return first < last ? std::span{first, last} : std::span<const ChartPoint>{};
+        }
+
+        // The point at x, or as close to it as the screen can show.
+        static const ChartPoint* find_point(const std::vector<ChartPoint>& points, double x, double tolerance)
+        {
+            const ChartPoint* best{};
+            for (const auto& point : get_points_between(points, x - tolerance, x + tolerance))
+                if (is_usable(point.y) && (!best || std::abs(point.x - x) < std::abs(best->x - x)))
+                    best = &point;
+            return best;
+        }
+
+        static Color fade(Color color, float opacity)
+        {
+            color.a = static_cast<uint8_t>(std::lround(static_cast<float>(color.a) * opacity));
+            return color;
+        }
+
+        static bool is_dark(Color color)
+        {
+            return color.r * 299 + color.g * 587 + color.b * 114 < 128 * 1000;
+        }
+
+        static Rect make_area(Vec2 a, Vec2 b)
+        {
+            return {std::min(a.x, b.x), std::min(a.y, b.y), std::abs(a.x - b.x), std::abs(a.y - b.y)};
+        }
+
+        static Vec2 clamp_to(const Rect& area, Vec2 point)
+        {
+            return {
+                std::clamp(point.x, area.x, area.x + area.width), std::clamp(point.y, area.y, area.y + area.height)
+            };
+        }
+
+        static std::string describe_x(const ChartAxis& axis, const AxisScale& scale, double value)
+        {
+            if (const double index{std::round(value)};
+                index == value && index >= 0. && index < static_cast<double>(axis.categories.size()))
+                return axis.categories[static_cast<size_t>(index)];
+            return axis.format ? axis.format(value) : format_value(value, scale.GetPixelSize());
+        }
+
+        static std::string describe_y(const ChartAxis& axis, const AxisScale& scale, double value)
+        {
+            return axis.format ? axis.format(value) : format_value(value, scale.GetPixelSize());
+        }
+    }
+
+    Chart::Chart() : mZoom(ChartZoom::Both),
+                     mHeight(details::kChartHeight),
+                     mGesture(Gesture::None),
+                     mDoubleClicked(false)
+    {
+    }
+
+    std::span<const ChartSeries> Chart::GetSeries() const
+    {
+        return mSeries;
+    }
+
+    void Chart::SetSeries(std::vector<ChartSeries> series)
+    {
+        mSeries = std::move(series);
+        for (auto& entry : mSeries)
+            details::sort_points(entry.points);
+        mHoveredItem.reset();
+        mPressedItem.reset();
+        InvalidateData();
+    }
+
+    size_t Chart::AddSeries(ChartSeries series)
+    {
+        details::sort_points(series.points);
+        mSeries.push_back(std::move(series));
+        InvalidateData();
+        return mSeries.size() - 1;
+    }
+
+    bool Chart::SetPoints(size_t series, std::vector<ChartPoint> points)
+    {
+        if (series >= mSeries.size())
+        {
+            KXUI_LOG(Warning, "charts", "Points were ignored, because there is no series {}", series);
+            return false;
+        }
+
+        details::sort_points(points);
+        mSeries[series].points = std::move(points);
+        InvalidateData();
+        return true;
+    }
+
+    bool Chart::AddPoint(size_t series, ChartPoint point, size_t maxPoints)
+    {
+        if (series >= mSeries.size())
+        {
+            KXUI_LOG(Warning, "charts", "A point was ignored, because there is no series {}", series);
+            return false;
+        }
+
+        auto& points{mSeries[series].points};
+        if (details::is_usable(point.x))
+            points.insert(std::ranges::upper_bound(points, point.x, {}, &ChartPoint::x), point);
+        if (maxPoints > 0 && points.size() > maxPoints)
+            points.erase(points.begin(), points.end() - static_cast<std::ptrdiff_t>(maxPoints));
+        InvalidateData();
+        return true;
+    }
+
+    bool Chart::SetSeriesVisible(size_t series, bool visible)
+    {
+        if (series >= mSeries.size())
+            return false;
+
+        if (std::exchange(mSeries[series].visible, visible) != visible)
+            InvalidateData();
+        return true;
+    }
+
+    void Chart::SetXAxis(ChartAxis axis)
+    {
+        mXAxis = std::move(axis);
+        InvalidatePaint();
+    }
+
+    void Chart::SetYAxis(ChartAxis axis)
+    {
+        mYAxis = std::move(axis);
+        InvalidatePaint();
+    }
+
+    const ChartView& Chart::GetView() const
+    {
+        return mView;
+    }
+
+    void Chart::SetView(const ChartView& view)
+    {
+        const ChartView valid{
+            .x = details::is_valid(view.x) ? view.x : std::nullopt, .y = details::is_valid(view.y) ? view.y : std::nullopt
+        };
+        if (mView == valid)
+            return;
+
+        mView = valid;
+        InvalidatePaint();
+    }
+
+    ChartRange Chart::GetVisibleX() const
+    {
+        const auto limits{GetLimitsX()};
+        return mView.x ? details::clamp_range(*mView.x, limits) : limits;
+    }
+
+    ChartRange Chart::GetVisibleY() const
+    {
+        const auto limits{GetLimitsY()};
+        return mView.y ? details::clamp_range(*mView.y, limits) : limits;
+    }
+
+    void Chart::SetZoom(ChartZoom zoom)
+    {
+        mZoom = zoom;
+    }
+
+    void Chart::SetLegend(std::optional<bool> visible)
+    {
+        mLegend = visible;
+        InvalidatePaint();
+    }
+
+    void Chart::SetHeight(float height)
+    {
+        mHeight = height;
+        InvalidateLayout();
+    }
+
+    void Chart::SetOnViewChange(OnViewChange onViewChange)
+    {
+        mOnViewChange = std::move(onViewChange);
+    }
+
+    Rect Chart::GetPlotArea() const
+    {
+        return GetContext() ? CreateFrame().plot : Rect{};
+    }
+
+    CursorShape Chart::GetCursorShape() const
+    {
+        return mHoveredItem ? CursorShape::Hand : CursorShape::Arrow;
+    }
+
+    Vec2 Chart::MeasureContent(const LayoutContext& layout, float maxWidth)
+    {
+        return {std::min(maxWidth, details::kChartWidth), mHeight};
+    }
+
+    void Chart::InvalidateData()
+    {
+        mExtent.reset();
+        InvalidatePaint();
+    }
+
+    bool Chart::CanZoom(ChartZoom axis) const
+    {
+        return mZoom == ChartZoom::Both || mZoom == axis;
+    }
+
+    const Chart::Extent& Chart::GetExtent() const
+    {
+        if (mExtent)
+            return *mExtent;
+
+        constexpr double kInfinity{std::numeric_limits<double>::infinity()};
+
+        ChartRange          x{kInfinity, -kInfinity};
+        ChartRange          y{kInfinity, -kInfinity};
+        std::vector<double> positions;
+        for (const auto& series : mSeries)
+        {
+            if (!series.visible || series.points.empty())
+                continue;
+            x.min = std::min(x.min, series.points.front().x);
+            x.max = std::max(x.max, series.points.back().x);
+            for (const auto& point : series.points)
+                if (details::is_usable(point.y))
+                {
+                    y.min = std::min(y.min, point.y);
+                    y.max = std::max(y.max, point.y);
+                }
+            if (series.kind == ChartKind::Bars)
+                for (const auto& point : series.points)
+                    positions.push_back(point.x);
+        }
+
+        Extent extent;
+        const bool hasBars{!positions.empty()};
+        if (hasBars)
+        {
+            std::ranges::sort(positions);
+            double distance{kInfinity};
+            for (size_t i{1}; i < positions.size(); ++i)
+                if (positions[i] > positions[i - 1])
+                    distance = std::min(distance, positions[i] - positions[i - 1]);
+            if (distance == kInfinity)
+                distance = 1.;
+            extent.barWidth = distance * details::kBarShare;
+            x.min = std::min(x.min, positions.front() - distance / 2.);
+            x.max = std::max(x.max, positions.back() + distance / 2.);
+            y.min = std::min(y.min, 0.);
+            y.max = std::max(y.max, 0.);
+        }
+
+        extent.x = details::make_range(x.min, x.max);
+        extent.y = details::make_range(y.min, y.max);
+        const double margin{extent.y.Length() * details::kMargin};
+        // Bars stand on the edge.
+        if (!hasBars || extent.y.min < 0.)
+            extent.y.min -= margin;
+        if (!hasBars || extent.y.max > 0.)
+            extent.y.max += margin;
+        return mExtent.emplace(extent);
+    }
+
+    ChartRange Chart::GetLimitsX() const
+    {
+        return details::is_valid(mXAxis.range) ? *mXAxis.range : GetExtent().x;
+    }
+
+    ChartRange Chart::GetLimitsY() const
+    {
+        return details::is_valid(mYAxis.range) ? *mYAxis.range : GetExtent().y;
+    }
+
+    details::ChartFrame Chart::CreateFrame() const
+    {
+        const auto          layout{GetLayoutContext()};
+        const Rect          area{GetBounds().Inset(Edges::all(details::kPadding))};
+        details::ChartFrame frame;
+        frame.fontSize = layout.GetTheme().fontSize * details::kChartFont;
+        frame.lineHeight = layout.MeasureText("", frame.fontSize).y;
+        const auto getWidth{[&](std::string_view text) { return layout.MeasureText(text, frame.fontSize).x; }};
+
+        float top{area.y};
+        if (mLegend.value_or(mSeries.size() > 1) && !mSeries.empty())
+        {
+            Vec2 position{area.x, top};
+            for (size_t i{}; i < mSeries.size(); ++i)
+            {
+                const float width{details::kSwatchWidth + details::kSwatchGap + getWidth(mSeries[i].name)};
+                if (position.x > area.x && position.x + width > area.x + area.width)
+                    position = {area.x, position.y + frame.lineHeight + 4.f};
+                frame.legend.push_back({i, {position.x, position.y, width, frame.lineHeight}});
+                position.x += width + details::kLegendGap;
+            }
+            top = position.y + frame.lineHeight + details::kPadding;
+        }
+        if (!mYAxis.title.empty())
+        {
+            frame.yTitle = {area.x, top};
+            top += frame.lineHeight + details::kLabelGap;
+        }
+        else
+            // Half of the label at the top reaches over the plot.
+            top += frame.lineHeight / 2.f;
+
+        float bottom{area.y + area.height};
+        if (!mXAxis.title.empty())
+        {
+            bottom -= frame.lineHeight;
+            frame.xTitle.y = bottom;
+            bottom -= 4.f;
+        }
+        bottom -= frame.lineHeight + details::kLabelGap;
+
+        frame.plot = {area.x, top, area.width, bottom - top};
+        if (frame.IsEmpty())
+        {
+            frame.plot = {area.x, top, 0.f, 0.f};
+            return frame;
+        }
+
+        frame.y = {GetVisibleY(), bottom, top - bottom};
+        const double yStep{details::get_nice_step(frame.y.GetPixelSize() * frame.lineHeight * 2.5)};
+        float        labelWidth{};
+        for (const double value : details::get_ticks(frame.y.range, yStep))
+        {
+            auto        text{mYAxis.format ? mYAxis.format(value) : details::format_tick(value, yStep)};
+            const float width{getWidth(text)};
+            labelWidth = std::max(labelWidth, width);
+            frame.yTicks.push_back({value, std::move(text), width});
+        }
+        labelWidth = std::ceil(labelWidth / details::kLabelStep) * details::kLabelStep + details::kLabelGap;
+        frame.plot.x += labelWidth;
+        frame.plot.width -= labelWidth;
+        if (frame.IsEmpty())
+        {
+            frame.plot.width = 0.f;
+            return frame;
+        }
+
+        frame.x = {GetVisibleX(), frame.plot.x, frame.plot.width};
+        frame.xTitle.x = frame.plot.x + (frame.plot.width - getWidth(mXAxis.title)) / 2.f;
+        const auto& categories{mXAxis.categories};
+        double      xStep{
+            details::get_nice_step(frame.x.GetPixelSize() *
+                                   (categories.empty() ? details::kMinTickDistance : details::kMinCategoryDistance))
+        };
+        if (!categories.empty())
+            xStep = std::max(1., xStep);
+        // Takes larger steps until the labels fit next to each other.
+        while (true)
+        {
+            float widest{};
+            frame.xTicks.clear();
+            for (const double value : details::get_ticks(frame.x.range, xStep))
+            {
+                if (!categories.empty() && (value < 0. || value >= static_cast<double>(categories.size())))
+                    continue;
+                auto text{
+                    !categories.empty() ? categories[static_cast<size_t>(value)]
+                    : mXAxis.format     ? mXAxis.format(value)
+                                        : details::format_tick(value, xStep)
+                };
+                const float width{getWidth(text)};
+                widest = std::max(widest, width);
+                frame.xTicks.push_back({value, std::move(text), width});
+            }
+            if (frame.xTicks.size() < 2 || widest + details::kPadding <= xStep / frame.x.GetPixelSize())
+                return frame;
+            xStep = details::get_nice_step(xStep * 1.1);
+        }
+    }
+
+    std::optional<size_t> Chart::FindLegendItem(const details::ChartFrame& frame, Vec2 position) const
+    {
+        for (const auto& [series, bounds] : frame.legend)
+            if (bounds.Inset(Edges::all(-3.f)).Contains(position))
+                return series;
+        return std::nullopt;
+    }
+
+    std::optional<double> Chart::FindHoveredX(const details::ChartFrame& frame) const
+    {
+        if (!mPointer || mGesture != Gesture::None || !frame.plot.Contains(*mPointer))
+            return std::nullopt;
+
+        const double          pointer{frame.x.ToValue(mPointer->x)};
+        std::optional<double> best;
+        const auto            offer{[&](const ChartPoint& point)
+        {
+            const bool visible{point.x >= frame.x.range.min && point.x <= frame.x.range.max};
+            if (visible && (!best || std::abs(point.x - pointer) < std::abs(*best - pointer)))
+                best = point.x;
+        }};
+        const auto hasValue{[](const ChartPoint& point) { return details::is_usable(point.y); }};
+        for (const auto& series : mSeries)
+        {
+            if (!series.visible)
+                continue;
+            // The closest points with a value on both sides.
+            const auto middle{std::ranges::lower_bound(series.points, pointer, {}, &ChartPoint::x)};
+            if (const auto after{std::find_if(middle, series.points.end(), hasValue)}; after != series.points.end())
+                offer(*after);
+            const auto before{std::find_if(std::reverse_iterator{middle}, series.points.rend(), hasValue)};
+            if (before != series.points.rend())
+                offer(*before);
+        }
+        return best;
+    }
+
+    void Chart::HandleInteractionChanged()
+    {
+        Control::HandleInteractionChanged();
+        if (!IsPressed())
+        {
+            mGesture = Gesture::None;
+            mPressedItem.reset();
+        }
+        if (!IsHovered())
+        {
+            mPointer.reset();
+            mHoveredItem.reset();
+        }
+        InvalidatePaint();
+    }
+
+    void Chart::HandleHover(Vec2 position)
+    {
+        mPointer = position;
+        mHoveredItem = FindLegendItem(CreateFrame(), position);
+        InvalidatePaint();
+    }
+
+    void Chart::HandlePress(Vec2 position, int clickCount)
+    {
+        const auto frame{CreateFrame()};
+        mPointer = position;
+        mGestureStart = position;
+        mDoubleClicked = clickCount == 2;
+        mPressedItem = FindLegendItem(frame, position);
+        if (mPressedItem)
+            mGesture = Gesture::Toggle;
+        else if (mZoom == ChartZoom::None)
+            mGesture = Gesture::None;
+        else if (GetContext()->GetPressModifiers().shift && frame.plot.Contains(position))
+            mGesture = Gesture::SelectArea;
+        else
+            mGesture = Gesture::Move;
+        InvalidatePaint();
+    }
+
+    void Chart::HandleDrag(Vec2 position)
+    {
+        const Vec2 moved{position - mGestureStart};
+        if (std::hypot(moved.x, moved.y) >= details::kDragDistance)
+            mDoubleClicked = false;
+        const auto previous{std::exchange(mPointer, position)};
+        if (mGesture == Gesture::Move && previous)
+            HandlePan(position - *previous);
+        InvalidatePaint();
+    }
+
+    void Chart::HandleRelease(Vec2 position)
+    {
+        HandleDrag(position);
+        switch (std::exchange(mGesture, Gesture::None))
+        {
+            case Gesture::Toggle:
+                if (const auto item{std::exchange(mPressedItem, {})}; item && FindLegendItem(CreateFrame(), position) == item)
+                    SetSeriesVisible(*item, !mSeries[*item].visible);
+                break;
+            case Gesture::SelectArea:
+                ZoomToArea();
+                break;
+            case Gesture::Move:
+                // Only now, because two quick drags from the same place are no double click.
+                if (mDoubleClicked)
+                    ChangeView({});
+                break;
+            case Gesture::None:
+                break;
+        }
+    }
+
+    bool Chart::HandlesDragging() const
+    {
+        return true;
+    }
+
+    bool Chart::HandlesPanning() const
+    {
+        return mZoom != ChartZoom::None;
+    }
+
+    void Chart::HandlePan(Vec2 delta)
+    {
+        const auto frame{CreateFrame()};
+        if (frame.IsEmpty())
+            return;
+
+        auto       view{mView};
+        const auto move{[](std::optional<ChartRange>& range, double distance)
+        {
+            // Without zoom there is nowhere to go.
+            if (range)
+                range = ChartRange{range->min + distance, range->max + distance};
+        }};
+        if (view.x && CanZoom(ChartZoom::X))
+        {
+            view.x = frame.x.range;
+            move(view.x, -delta.x * frame.x.GetPixelSize());
+        }
+        if (view.y && CanZoom(ChartZoom::Y))
+        {
+            view.y = frame.y.range;
+            move(view.y, delta.y * frame.y.GetPixelSize());
+        }
+        ChangeView(view);
+    }
+
+    bool Chart::HandleScroll(Vec2 lines)
+    {
+        const auto pointer{GetContext()->GetMousePosition()};
+        const auto frame{CreateFrame()};
+        if (!pointer || frame.IsEmpty())
+            return false;
+
+        const Vec2 position{FromWindow(*pointer)};
+        // Over the labels of one axis, the other one stays.
+        const bool zoomsX{CanZoom(ChartZoom::X) && position.x >= frame.plot.x};
+        const bool zoomsY{CanZoom(ChartZoom::Y) && position.y < frame.plot.y + frame.plot.height};
+        if (position.y < frame.plot.y || (!zoomsX && !zoomsY))
+            return false;
+
+        const double factor{std::pow(details::kZoomStep, lines.y)};
+        if (lines.y != 0.f)
+            ZoomAt(frame, position, zoomsX ? factor : 1., zoomsY ? factor : 1.);
+        if (lines.x != 0.f)
+            HandlePan({lines.x * details::kPanStep, 0.f});
+        return true;
+    }
+
+    bool Chart::HandleKey(const KeyPressed& event)
+    {
+        if (event.key == Key::Escape && mGesture == Gesture::SelectArea)
+        {
+            mGesture = Gesture::None;
+            InvalidatePaint();
+            return true;
+        }
+        if (mZoom == ChartZoom::None || event.shortcut || event.alt)
+            return false;
+
+        const auto zoom{[this](double factor)
+        {
+            const auto frame{CreateFrame()};
+            if (!frame.IsEmpty())
+                ZoomAt(frame, frame.plot.Position() + frame.plot.Size() * 0.5f, CanZoom(ChartZoom::X) ? factor : 1.,
+                       CanZoom(ChartZoom::Y) ? factor : 1.);
+        }};
+        switch (event.key)
+        {
+            case Key::Equal: zoom(details::kZoomStep); return true;
+            case Key::Minus: zoom(1. / details::kZoomStep); return true;
+            case Key::Home: ChangeView({}); return true;
+            case Key::Left: HandlePan({details::kPanStep, 0.f}); return true;
+            case Key::Right: HandlePan({-details::kPanStep, 0.f}); return true;
+            case Key::Up: HandlePan({0.f, details::kPanStep}); return true;
+            case Key::Down: HandlePan({0.f, -details::kPanStep}); return true;
+            default:
+                return false;
+        }
+    }
+
+    void Chart::ZoomAt(const details::ChartFrame& frame, Vec2 position, double factorX, double factorY)
+    {
+        const auto zoom{[](std::optional<ChartRange>& view, const details::AxisScale& scale, double at, double factor)
+        {
+            if (factor == 1.)
+                return;
+            const auto&  range{scale.range};
+            const double anchor{std::clamp(scale.ToValue(at), range.min, range.max)};
+            view = ChartRange{anchor - (anchor - range.min) / factor, anchor + (range.max - anchor) / factor};
+        }};
+        auto view{mView};
+        zoom(view.x, frame.x, position.x, factorX);
+        zoom(view.y, frame.y, position.y, factorY);
+        ChangeView(view);
+    }
+
+    void Chart::ZoomToArea()
+    {
+        const auto frame{CreateFrame()};
+        if (!mPointer || frame.IsEmpty())
+            return;
+
+        const Rect area{details::make_area(mGestureStart, details::clamp_to(frame.plot, *mPointer))};
+        auto       view{mView};
+        // Too small in one direction means that only the other one was meant.
+        if (CanZoom(ChartZoom::X) && area.width >= details::kDragDistance)
+            view.x = ChartRange{frame.x.ToValue(area.x), frame.x.ToValue(area.x + area.width)};
+        if (CanZoom(ChartZoom::Y) && area.height >= details::kDragDistance)
+            view.y = ChartRange{frame.y.ToValue(area.y + area.height), frame.y.ToValue(area.y)};
+        ChangeView(view);
+    }
+
+    void Chart::ChangeView(ChartView view)
+    {
+        const auto limit{[](std::optional<ChartRange>& range, const ChartRange& limits)
+        {
+            if (!range)
+                return;
+            range = details::clamp_range(*range, limits);
+            // From here on it follows the data again.
+            if (*range == limits)
+                range.reset();
+        }};
+        limit(view.x, GetLimitsX());
+        limit(view.y, GetLimitsY());
+        if (mView == view)
+            return;
+
+        mView = view;
+        InvalidatePaint();
+        // Copied first, because the handler may replace itself.
+        if (const auto handler{mOnViewChange})
+            handler(view);
+    }
+
+    Color Chart::GetSeriesColor(size_t series, const Theme& theme) const
+    {
+        const auto& colors{details::is_dark(theme.field) ? details::kDarkColors : details::kLightColors};
+        return mSeries[series].color.value_or(colors[series % colors.size()]);
+    }
+
+    void Chart::PaintContent(Painter& painter) const
+    {
+        const auto& theme{painter.GetTheme()};
+        const auto  frame{CreateFrame()};
+
+        PaintFocusRing(painter, GetBounds(), theme.fieldRadius);
+        painter.PushClip(GetBounds());
+        painter.FillRect(GetBounds(), theme.field, theme.fieldRadius);
+        PaintLegend(painter, frame);
+        if (!frame.IsEmpty())
+        {
+            const auto hoveredX{FindHoveredX(frame)};
+            PaintAxes(painter, frame);
+            painter.PushClip(frame.plot);
+            PaintBars(painter, frame, hoveredX);
+            PaintLines(painter, frame);
+            if (mGesture == Gesture::SelectArea && mPointer)
+            {
+                Rect area{details::make_area(mGestureStart, details::clamp_to(frame.plot, *mPointer))};
+                if (!CanZoom(ChartZoom::X))
+                    area = {frame.plot.x, area.y, frame.plot.width, area.height};
+                if (!CanZoom(ChartZoom::Y))
+                    area = {area.x, frame.plot.y, area.width, frame.plot.height};
+                painter.FillRect(area, details::fade(theme.accent, 0.16f));
+                const std::array<Vec2, 4> outline{{
+                    area.Position(), {area.x + area.width, area.y}, area.Position() + area.Size(), {area.x, area.y + area.height}
+                }};
+                painter.DrawPolyline(outline, 1.f, theme.accent, true);
+            }
+            painter.PopClip();
+            if (hoveredX)
+                PaintTooltip(painter, frame, *hoveredX);
+        }
+        painter.PopClip();
+    }
+
+    void Chart::PaintLegend(Painter& painter, const details::ChartFrame& frame) const
+    {
+        const auto& theme{painter.GetTheme()};
+        for (const auto& [index, bounds] : frame.legend)
+        {
+            const auto& series{mSeries[index]};
+            const float opacity{series.visible ? 1.f : theme.disabledOpacity};
+            const float height{series.kind == ChartKind::Bars ? 10.f : 3.f};
+            painter.FillRect({bounds.x, bounds.y + (bounds.height - height) / 2.f, details::kSwatchWidth, height},
+                             details::fade(GetSeriesColor(index, theme), opacity), 2.f);
+            const auto& color{mHoveredItem == index ? theme.focusRing : theme.text};
+            painter.DrawString({bounds.x + details::kSwatchWidth + details::kSwatchGap, bounds.y}, series.name, frame.fontSize,
+                               details::fade(color, opacity));
+        }
+    }
+
+    void Chart::PaintAxes(Painter& painter, const details::ChartFrame& frame) const
+    {
+        const auto&  theme{painter.GetTheme()};
+        const auto&  plot{frame.plot};
+        const Color  grid{mix(theme.field, theme.text, 0.1f)};
+        const Color  axis{mix(theme.field, theme.text, 0.35f)};
+        const double bottom{plot.y + plot.height};
+
+        for (const auto& [value, text, width] : frame.yTicks)
+        {
+            const auto y{static_cast<float>(frame.y.ToScreen(value))};
+            painter.FillRect({plot.x, std::round(y), plot.width, 1.f}, value == 0. ? axis : grid);
+            painter.DrawString({plot.x - details::kLabelGap - width, y - frame.lineHeight / 2.f}, text, frame.fontSize,
+                               theme.placeholder);
+        }
+
+        const auto& bounds{GetBounds()};
+        float       free{bounds.x};
+        for (const auto& [value, text, width] : frame.xTicks)
+        {
+            const auto x{static_cast<float>(frame.x.ToScreen(value))};
+            // Categories stand on their own, without a position on a scale.
+            if (mXAxis.categories.empty())
+                painter.FillRect({std::round(x), plot.y, 1.f, plot.height}, grid);
+            // The outer labels move inwards instead of over the edge.
+            const float left{std::clamp(x - width / 2.f, bounds.x, std::max(bounds.x, bounds.x + bounds.width - width - 4.f))};
+            if (left < free)
+                continue;
+            painter.DrawString({left, plot.y + plot.height + details::kLabelGap}, text, frame.fontSize, theme.placeholder);
+            free = left + width + 4.f;
+        }
+        painter.FillRect({plot.x, static_cast<float>(std::round(bottom)), plot.width, 1.f}, axis);
+
+        if (!mXAxis.title.empty())
+            painter.DrawString(frame.xTitle, mXAxis.title, frame.fontSize, theme.text);
+        if (!mYAxis.title.empty())
+            painter.DrawString(frame.yTitle, mYAxis.title, frame.fontSize, theme.text);
+    }
+
+    void Chart::PaintBars(Painter& painter, const details::ChartFrame& frame, std::optional<double> hoveredX) const
+    {
+        // Wider bars have a gap between them.
+        constexpr double kMinGapWidth{6.};
+
+        const auto& theme{painter.GetTheme()};
+        const auto  count{std::ranges::count_if(mSeries, [](const ChartSeries& series)
+        {
+            return series.visible && series.kind == ChartKind::Bars && !series.points.empty();
+        })};
+        if (count == 0)
+            return;
+
+        const double plotLeft{frame.plot.x};
+        const double plotRight{plotLeft + frame.plot.width};
+        const double plotTop{frame.plot.y};
+        const double plotBottom{plotTop + frame.plot.height};
+        const double pixel{frame.x.GetPixelSize()};
+        const double total{GetExtent().barWidth / pixel};
+        const double width{total / static_cast<double>(count)};
+        const double gap{width > kMinGapWidth ? 1. : 0.};
+        const double zero{std::clamp(frame.y.ToScreen(0.), plotTop, plotBottom)};
+
+        size_t slot{};
+        for (size_t i{}; i < mSeries.size(); ++i)
+        {
+            const auto& series{mSeries[i]};
+            if (!series.visible || series.kind != ChartKind::Bars || series.points.empty())
+                continue;
+
+            const Color  color{GetSeriesColor(i, theme)};
+            const double offset{static_cast<double>(slot++) * width - total / 2.};
+            const double reach{GetExtent().barWidth / 2.};
+            // Bars that share a column of pixels are drawn as one.
+            std::optional<Rect> pending;
+            const auto          flush{[&painter, &pending, color]
+            {
+                if (pending)
+                    painter.FillRect(*std::exchange(pending, {}), color);
+            }};
+            for (const auto& point : details::get_points_between(series.points, frame.x.range.min - reach, frame.x.range.max + reach))
+            {
+                if (!details::is_usable(point.y))
+                    continue;
+                const double value{std::clamp(frame.y.ToScreen(point.y), plotTop, plotBottom)};
+                double       left{frame.x.ToScreen(point.x) + offset + gap};
+                double       right{left + width - 2. * gap};
+                if (width < 1.)
+                {
+                    left = std::floor(left);
+                    right = left + 1.;
+                }
+                left = std::max(left, plotLeft);
+                right = std::min(right, plotRight);
+                if (left >= right)
+                    continue;
+
+                Rect bar{
+                    static_cast<float>(left), static_cast<float>(std::min(value, zero)), static_cast<float>(right - left),
+                    static_cast<float>(std::abs(value - zero))
+                };
+                if (width >= 1.)
+                {
+                    const bool hovered{hoveredX && std::abs(point.x - *hoveredX) <= pixel / 2.};
+                    painter.FillRect(bar, hovered ? mix(color, theme.text, 0.25f) : color);
+                    continue;
+                }
+                if (pending && pending->x == bar.x)
+                {
+                    const float top{std::min(pending->y, bar.y)};
+                    pending->height = std::max(pending->y + pending->height, bar.y + bar.height) - top;
+                    pending->y = top;
+                    continue;
+                }
+                flush();
+                pending = bar;
+            }
+            flush();
+        }
+    }
+
+    void Chart::PaintLines(Painter& painter, const details::ChartFrame& frame) const
+    {
+        const auto& theme{painter.GetTheme()};
+        for (size_t i{}; i < mSeries.size(); ++i)
+        {
+            const auto& series{mSeries[i]};
+            if (!series.visible || series.kind != ChartKind::Line)
+                continue;
+
+            const Color color{GetSeriesColor(i, theme)};
+            // Lines are cut a little outside of the plot, where their ends are not visible.
+            const Rect  area{frame.plot.Inset(Edges::all(-series.width - 2.f))};
+            const auto  paintRun{[&](std::span<const details::ScreenPoint> run)
+            {
+                const auto toVec2{[](details::ScreenPoint point) -> Vec2
+                {
+                    return {static_cast<float>(point.x), static_cast<float>(point.y)};
+                }};
+                if (run.size() == 1)
+                {
+                    if (area.Contains(toVec2(run.front())))
+                        painter.FillCircle(toVec2(run.front()), std::max(series.width, 2.f), color);
+                    return;
+                }
+
+                const auto                  points{details::reduce_points(run)};
+                std::vector<Vec2>           path;
+                std::optional<details::ScreenPoint> last;
+                const auto                  flush{[&]
+                {
+                    painter.DrawPolyline(path, series.width, color);
+                    path.clear();
+                }};
+                for (size_t j{1}; j < points.size(); ++j)
+                {
+                    const auto line{details::clip_line(points[j - 1], points[j], area)};
+                    if (!line)
+                        continue;
+                    if (last != line->first)
+                    {
+                        flush();
+                        path.push_back(toVec2(line->first));
+                    }
+                    path.push_back(toVec2(line->second));
+                    last = line->second;
+                }
+                flush();
+            }};
+
+            // One more on each side, for the lines that lead out of the view.
+            const auto& points{series.points};
+            auto        first{std::ranges::lower_bound(points, frame.x.range.min, {}, &ChartPoint::x)};
+            auto        end{std::ranges::upper_bound(points, frame.x.range.max, {}, &ChartPoint::x)};
+            if (first != points.begin())
+                --first;
+            if (end != points.end())
+                ++end;
+
+            std::vector<details::ScreenPoint> run;
+            for (auto point{first}; point != end; ++point)
+            {
+                if (details::is_usable(point->y))
+                {
+                    run.push_back({frame.x.ToScreen(point->x), frame.y.ToScreen(point->y)});
+                    continue;
+                }
+                if (!run.empty())
+                    paintRun(run);
+                run.clear();
+            }
+            if (!run.empty())
+                paintRun(run);
+        }
+    }
+
+    void Chart::PaintTooltip(Painter& painter, const details::ChartFrame& frame, double x) const
+    {
+        struct Row
+        {
+            Color       color;
+            std::string name;
+            std::string value;
+            float       nameWidth{};
+            float       valueWidth{};
+        };
+
+        constexpr float kSwatch{8.f};
+        constexpr float kDistance{12.f};
+
+        const auto& theme{painter.GetTheme()};
+        const auto  layout{GetLayoutContext()};
+        const auto  getWidth{[&](std::string_view text) { return layout.MeasureText(text, frame.fontSize).x; }};
+        const auto  screenX{static_cast<float>(frame.x.ToScreen(x))};
+
+        // The line goes below all points.
+        if (std::ranges::any_of(mSeries, [](const ChartSeries& series) { return series.visible && series.kind == ChartKind::Line; }))
+            painter.FillRect({std::round(screenX), frame.plot.y, 1.f, frame.plot.height}, details::fade(theme.text, 0.35f));
+
+        const auto       title{details::describe_x(mXAxis, frame.x, x)};
+        std::vector<Row> rows;
+        float            nameWidth{};
+        float            valueWidth{};
+        for (size_t i{}; i < mSeries.size(); ++i)
+        {
+            const auto& series{mSeries[i]};
+            const auto* point{series.visible ? details::find_point(series.points, x, frame.x.GetPixelSize() / 2.) : nullptr};
+            if (!point)
+                continue;
+
+            const Color color{GetSeriesColor(i, theme)};
+            const Vec2  position{
+                static_cast<float>(frame.x.ToScreen(point->x)), static_cast<float>(frame.y.ToScreen(point->y))
+            };
+            if (series.kind == ChartKind::Line && frame.plot.Inset(Edges::all(-1.f)).Contains(position))
+            {
+                painter.FillCircle(position, details::kPointRadius + 2.f, theme.field);
+                painter.FillCircle(position, details::kPointRadius, color);
+            }
+
+            auto        value{details::describe_y(mYAxis, frame.y, point->y)};
+            const float width{getWidth(value)};
+            rows.push_back({color, series.name, std::move(value), getWidth(series.name), width});
+            nameWidth = std::max(nameWidth, rows.back().nameWidth);
+            valueWidth = std::max(valueWidth, width);
+        }
+
+        const float rowWidth{kSwatch + details::kSwatchGap + nameWidth + (nameWidth > 0.f ? kDistance : 0.f) + valueWidth};
+        const float rowHeight{frame.lineHeight + 2.f};
+        const Vec2  size{
+            std::max(getWidth(title), rowWidth) + 20.f, rowHeight * static_cast<float>(rows.size() + 1) + 14.f
+        };
+        // On the other side of the pointer when there is no space, and never outside of the widget.
+        const auto& bounds{GetBounds()};
+        float       left{screenX + kDistance};
+        if (left + size.x > bounds.x + bounds.width - 4.f)
+            left = screenX - kDistance - size.x;
+        const Rect box{
+            std::max(left, bounds.x + 4.f),
+            std::clamp(mPointer->y - size.y / 2.f, bounds.y + 4.f, std::max(bounds.y + 4.f, bounds.y + bounds.height - size.y - 4.f)),
+            size.x, size.y
+        };
+        painter.FillRect(box.Inset(Edges::all(-1.f)), theme.popupBorder, theme.fieldRadius + 1.f);
+        painter.FillRect(box, theme.popup, theme.fieldRadius);
+
+        Vec2 position{box.x + 10.f, box.y + 7.f};
+        painter.DrawString(position, title, frame.fontSize, theme.placeholder);
+        for (const auto& row : rows)
+        {
+            position.y += rowHeight;
+            painter.FillRect({position.x, position.y + (frame.lineHeight - kSwatch) / 2.f, kSwatch, kSwatch}, row.color, 2.f);
+            painter.DrawString({position.x + kSwatch + details::kSwatchGap, position.y}, row.name, frame.fontSize, theme.text);
+            painter.DrawString({box.x + box.width - 10.f - row.valueWidth, position.y}, row.value, frame.fontSize, theme.text);
+        }
+    }
+}

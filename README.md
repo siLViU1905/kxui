@@ -12,6 +12,7 @@ its window, graphics device and main loop.
 | `kxui::vulkan` | `VulkanRenderer`, for a render pass or dynamic rendering |
 | `kxui::opengl` | `OpenGlRenderer`, for OpenGL 3.3 core or newer. Loads its functions at runtime. |
 | `kxui::gizmo` | `Gizmo`, the handles for moving, rotating and scaling an object in a 3D view |
+| `kxui::charts` | `Chart`, lines and bars with axes, a legend and zoom |
 | `kxui::d3d11`, `kxui::d3d12` | `D3d11Renderer` and `D3d12Renderer`, for feature level 11.0. Only on Windows. |
 
 ## Supported backends
@@ -95,6 +96,7 @@ target_link_libraries(app PRIVATE kxui::core kxui::glfw kxui::vulkan)
 | `glfw`, `vulkan`, `opengl`, `gizmo` | `True`, `False` | `True` |
 | `sdl` | `none`, `2`, `3` | `none` |
 | `nodes` | `True`, `False` | `True` |
+| `charts` | `True`, `False` | `True` |
 | `d3d11`, `d3d12`, only on Windows | `True`, `False` | `True` |
 
 Vulkan comes from the system and is not part of the package. The profile of the project needs `compiler.cppstd=23`.
@@ -224,6 +226,43 @@ auto canvas{kxui::node_editor()
   saving.
 - `OnCanvasMenu`, `OnNodeMenu` and `OnLinkDropped` receive a position for `open_menu`. `ToCanvas` converts it into the
   position of a new node.
+
+### Charts
+
+`kxui::charts` is a library of its own, so link it next to `kxui::core`. A chart can mix lines and bars.
+
+```cpp
+#include <kxui/charts/ChartBuilder.h>
+
+kxui::Chart* load{};
+auto page{kxui::column()
+    .Child(kxui::chart()
+        .Bind(load)
+        .Line("CPU", {{0., 12.}, {1., 48.}, {2., 31.}})
+        .XAxis({.title = "Time (s)"})
+        .YAxis({.title = "Load (%)", .range = kxui::ChartRange{0., 100.}}))
+    .Child(kxui::chart()
+        .Bars("2025", kxui::make_chart_points(std::vector{42., 55., 61.}))
+        .Bars("2026", kxui::make_chart_points(std::vector{51., 49., 73.}))
+        .XAxis({.categories = {"January", "February", "March"}})
+        .Zoom(kxui::ChartZoom::X))};
+
+// Adds to the first series and keeps the newest 1000 points.
+load->AddPoint(0, {time, percent}, 1000);
+```
+
+| Input | Effect |
+|---|---|
+| Wheel | Zooms at the pointer, or only one axis over its labels |
+| Drag, middle button, arrow keys | Moves the view |
+| Shift and drag | Zooms to an area |
+| Double click, Home | Shows everything |
+| Plus, minus | Zooms |
+| Click in the legend | Hides or shows a series |
+
+- Without zoom, the axes follow the data. The view never leaves the range of the axes, which `ChartAxis::range` can fix.
+- A value that is not finite leaves a gap in a line. `ChartAxis::format` writes the values, for example as dates.
+- `OnViewChange` and `SetView` keep several charts at the same part.
 
 ### Drag and drop
 

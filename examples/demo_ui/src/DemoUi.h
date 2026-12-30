@@ -68,6 +68,9 @@ namespace demo
         // Defined in DemoGizmoPage.cpp, which is only built together with the gizmo library.
         std::unique_ptr<kxui::Widget> BuildGizmoPage();
 
+        // Defined in DemoChartsPage.cpp, which is only built together with the chart library.
+        std::unique_ptr<kxui::Widget> BuildChartsPage();
+
         // A button that applies change to the layout options, then refreshes its own text and the preview.
         std::unique_ptr<kxui::Widget> BuildLayoutOption(std::function<std::string()> describe,
                                                         std::function<void()> change);

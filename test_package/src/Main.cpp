@@ -31,6 +31,9 @@
 #ifdef KXUI_TEST_GIZMO
 #include <kxui/gizmo/GizmoBuilder.h>
 #endif
+#ifdef KXUI_TEST_CHARTS
+#include <kxui/charts/ChartBuilder.h>
+#endif
 
 namespace test_package
 {
@@ -89,6 +92,9 @@ int main()
 #endif
 #ifdef KXUI_TEST_GIZMO
     passed &= expect_linked("gizmo", &kxui::to_transform) && kxui::gizmo().Build()->IsInteractive();
+#endif
+#ifdef KXUI_TEST_CHARTS
+    passed &= kxui::chart().Line("Line", {{0., 1.}}).Build()->GetSeries().size() == 1;
 #endif
     return passed ? 0 : 1;
 }

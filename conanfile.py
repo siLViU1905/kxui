@@ -24,6 +24,7 @@ class Kxui(ConanFile):
         "vulkan": [True, False],
         "opengl": [True, False],
         "gizmo": [True, False],
+        "charts": [True, False],
         # Removed on other systems than Windows.
         "d3d11": [True, False],
         "d3d12": [True, False],
@@ -36,6 +37,7 @@ class Kxui(ConanFile):
         "vulkan": True,
         "opengl": True,
         "gizmo": True,
+        "charts": True,
         "d3d11": True,
         "d3d12": True,
         "freetype/*:with_png": False,
@@ -90,6 +92,7 @@ class Kxui(ConanFile):
         tc.cache_variables["KXUI_BUILD_D3D11"] = bool(self.options.get_safe("d3d11"))
         tc.cache_variables["KXUI_BUILD_D3D12"] = bool(self.options.get_safe("d3d12"))
         tc.cache_variables["KXUI_BUILD_GIZMO"] = bool(self.options.gizmo)
+        tc.cache_variables["KXUI_BUILD_CHARTS"] = bool(self.options.charts)
         tc.generate()
 
     def build(self):
@@ -139,6 +142,8 @@ class Kxui(ConanFile):
             components["opengl"] = ["core"]
         if self.options.gizmo:
             components["gizmo"] = ["core"]
+        if self.options.charts:
+            components["charts"] = ["core"]
         for name in ("d3d11", "d3d12"):
             if self.options.get_safe(name):
                 components[name] = ["core"]
