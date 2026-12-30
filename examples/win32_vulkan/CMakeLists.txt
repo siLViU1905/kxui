@@ -1,0 +1,4 @@
+add_executable(kxui_win32_vulkan src/Main.cpp)
+kxui_configure_target(kxui_win32_vulkan)
+target_link_libraries(kxui_win32_vulkan PRIVATE kxui_demo_ui kxui_win32_support kxui_vulkan_support)
+kxui_copy_demo_assets(kxui_win32_vulkan)

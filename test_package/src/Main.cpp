@@ -13,6 +13,9 @@
 #ifdef KXUI_TEST_SDL3
 #include <kxui/backends/Sdl3Platform.h>
 #endif
+#ifdef KXUI_TEST_WIN32
+#include <kxui/backends/Win32Platform.h>
+#endif
 #ifdef KXUI_TEST_NODES
 #include <kxui/nodes/NodeEditorBuilder.h>
 #endif
@@ -74,6 +77,9 @@ int main()
 #endif
 #ifdef KXUI_TEST_SDL3
     passed &= expect_linked("sdl3", &kxui::Sdl3Platform::create);
+#endif
+#ifdef KXUI_TEST_WIN32
+    passed &= expect_linked("win32", &kxui::Win32Platform::create);
 #endif
 #ifdef KXUI_TEST_NODES
     passed &= kxui::node_editor().Node({.id = 1}).Build()->GetNodes().size() == 1;

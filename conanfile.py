@@ -10,8 +10,8 @@ class Kxui(ConanFile):
     name = "kxui"
     version = "0.2.0"
     license = "MIT"
-    description = "Retained-mode GUI library in C++23 with GLFW, SDL, Vulkan, OpenGL and Direct3D backends"
-    topics = ("gui", "ui", "vulkan", "opengl", "direct3d", "glfw", "sdl")
+    description = "Retained-mode GUI library in C++23 with GLFW, SDL, Win32, Vulkan, OpenGL and Direct3D backends"
+    topics = ("gui", "ui", "vulkan", "opengl", "direct3d", "glfw", "sdl", "win32")
 
     package_type = "static-library"
     settings = "os", "compiler", "build_type", "arch"
@@ -19,8 +19,10 @@ class Kxui(ConanFile):
         # Build
         "fPIC": [True, False],
         # Window libraries. Conan cannot install both versions of SDL together, because they are the same package.
+        # Win32 needs none of them and is removed on other systems than Windows.
         "glfw": [True, False],
         "sdl": ["none", "2", "3"],
+        "win32": [True, False],
         # Renderers. Direct3D is removed on other systems than Windows.
         "vulkan": [True, False],
         "opengl": [True, False],
@@ -37,6 +39,7 @@ class Kxui(ConanFile):
         # Window libraries
         "glfw": False,
         "sdl": "none",
+        "win32": False,
         # Renderers
         "vulkan": False,
         "opengl": False,
@@ -60,6 +63,7 @@ class Kxui(ConanFile):
         if self.settings.os == "Windows":
             del self.options.fPIC
         else:
+            del self.options.win32
             del self.options.d3d11
             del self.options.d3d12
 
@@ -93,6 +97,7 @@ class Kxui(ConanFile):
         tc.cache_variables["KXUI_BUILD_GLFW"] = bool(self.options.glfw)
         tc.cache_variables["KXUI_BUILD_SDL2"] = self.options.sdl == "2"
         tc.cache_variables["KXUI_BUILD_SDL3"] = self.options.sdl == "3"
+        tc.cache_variables["KXUI_BUILD_WIN32"] = bool(self.options.get_safe("win32"))
         tc.cache_variables["KXUI_BUILD_NODES"] = bool(self.options.nodes)
         tc.cache_variables["KXUI_BUILD_VULKAN"] = bool(self.options.vulkan)
         tc.cache_variables["KXUI_BUILD_OPENGL"] = bool(self.options.opengl)
@@ -124,6 +129,8 @@ class Kxui(ConanFile):
 
         if self.options.glfw and self.settings.os in ("Linux", "FreeBSD"):
             self.cpp_info.components["glfw"].system_libs = ["dl"]
+        if self.options.get_safe("win32"):
+            self.cpp_info.components["win32"].system_libs = ["user32", "shell32", "comctl32"]
         for name in ("d3d11", "d3d12"):
             if self.options.get_safe(name):
                 self.cpp_info.components[name].system_libs = [name, "dxgi", "d3dcompiler"]
@@ -151,7 +158,7 @@ class Kxui(ConanFile):
             components["gizmo"] = ["core"]
         if self.options.charts:
             components["charts"] = ["core"]
-        for name in ("d3d11", "d3d12"):
+        for name in ("win32", "d3d11", "d3d12"):
             if self.options.get_safe(name):
                 components[name] = ["core"]
         return components

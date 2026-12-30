@@ -1,0 +1,4 @@
+add_executable(kxui_win32_d3d11 src/Main.cpp)
+kxui_configure_target(kxui_win32_d3d11)
+target_link_libraries(kxui_win32_d3d11 PRIVATE kxui_demo_ui kxui_win32_support kxui_d3d11_support)
+kxui_copy_demo_assets(kxui_win32_d3d11)

@@ -9,6 +9,7 @@ its window, graphics device and main loop.
 | `kxui::nodes` | `NodeEditor`, a canvas with nodes that the user links, moves and edits |
 | `kxui::glfw` | `GlfwPlatform` |
 | `kxui::sdl2`, `kxui::sdl3` | `Sdl2Platform` for SDL 2.26 or newer, `Sdl3Platform` |
+| `kxui::win32` | `Win32Platform`, for windows from the Windows API, without a window library. Only on Windows. |
 | `kxui::vulkan` | `VulkanRenderer`, for a render pass or dynamic rendering |
 | `kxui::opengl` | `OpenGlRenderer`, for OpenGL 3.3 core or newer. Loads its functions at runtime. |
 | `kxui::gizmo` | `Gizmo`, the handles for moving, rotating and scaling an object in a 3D view |
@@ -24,13 +25,14 @@ its window, graphics device and main loop.
 | GLFW 3.4 | ✅ | 🟡 | ✅ | 🟡 |
 | SDL 2.26+ | ✅ | 🟡 | ✅ | 🟡 |
 | SDL 3 | ✅ | ✅ | ✅ | 🟡 |
+| None, with Win32 | ❌ | ❌ | 🟡 | ❌ |
 
-| Renderer | GLFW | SDL2 | SDL3 | Systems |
-|---|:---:|:---:|:---:|---|
-| Vulkan | ✅ | ✅ | ✅ | all |
-| OpenGL 3.3+ | ✅ | ✅ | ✅ | all |
-| Direct3D 11 | ✅ | ✅ | ✅ | Windows only |
-| Direct3D 12 | ✅ | ✅ | ✅ | Windows only |
+| Renderer | GLFW | SDL2 | SDL3 | Win32 | Systems |
+|---|:---:|:---:|:---:|:---:|---|
+| Vulkan | ✅ | ✅ | ✅ | 🟡 | all |
+| OpenGL 3.3+ | ✅ | ✅ | ✅ | 🟡 | all |
+| Direct3D 11 | ✅ | ✅ | ✅ | 🟡 | Windows only |
+| Direct3D 12 | ✅ | ✅ | ✅ | 🟡 | Windows only |
 
 | Feature | X11 | Wayland | Windows | macOS |
 |---|:---:|:---:|:---:|:---:|
@@ -53,7 +55,7 @@ Nothing throws. Functions that can fail return `kxui::Result<T>`, an alias for `
 ## Build
 
 Requires Conan 2, CMake 3.25 and Ninja. Only `kxui::core` is built by default. Every backend and every other library is
-turned on with [an option](#conan-package), and an example needs a window library and a renderer. The Vulkan renderer
+turned on with [an option](#conan-package), and an example needs a window library, or Win32, and a renderer. The Vulkan renderer
 also needs the Vulkan SDK (loader, headers and `glslc`).
 
 ```sh
@@ -98,6 +100,7 @@ target_link_libraries(app PRIVATE kxui::core kxui::glfw kxui::vulkan)
 |---|---|---|
 | `glfw` | `True`, `False` | `False` |
 | `sdl` | `none`, `2`, `3` | `none` |
+| `win32`, only on Windows | `True`, `False` | `False` |
 | `vulkan`, `opengl` | `True`, `False` | `False` |
 | `d3d11`, `d3d12`, only on Windows | `True`, `False` | `False` |
 | `nodes`, `gizmo`, `charts` | `True`, `False` | `False` |
@@ -400,7 +403,7 @@ kxui::label("Drop files here").OnDrop(kxui::kFilesType, [](const kxui::DragPaylo
 });
 ```
 
-The target does not light up while the files are still being dragged, because GLFW and SDL2 only report the drop. With
+The target does not light up while the files are still being dragged, because GLFW, SDL2 and Win32 only report the drop. With
 SDL2, call `SDL_free(event.drop.file)` after passing a `SDL_DROPFILE` or `SDL_DROPTEXT` event to the platform.
 
 ### Gizmos
@@ -451,6 +454,33 @@ SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "x11,wayland");
 
 SDL2 does not report the display scaling of Windows and X11. Set `Sdl2PlatformOptions::scale` there if you support it.
 
+### Win32
+
+Enable it with `-o win32=True` in the `conan install` command. It works with a window from `CreateWindowExW`, whose class
+comes from `RegisterClassExW`:
+
+```cpp
+auto platform{kxui::Win32Platform::create(**context, window)};
+
+for (MSG message; PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE);)
+{
+    TranslateMessage(&message);
+    DispatchMessageW(&message);
+}
+(*platform)->NewFrame();
+```
+
+The platform sees the messages before the window procedure of the application, which still receives nearly all of them. To
+forward them yourself, set `Win32PlatformOptions::installProcedure` to false and start the window procedure with this:
+
+```cpp
+if (const auto result{platform->HandleMessage(window, message, wParam, lParam)})
+    return *result;
+```
+
+The application makes the process DPI aware, in its manifest or with `SetProcessDpiAwarenessContext`, and resizes its window
+on `WM_DPICHANGED`. `examples/win32_support` shows both. It needs Windows 10 1703 or newer.
+
 ### OpenGL
 
 Create the renderer while the context is current. It restores the state it changes, so it can draw in the middle of a frame.
@@ -491,8 +521,9 @@ Floating dock windows and popups can leave the main window, like the viewports o
 ```
 
 With Vulkan, keep polling while `VulkanRenderer::NeedsViewportRedraw` returns true. To turn viewports off, set
-`GlfwPlatformOptions::viewports` to false. They are not available when GLFW or SDL runs on Wayland, because Wayland
-does not let applications position their windows. Everything then stays inside the main window.
+`viewports` to false in the options of the platform, such as `GlfwPlatformOptions`. They are not available when GLFW or
+SDL runs on Wayland, because Wayland does not let applications position their windows. Everything then stays inside the
+main window.
 
 `DockArea::SaveLayout` and `DockArea::LoadLayout` convert the arrangement of the panels to text and back.
 
@@ -506,7 +537,9 @@ the name of its folder with `kxui_` in front.
 | GLFW, with `-o glfw=True` | `examples/glfw_vulkan` | `examples/glfw_opengl` | `examples/glfw_d3d11`, `examples/glfw_d3d12` |
 | SDL2, with `-o sdl=2` | `examples/sdl2_vulkan` | `examples/sdl2_opengl` | `examples/sdl2_d3d11`, `examples/sdl2_d3d12` |
 | SDL3, with `-o sdl=3` | `examples/sdl3_vulkan` | `examples/sdl3_opengl` | `examples/sdl3_d3d11`, `examples/sdl3_d3d12` |
+| Win32, with `-o win32=True` | `examples/win32_vulkan` | `examples/win32_opengl` | `examples/win32_d3d11`, `examples/win32_d3d12` |
 
 They all show the same demo of every widget and layout feature, similar to the Dear ImGui demo window. The pages for
 nodes, gizmos and charts appear when those options are on. Its code is in `examples/demo_ui`. The examples share their
-device and swapchain setup in `examples/vulkan_support`, `examples/d3d11_support` and `examples/d3d12_support`.
+device and swapchain setup in `examples/vulkan_support`, `examples/d3d11_support` and `examples/d3d12_support`, and those for
+Win32 their window in `examples/win32_support`.
