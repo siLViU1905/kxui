@@ -3,3 +3,4 @@
 /.idea
 CMakeUserPresets.json
 /test_package/build
+/recipes/*/all/test_package/build

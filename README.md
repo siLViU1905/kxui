@@ -90,6 +90,30 @@ The tests need no window or GPU, so the backends and the examples are only compi
 
 ## Conan package
 
+### Install a release
+
+`recipes` holds the recipe of the released versions, in the layout of a
+[local recipes index](https://docs.conan.io/2/tutorial/conan_repositories/setup_local_recipes_index.html). A clone of this
+repository is therefore a Conan remote, which needs Conan 2.2 or newer:
+
+```sh
+git clone https://github.com/siLViU1905/kxui.git
+conan remote add kxui ./kxui --type=local-recipes-index
+```
+
+A project then requires `kxui/1.1` as below, and `conan install . -s compiler.cppstd=23 --build=missing` downloads the
+sources of that version and builds them. The tests do not run. Vulkan and `glslc` come from Conan Center here, so the Vulkan
+SDK is not needed. The compiler must be GCC 14, Clang 19, Apple Clang 17, Visual Studio 2022 or newer.
+
+After a new tag, add its version to `recipes/kxui/config.yml` and its archive to `recipes/kxui/all/conandata.yml`. This
+prints the checksum:
+
+```sh
+curl -sL https://github.com/siLViU1905/kxui/archive/refs/tags/v1.1.tar.gz | sha256sum
+```
+
+### Build the package from this folder
+
 Create the package in the local Conan cache, with the options that the project needs. This also runs the tests and the
 program in `test_package`.
 
@@ -118,7 +142,7 @@ target_link_libraries(app PRIVATE kxui::core kxui::glfw kxui::vulkan)
 | `d3d11`, `d3d12`, only on Windows | `True`, `False` | `False` |
 | `nodes`, `gizmo`, `charts` | `True`, `False` | `False` |
 
-Vulkan comes from the system and is not part of the package. The profile of the project needs `compiler.cppstd=23`.
+In a package built from this folder, Vulkan comes from the system. The profile of the project needs `compiler.cppstd=23`.
 
 To work on kxui and a project that uses it at the same time, run `conan editable add .` here. The project then uses this
 folder directly, and `conan build . -s build_type=Debug -s compiler.cppstd=23` rebuilds the library. Pass the same options
