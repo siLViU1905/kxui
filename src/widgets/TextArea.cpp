@@ -42,6 +42,12 @@ namespace kxui
         mContent->SetOnChange(std::move(onChange));
     }
 
+    void TextArea::SetPaintFunction(PaintFunction paint)
+    {
+        mPaint = std::move(paint);
+        InvalidatePaint();
+    }
+
     Vec2 TextArea::MeasureContent(const LayoutContext& layout, float maxWidth)
     {
         return {std::min(mSize.x, maxWidth), mSize.y};
@@ -58,7 +64,21 @@ namespace kxui
 
     void TextArea::PaintContent(Painter& painter) const
     {
-        mContent->PaintFrame(painter, GetBounds());
-        mChildren.front()->Paint(painter);
+        const auto paintText{[this, &painter] { mChildren.front()->Paint(painter); }};
+        const auto paintDefault{[this, &painter, &paintText]
+        {
+            mContent->PaintFrame(painter, GetBounds());
+            paintText();
+        }};
+        if (!mPaint)
+        {
+            paintDefault();
+            return;
+        }
+
+        TextAreaState state{mContent->GetFrameState(GetBounds())};
+        state.paintDefault = paintDefault;
+        state.paintText = paintText;
+        mPaint(painter, state);
     }
 }

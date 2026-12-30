@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "kxui/PaintState.h"
 #include "kxui/widgets/Widget.h"
 
 namespace kxui
@@ -20,6 +21,7 @@ namespace kxui
     {
     public:
         using OnChange = std::function<void(const std::string&)>;
+        using PaintFunction = std::function<void(Painter&, const TextAreaState&)>;
 
         explicit TextArea(std::string text);
 
@@ -31,6 +33,8 @@ namespace kxui
         void               SetSize(Vec2 size);
         // Called after every edit made by the user.
         void               SetOnChange(OnChange onChange);
+        // Draws the field instead of its usual look. An empty function brings that back.
+        void               SetPaintFunction(PaintFunction paint);
 
     protected:
         Vec2 MeasureContent(const LayoutContext& layout, float maxWidth) override;
@@ -42,5 +46,6 @@ namespace kxui
         std::vector<std::unique_ptr<Widget>> mChildren;
         details::TextAreaContent*            mContent;
         Vec2                                 mSize;
+        PaintFunction                        mPaint;
     };
 }

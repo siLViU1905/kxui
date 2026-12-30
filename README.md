@@ -291,8 +291,7 @@ Containers and images do some of it without a widget of your own: `Background(co
 
 ### Custom looks
 
-`Paint` replaces how a `Button`, `Checkbox`, `RadioGroup`, `Slider` or `ProgressBar` is drawn. Its size, clicks, keyboard
-focus and animations stay.
+`Paint` replaces how a widget is drawn. Its size, clicks, keyboard focus and animations stay.
 
 ```cpp
 kxui::button("Play").Paint([](kxui::Painter& painter, const kxui::ButtonState& state)
@@ -305,8 +304,27 @@ kxui::button("Play").Paint([](kxui::Painter& painter, const kxui::ButtonState& s
 });
 ```
 
-`PaintState.h` lists what each widget passes, such as `SliderState::thumb` or `CheckboxState::checked`. Call
-`state.paintDefault()` to keep the usual look and only add to it.
+| Widgets                                       | What the function draws                    |
+|-----------------------------------------------|--------------------------------------------|
+| `Button`, `Checkbox`, `Slider`, `ProgressBar` | The whole widget                           |
+| `TextInput`, `NumberInput`, `TextArea`        | The field, `paintText()` draws the text    |
+| `Dropdown`                                    | The closed field, `PaintOption` an option  |
+| `RadioGroup`, `Tabs`, `Collapsible`           | One option or title                        |
+| `TreeView` with `PaintRow`                    | One node                                   |
+| `Table` with `PaintRow` and `PaintTitle`      | One row or title, `paintCells()` the cells |
+
+`PaintState.h` lists what each widget passes, such as `SliderState::thumb` or `TabState::selected`. Call
+`state.paintDefault()` to keep the usual look and only add to it. Text fields and rows also have a function for just their
+content:
+
+```cpp
+kxui::text_input().Paint([](kxui::Painter& painter, const kxui::TextInputState& state)
+{
+    const auto& [x, y, width, height]{state.bounds};
+    painter.FillRect({x, y + height - 2.f, width, 2.f}, kxui::mix(gray, blue, state.focus));
+    state.paintText();
+});
+```
 
 ### Grids
 

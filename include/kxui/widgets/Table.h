@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "kxui/PaintState.h"
 #include "kxui/widgets/LinearLayout.h"
 
 namespace kxui
@@ -62,6 +63,8 @@ namespace kxui
         using OnSort = std::function<void(const std::optional<TableSort>&)>;
         using OnOpen = std::function<void(size_t)>;
         using OnRowMenu = std::function<void(size_t, Vec2)>;
+        using RowPaintFunction = std::function<void(Painter&, const TableRowState&)>;
+        using TitlePaintFunction = std::function<void(Painter&, const TableTitleState&)>;
 
         Table(std::vector<TableColumn> columns, size_t rowCount, BuildCell buildCell);
         ~Table() override;
@@ -107,6 +110,9 @@ namespace kxui
         void                SetOnOpen(OnOpen onOpen);
         // Called on a right click, after selecting the row if it was not selected yet.
         void                SetOnRowMenu(OnRowMenu onRowMenu);
+        // These draw every row and every title instead of their usual look. An empty function brings that back.
+        void                SetRowPaintFunction(RowPaintFunction paint);
+        void                SetTitlePaintFunction(TitlePaintFunction paint);
 
     protected:
         Vec2 MeasureContent(const LayoutContext& layout, float maxWidth) override;
@@ -125,6 +131,8 @@ namespace kxui
 
         std::unique_ptr<details::TableModel> mModel;
         BuildCell                            mBuildCell;
+        RowPaintFunction                     mPaintRow;
+        TitlePaintFunction                   mPaintTitle;
         // The titles, then the scroll view that holds the rows.
         std::vector<std::unique_ptr<Widget>> mChildren;
         details::TableHeader*                mHeader;

@@ -3,7 +3,7 @@
 #include <functional>
 #include <vector>
 
-#include "kxui/widgets/Widget.h"
+#include "kxui/widgets/Table.h"
 
 namespace kxui::details
 {
@@ -13,7 +13,8 @@ namespace kxui::details
     class TableHeader : public Widget
     {
     public:
-        TableHeader(TableModel& model, std::function<void(size_t)> onSort);
+        // The function that draws the titles belongs to the table and can change.
+        TableHeader(TableModel& model, const Table::TitlePaintFunction& paintTitle, std::function<void(size_t)> onSort);
 
         bool                                     IsOpaque() const override;
         std::span<const std::unique_ptr<Widget>> GetChildren() const override;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <optional>
 #include <string_view>
@@ -71,6 +72,122 @@ namespace kxui
         Rect  track;
         // The center of the thumb. The pointer drags this point, so the thumb should be drawn here.
         Vec2  thumb;
+    };
+
+    // The closed field of a Dropdown.
+    struct DropdownState : ControlState
+    {
+        // The selected option, or the placeholder while nothing is selected.
+        std::string_view text;
+        bool             placeholder{};
+        Vec2             textPosition;
+        // The space for the text, which can be longer. See Painter::PushClip.
+        Rect             textClip;
+        // The usual place of the arrow.
+        Rect             chevron;
+        // Whether the popup with the options is shown.
+        bool             open{};
+    };
+
+    // One option in the popup of a Dropdown.
+    struct OptionState : ControlState
+    {
+        size_t           index{};
+        std::string_view text;
+        Vec2             textPosition;
+        bool             selected{};
+    };
+
+    // Also for a NumberInput, whose text is the number.
+    struct TextInputState : ControlState
+    {
+        // The text, or the placeholder while it is empty.
+        std::string_view      text;
+        bool                  placeholder{};
+        // Moves to the left when a long text scrolls.
+        Vec2                  textPosition;
+        // The space for the text, the selection and the caret.
+        Rect                  textClip;
+        std::optional<Rect>   selection;
+        // Only set while the user can type.
+        std::optional<Rect>   caret;
+        // Draws the usual selection, text and caret, for functions that only replace the field around them.
+        std::function<void()> paintText;
+    };
+
+    struct TextAreaState : ControlState
+    {
+        // Draws the text with the selection, the caret and the scroll bar.
+        std::function<void()> paintText;
+    };
+
+    // The title of one tab of a Tabs widget.
+    struct TabState : ControlState
+    {
+        size_t           index{};
+        std::string_view text;
+        Vec2             textPosition;
+        bool             selected{};
+        // The usual place of the line below the selected title.
+        Rect             indicator;
+    };
+
+    // The title of a Collapsible.
+    struct CollapsibleState : ControlState
+    {
+        std::string_view text;
+        Vec2             textPosition;
+        // The usual place of the arrow.
+        Rect             arrow;
+        // Goes from 0 to 1 as the content appears.
+        float            expanded{};
+    };
+
+    // One visible node of a TreeView.
+    struct TreeRowState : PaintState
+    {
+        uint64_t              id{};
+        // 0 for the nodes at the top.
+        size_t                depth{};
+        std::string_view      text;
+        Vec2                  textPosition;
+        std::optional<IconId> icon;
+        Rect                  iconBounds;
+        // The usual place of the arrow. Only set for nodes with children. A click there expands or collapses the node.
+        std::optional<Rect>   arrow;
+        bool                  expanded{};
+        bool                  selected{};
+        bool                  hovered{};
+    };
+
+    // One visible row of a Table.
+    struct TableRowState : PaintState
+    {
+        // The index of the host.
+        size_t                row{};
+        // Counts the rows as they are shown, for example to give every second one another color.
+        size_t                position{};
+        bool                  selected{};
+        bool                  hovered{};
+        // Whether the arrow keys start from this row. The function has to show it, like ControlState::focus.
+        bool                  focused{};
+        // Draws the cells, which are widgets of their own.
+        std::function<void()> paintCells;
+    };
+
+    // The title of one column of a Table. It lies on top of the background that all titles share.
+    struct TableTitleState : ControlState
+    {
+        size_t           column{};
+        std::string_view text;
+        Vec2             textPosition;
+        // The space for the text, which can be longer.
+        Rect             textClip;
+        // Whether the table is sorted by this column.
+        bool             sorted{};
+        bool             descending{};
+        // The usual place of the arrow. Empty unless sorted.
+        Rect             sortIcon;
     };
 
     struct ProgressBarState : PaintState

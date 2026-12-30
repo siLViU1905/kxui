@@ -12,8 +12,9 @@ namespace kxui::details
     class ColumnTitle : public Control
     {
     public:
-        ColumnTitle(const TableModel& model, size_t column, std::function<void(size_t)> onSort)
-            : mModel(model), mColumn(column), mOnSort(std::move(onSort)), mTextWidth(0.f)
+        ColumnTitle(const TableModel& model, size_t column, const Table::TitlePaintFunction& paint,
+                    std::function<void(size_t)> onSort)
+            : mModel(model), mColumn(column), mPaint(paint), mOnSort(std::move(onSort)), mTextWidth(0.f)
         {
         }
 
@@ -38,49 +39,76 @@ namespace kxui::details
 
         void PaintContent(Painter& painter) const override
         {
-            const auto& theme{painter.GetTheme()};
-            const auto& style{theme.table};
-            const auto& bounds{GetBounds()};
-            const Color background{mix(style.header.value_or(theme.button), theme.buttonHovered, GetHoverAmount())};
-            if (GetFocusAmount() > 0.f)
+            auto state{GetState(painter.GetTheme())};
+            if (!mPaint)
             {
-                painter.FillRect(bounds, mix(background, theme.focusRing, GetFocusAmount()), theme.fieldRadius);
-                painter.FillRect(bounds.Inset(Edges::all(theme.focusRingWidth)), background,
-                                 std::max(0.f, theme.fieldRadius - theme.focusRingWidth));
+                PaintDefault(painter, state);
+                return;
             }
-            else if (GetHoverAmount() > 0.f)
-                painter.FillRect(bounds, background, theme.fieldRadius);
+            state.paintDefault = [this, &painter, &state] { PaintDefault(painter, state); };
+            mPaint(painter, state);
+        }
+
+    private:
+        TableTitleState GetState(const Theme& theme) const
+        {
+            const auto&     style{theme.table};
+            const auto&     bounds{GetBounds()};
+            const auto&     sort{mModel.GetSort()};
+            TableTitleState state;
+            FillState(state);
+            state.column = mColumn;
+            state.text = GetColumn().title;
+            state.sorted = sort && sort->column == mColumn;
+            state.descending = state.sorted && sort->descending;
 
             // The arrow follows the title, or comes before it when the title is at the right edge.
-            const auto& sort{mModel.GetSort()};
-            const bool  sorted{sort && sort->column == mColumn};
             const Rect  inner{bounds.Inset(style.titlePadding)};
-            const float iconSpace{sorted ? style.sortIconSize + style.sortIconGap : 0.f};
+            const float iconSpace{state.sorted ? style.sortIconSize + style.sortIconGap : 0.f};
             const float width{std::max(0.f, std::min(mTextWidth, inner.width - iconSpace))};
             const float free{std::max(0.f, inner.width - iconSpace - width)};
             const bool  atEnd{GetColumn().align == Align::End};
             const float start{inner.x + (atEnd ? free : GetColumn().align == Align::Center ? free / 2.f : 0.f)};
-            const Vec2  text{start + (atEnd ? iconSpace : 0.f), inner.y};
-
-            painter.PushClip({text.x, bounds.y, width, bounds.height});
-            painter.DrawString(text, GetColumn().title, theme.fontSize, theme.text);
-            painter.PopClip();
-            if (sorted)
-                paint_icon(painter, sort->descending ? IconId::ChevronDown : IconId::ChevronUp,
-                           {atEnd ? start : text.x + width + style.sortIconGap, bounds.y + (bounds.height - style.sortIconSize) / 2.f,
-                            style.sortIconSize, style.sortIconSize}, theme.accent);
+            state.textPosition = {start + (atEnd ? iconSpace : 0.f), inner.y};
+            state.textClip = {state.textPosition.x, bounds.y, width, bounds.height};
+            if (state.sorted)
+                state.sortIcon = {
+                    atEnd ? start : state.textPosition.x + width + style.sortIconGap,
+                    bounds.y + (bounds.height - style.sortIconSize) / 2.f, style.sortIconSize, style.sortIconSize
+                };
+            return state;
         }
 
-    private:
+        void PaintDefault(Painter& painter, const TableTitleState& state) const
+        {
+            const auto& theme{painter.GetTheme()};
+            const Color background{mix(theme.table.header.value_or(theme.button), theme.buttonHovered, state.hover)};
+            if (state.focus > 0.f)
+            {
+                painter.FillRect(state.bounds, mix(background, theme.focusRing, state.focus), theme.fieldRadius);
+                painter.FillRect(state.bounds.Inset(Edges::all(theme.focusRingWidth)), background,
+                                 std::max(0.f, theme.fieldRadius - theme.focusRingWidth));
+            }
+            else if (state.hover > 0.f)
+                painter.FillRect(state.bounds, background, theme.fieldRadius);
+
+            painter.PushClip(state.textClip);
+            painter.DrawString(state.textPosition, state.text, theme.fontSize, theme.text);
+            painter.PopClip();
+            if (state.sorted)
+                paint_icon(painter, state.descending ? IconId::ChevronDown : IconId::ChevronUp, state.sortIcon, theme.accent);
+        }
+
         const TableColumn& GetColumn() const
         {
             return mModel.GetColumns()[mColumn];
         }
 
-        const TableModel&           mModel;
-        size_t                      mColumn;
-        std::function<void(size_t)> mOnSort;
-        float                       mTextWidth;
+        const TableModel&                mModel;
+        size_t                           mColumn;
+        const Table::TitlePaintFunction& mPaint;
+        std::function<void(size_t)>      mOnSort;
+        float                            mTextWidth;
     };
 
     class ColumnHandle : public SplitHandle
@@ -113,11 +141,12 @@ namespace kxui::details
         float       mPressWidth{};
     };
 
-    TableHeader::TableHeader(TableModel& model, std::function<void(size_t)> onSort) : mModel(model), mColumnsStart(0.f)
+    TableHeader::TableHeader(TableModel& model, const Table::TitlePaintFunction& paintTitle, std::function<void(size_t)> onSort)
+        : mModel(model), mColumnsStart(0.f)
     {
         const auto& columns{model.GetColumns()};
         for (size_t i{}; i < columns.size(); ++i)
-            mChildren.push_back(std::make_unique<ColumnTitle>(model, i, onSort));
+            mChildren.push_back(std::make_unique<ColumnTitle>(model, i, paintTitle, onSort));
         for (size_t i{}; i < columns.size(); ++i)
         {
             mChildren.push_back(std::make_unique<ColumnHandle>(model, i));

@@ -9,10 +9,13 @@ namespace kxui::details
 {
     constexpr float kTabDragThreshold{6.f};
 
-    TabTitle::TabTitle(std::string text, TabTitleCallbacks callbacks) : mText(std::move(text)),
-                                                                        mCallbacks(std::move(callbacks)),
-                                                                        mSelected(false),
-                                                                        mDragging(false)
+    TabTitle::TabTitle(std::string text, TabTitleCallbacks callbacks, size_t index, const Tabs::PaintFunction* paint)
+        : mText(std::move(text)),
+          mCallbacks(std::move(callbacks)),
+          mIndex(index),
+          mPaint(paint),
+          mSelected(false),
+          mDragging(false)
     {
     }
 
@@ -49,20 +52,43 @@ namespace kxui::details
 
     void TabTitle::PaintContent(Painter& painter) const
     {
-        const auto& theme{painter.GetTheme()};
+        auto state{GetState(painter.GetTheme())};
+        if (!mPaint || !*mPaint)
+        {
+            PaintDefault(painter, state);
+            return;
+        }
+        state.paintDefault = [this, &painter, &state] { PaintDefault(painter, state); };
+        (*mPaint)(painter, state);
+    }
+
+    TabState TabTitle::GetState(const Theme& theme) const
+    {
         const auto& style{theme.tab};
         const auto& bounds{GetBounds()};
-        auto        background{theme.buttonHovered};
-        background.a = static_cast<uint8_t>(140.f * GetHoverAmount());
+        TabState    state;
+        FillState(state);
+        state.index = mIndex;
+        state.text = mText;
+        state.textPosition = bounds.Inset(theme.fieldPadding).Position();
+        state.selected = mSelected;
+        state.indicator = {bounds.x + style.indicatorInset, bounds.y + bounds.height - style.indicatorHeight,
+                           bounds.width - 2.f * style.indicatorInset, style.indicatorHeight};
+        return state;
+    }
 
-        PaintFocusRing(painter, bounds, theme.fieldRadius);
-        painter.FillRect(bounds, background, theme.fieldRadius);
-        painter.DrawString(bounds.Inset(theme.fieldPadding).Position(), mText, theme.fontSize,
-                           mSelected ? theme.text : theme.placeholder);
-        if (mSelected)
-            painter.FillRect({bounds.x + style.indicatorInset, bounds.y + bounds.height - style.indicatorHeight,
-                              bounds.width - 2.f * style.indicatorInset, style.indicatorHeight},
-                             style.indicator.value_or(theme.accent), style.indicatorHeight / 2.f);
+    void TabTitle::PaintDefault(Painter& painter, const TabState& state) const
+    {
+        const auto& theme{painter.GetTheme()};
+        const auto& style{theme.tab};
+        auto        background{theme.buttonHovered};
+        background.a = static_cast<uint8_t>(140.f * state.hover);
+
+        PaintFocusRing(painter, state.bounds, theme.fieldRadius);
+        painter.FillRect(state.bounds, background, theme.fieldRadius);
+        painter.DrawString(state.textPosition, state.text, theme.fontSize, state.selected ? theme.text : theme.placeholder);
+        if (state.selected)
+            painter.FillRect(state.indicator, style.indicator.value_or(theme.accent), style.indicatorHeight / 2.f);
         if (mCallbacks.onClose)
             paint_icon(painter, IconId::Close, GetCloseBounds(), theme.placeholder);
     }

@@ -28,7 +28,7 @@ namespace kxui
                     if (const auto onChange{mOnChange})
                         onChange(index);
                 }
-            })
+            }, index, &mPaint)
         };
 
         mTabs.push_back({tabTitle.get(), content.get()});
@@ -60,5 +60,11 @@ namespace kxui
     void Tabs::SetOnChange(OnChange onChange)
     {
         mOnChange = std::move(onChange);
+    }
+
+    void Tabs::SetPaintFunction(PaintFunction paint)
+    {
+        mPaint = std::move(paint);
+        InvalidatePaint();
     }
 }

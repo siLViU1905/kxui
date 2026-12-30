@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <memory>
 #include <optional>
 #include <string>
@@ -361,4 +362,50 @@ TEST_F(TableTest, FocusFromCodeGoesToTheRows)
     Press(kxui::Key::Down);
     EXPECT_EQ(mReports, 1);
     EXPECT_EQ(mSelected.size(), 1u);
+}
+
+TEST_F(TableTest, PaintFunctionsReplaceRowsAndTitles)
+{
+    std::vector<kxui::TableRowState>   rows;
+    std::vector<kxui::TableTitleState> titles(2);
+    Show(MakeTable().Sort({.column = 0, .descending = true}).SelectedRows({1})
+        .PaintRow([&](kxui::Painter&, const kxui::TableRowState& state) { rows.push_back(state); })
+        .PaintTitle([&](kxui::Painter&, const kxui::TableTitleState& state) { titles[state.column] = state; })
+        .Build());
+    ASSERT_GE(rows.size(), 2);
+    for (size_t i{}; i < rows.size(); ++i)
+    {
+        EXPECT_EQ(rows[i].position, i);
+        EXPECT_EQ(rows[i].selected, rows[i].row == 1);
+        EXPECT_FALSE(rows[i].focused);
+        if (i > 0)
+        {
+            EXPECT_GE(mValues[rows[i - 1].row], mValues[rows[i].row]);
+        }
+    }
+    EXPECT_TRUE(titles[0].sorted);
+    EXPECT_TRUE(titles[0].descending);
+    EXPECT_GT(titles[0].sortIcon.width, 0.f);
+    EXPECT_FALSE(titles[1].sorted);
+
+    // The cells only appear when the function asks for them.
+    const auto text{[this] { return std::ranges::count(mContext->GetDrawData().vertices, mContext->GetTheme().text, &kxui::DrawVertex::color); }};
+    EXPECT_EQ(text(), 0);
+    mTable->SetRowPaintFunction([](kxui::Painter&, const kxui::TableRowState& state) { state.paintCells(); });
+    mContext->Update();
+    EXPECT_GT(text(), 0);
+
+    // Clicks and keys work as before.
+    mTable->SetRowPaintFunction([&](kxui::Painter&, const kxui::TableRowState& state) { rows.push_back(state); });
+    Click(RowAt(2));
+    EXPECT_EQ(mSelected, Rows{2});
+    // To the title that sorts and back, because only the keyboard makes the focus visible.
+    Press(kxui::Key::Tab, true);
+    Press(kxui::Key::Tab);
+    rows.clear();
+    Press(kxui::Key::Home);
+    ASSERT_GE(rows.size(), 2);
+    EXPECT_TRUE(rows[0].focused);
+    EXPECT_TRUE(rows[0].selected);
+    EXPECT_FALSE(rows[1].focused);
 }

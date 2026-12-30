@@ -163,6 +163,76 @@ namespace demo
             }
         }
 
+        void paint_pill_dropdown(kxui::Painter& painter, const kxui::DropdownState& state)
+        {
+            const auto& theme{painter.GetTheme()};
+            const float radius{state.bounds.height / 2.f};
+            painter.FillRect(state.bounds, kxui::mix(theme.button, theme.buttonHovered, state.hover), radius);
+            if (state.open || state.focus > 0.f)
+                painter.StrokeRect(state.bounds, theme.focusRingWidth, theme.accent, radius);
+            painter.PushClip(state.textClip);
+            painter.DrawString(state.textPosition, state.text, theme.fontSize, state.placeholder ? theme.placeholder : theme.text);
+            painter.PopClip();
+            kxui::paint_icon(painter, state.open ? kxui::IconId::ChevronUp : kxui::IconId::ChevronDown,
+                             state.chevron.Inset(kxui::Edges::all(-4.f)), theme.accent);
+        }
+
+        void paint_marked_option(kxui::Painter& painter, const kxui::OptionState& state)
+        {
+            const auto& theme{painter.GetTheme()};
+            const float highlight{std::max(state.hover, state.focus)};
+            painter.FillRect(state.bounds, kxui::mix(theme.popup, theme.buttonHovered, highlight), theme.fieldRadius);
+            if (state.selected)
+                painter.FillRect({state.bounds.x, state.bounds.y + 6.f, 3.f, state.bounds.height - 12.f}, theme.accent, 1.5f);
+            painter.DrawString(state.textPosition + kxui::Vec2{4.f * highlight, 0.f}, state.text, theme.fontSize, theme.text);
+        }
+
+        // Only a line below the text. Works for every field that has a paintText.
+        template<typename State>
+        void paint_underlined(kxui::Painter& painter, const State& state)
+        {
+            const auto& theme{painter.GetTheme()};
+            const float bottom{state.bounds.y + state.bounds.height};
+            const float width{state.bounds.width * state.focus};
+            painter.FillRect({state.bounds.x, bottom - 1.f, state.bounds.width, 1.f},
+                             kxui::mix(theme.fieldBorder, theme.text, state.hover));
+            painter.FillRect({state.bounds.x + (state.bounds.width - width) / 2.f, bottom - 2.f, width, 2.f}, theme.accent);
+            state.paintText();
+        }
+
+        void paint_pill_tab(kxui::Painter& painter, const kxui::TabState& state)
+        {
+            const auto& theme{painter.GetTheme()};
+            const float radius{state.bounds.height / 2.f};
+            painter.FillRect(state.bounds, state.selected ? theme.accent : kxui::mix(theme.field, theme.button, state.hover), radius);
+            if (state.focus > 0.f)
+                painter.StrokeRect(state.bounds, theme.focusRingWidth, theme.text, radius);
+            painter.DrawString(state.textPosition, state.text, theme.fontSize, state.selected ? theme.thumb : theme.text);
+        }
+
+        void paint_row_card(kxui::Painter& painter, const kxui::TableRowState& state)
+        {
+            const auto& theme{painter.GetTheme()};
+            const auto  card{state.bounds.Inset({2.f, 2.f, 2.f, 2.f})};
+            painter.FillRect(card, state.hovered ? theme.button : theme.field, theme.fieldRadius);
+            if (state.selected)
+                painter.FillRect({card.x, card.y, 4.f, card.height}, theme.accent, 2.f);
+            if (state.focused)
+                painter.StrokeRect(card, 1.f, theme.focusRing, theme.fieldRadius);
+            state.paintCells();
+        }
+
+        void paint_quiet_title(kxui::Painter& painter, const kxui::TableTitleState& state)
+        {
+            const auto& theme{painter.GetTheme()};
+            const auto  color{state.sorted ? theme.accent : kxui::mix(theme.placeholder, theme.text, std::max(state.hover, state.focus))};
+            painter.PushClip(state.textClip);
+            painter.DrawString(state.textPosition, state.text, theme.fontSize, color);
+            painter.PopClip();
+            if (state.sorted)
+                kxui::paint_icon(painter, state.descending ? kxui::IconId::ChevronDown : kxui::IconId::ChevronUp, state.sortIcon, color);
+        }
+
         std::string_view to_string(kxui::Align align)
         {
             switch (align)
@@ -1158,6 +1228,44 @@ namespace demo
             .Child(kxui::slider(0.f, 1.f).Value(0.4f).Width(280.f).Paint(details::paint_marked_slider)
                 .OnChange([progress](float value) { progress->SetValue(value, kxui::kInstant); }))
             .Child(std::move(bar))
+            .Child(details::heading("Dropdown and text fields"))
+            .Child(kxui::row()
+                .Spacing(16.f)
+                .Child(kxui::dropdown({"Forward", "Deferred", "Path tracing"}).Selected(1).Width(150.f)
+                    .Paint(details::paint_pill_dropdown)
+                    .PaintOption(details::paint_marked_option))
+                .Child(kxui::text_input().Placeholder("Name").Width(150.f)
+                    .Paint(details::paint_underlined<kxui::TextInputState>))
+                .Child(kxui::number_input(1.f).Paint(details::paint_underlined<kxui::TextInputState>)))
+            .Child(kxui::text_area("Several lines, with the same line below.").Size({320.f, 60.f})
+                .Paint(details::paint_underlined<kxui::TextAreaState>))
+            .Child(details::heading("Tabs as pills"))
+            .Child(kxui::tabs()
+                .Paint(details::paint_pill_tab)
+                .Tab("Scene", kxui::label("The titles are drawn by the application."))
+                .Tab("Assets", kxui::label("The contents are widgets as usual."))
+                .Tab("Console", kxui::label("Nothing to report.")))
+            .Child(details::heading("Table rows as cards"))
+            .Child(kxui::table({
+                    {.title = "Row", .width = 90.f, .less = std::less<size_t>{}},
+                    {.title = "Square", .width = 90.f, .align = kxui::Align::End},
+                    {.title = "", .grow = 1.f}
+                }, 40, [](size_t row, size_t column)
+                {
+                    return column == 0 ? std::format("Row {}", row) : column == 1 ? std::to_string(row * row) : std::string{};
+                })
+                .Height(190.f)
+                .RowHeight(32.f)
+                .SelectedRows({1})
+                .PaintRow(details::paint_row_card)
+                .PaintTitle(details::paint_quiet_title)
+                .Style([](kxui::Theme& theme)
+                {
+                    theme.table.header = kxui::Color{0, 0, 0, 0};
+                    theme.table.cellPadding = 14.f;
+                    theme.table.titlePadding.left = 14.f;
+                    theme.table.titlePadding.right = 14.f;
+                }))
             .Build();
     }
 

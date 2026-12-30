@@ -77,7 +77,8 @@ namespace kxui::details
         float                                mPadding{};
     };
 
-    TableBody::TableBody(TableModel& model, const Table::BuildCell& buildCell, std::function<void()> onArranged)
+    TableBody::TableBody(TableModel& model, const Table::BuildCell& buildCell, const Table::RowPaintFunction& paintRow,
+                         std::function<void()> onArranged)
         : VirtualRows(model.GetRowCount(), 1.f, [&model, &buildCell](size_t position)
           {
               std::vector<std::unique_ptr<Widget>> cells;
@@ -86,6 +87,7 @@ namespace kxui::details
               return std::make_unique<TableRow>(model, std::move(cells));
           }),
           mModel(model),
+          mPaintRow(paintRow),
           mOnArranged(std::move(onArranged))
     {
     }
@@ -173,26 +175,61 @@ namespace kxui::details
 
     void TableBody::PaintContent(Painter& painter) const
     {
-        const auto& theme{painter.GetTheme()};
-        const Color stripe{theme.table.stripe.value_or(Color{theme.text.r, theme.text.g, theme.text.b, 8})};
-        auto hover{theme.buttonHovered};
-        hover.a = 90;
-
         const auto rows{GetChildren()};
+        if (!mPaintRow)
+        {
+            for (size_t i{}; i < rows.size(); ++i)
+                PaintRowBackground(painter, GetRowState(i));
+            VirtualRows::PaintContent(painter);
+            if (HasVisibleFocus())
+                PaintFocus(painter);
+            return;
+        }
+
         for (size_t i{}; i < rows.size(); ++i)
         {
-            const size_t position{GetFirst() + i};
-            const auto&  bounds{rows[i]->GetBounds()};
-            if (position % 2 == 1)
-                painter.FillRect(bounds, stripe);
-            if (mModel.IsSelected(mModel.ToRow(position)))
-                painter.FillRect(bounds, theme.selection);
-            else if (IsFocusable() && IsHovered() && mHovered == position)
-                painter.FillRect(bounds, hover);
+            auto state{GetRowState(i)};
+            state.paintCells = [&painter, &row = *rows[i]] { row.Paint(painter); };
+            state.paintDefault = [this, &painter, &state]
+            {
+                PaintRowBackground(painter, state);
+                state.paintCells();
+                if (state.focused)
+                    PaintFocus(painter);
+            };
+            mPaintRow(painter, state);
         }
-        VirtualRows::PaintContent(painter);
-        if (HasVisibleFocus())
+        // No row can show the focus yet.
+        if (HasVisibleFocus() && !mModel.GetCurrentRow())
             PaintFocus(painter);
+    }
+
+    TableRowState TableBody::GetRowState(size_t index) const
+    {
+        TableRowState state;
+        state.bounds = GetChildren()[index]->GetBounds();
+        state.enabled = IsEnabled();
+        state.position = GetFirst() + index;
+        state.row = mModel.ToRow(state.position);
+        state.selected = mModel.IsSelected(state.row);
+        state.hovered = IsFocusable() && IsHovered() && mHovered == state.position;
+        state.focused = HasVisibleFocus() && mModel.GetCurrentRow() == state.row;
+        return state;
+    }
+
+    void TableBody::PaintRowBackground(Painter& painter, const TableRowState& state) const
+    {
+        const auto& theme{painter.GetTheme()};
+        if (state.position % 2 == 1)
+            painter.FillRect(state.bounds, theme.table.stripe.value_or(Color{theme.text.r, theme.text.g, theme.text.b, 8}));
+        if (state.selected)
+            painter.FillRect(state.bounds, theme.selection);
+        else if (state.hovered)
+        {
+            auto hover{theme.buttonHovered};
+            hover.a = 90;
+            painter.FillRect(state.bounds, hover);
+        }
     }
 
     void TableBody::PaintFocus(Painter& painter) const

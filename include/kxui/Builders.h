@@ -258,6 +258,22 @@ namespace kxui
     public:
         using WidgetBuilder::WidgetBuilder;
 
+        // Replaces the look of the widget, while its size and its reactions stay. See PaintState.h.
+        template<typename Self>
+        Self&& Paint(this Self&& self, Dropdown::PaintFunction paint)
+        {
+            self.mWidget->SetPaintFunction(std::move(paint));
+            return std::forward<Self>(self);
+        }
+
+        // The same for every option in the popup.
+        template<typename Self>
+        Self&& PaintOption(this Self&& self, Dropdown::OptionPaintFunction paint)
+        {
+            self.mWidget->SetOptionPaintFunction(std::move(paint));
+            return std::forward<Self>(self);
+        }
+
         template<typename Self>
         Self&& Selected(this Self&& self, size_t index)
         {
@@ -353,6 +369,14 @@ namespace kxui
     {
     public:
         using WidgetBuilder::WidgetBuilder;
+
+        // Replaces the look of the widget, while its size and its reactions stay. See PaintState.h.
+        template<typename Self>
+        Self&& Paint(this Self&& self, TextInput::PaintFunction paint)
+        {
+            self.mWidget->SetPaintFunction(std::move(paint));
+            return std::forward<Self>(self);
+        }
 
         template<typename Self>
         Self&& Placeholder(this Self&& self, std::string placeholder)
@@ -571,6 +595,14 @@ namespace kxui
     public:
         using WidgetBuilder::WidgetBuilder;
 
+        // Replaces the look of the widget, while its size and its reactions stay. See PaintState.h.
+        template<typename Self>
+        Self&& Paint(this Self&& self, NumberInput::PaintFunction paint)
+        {
+            self.mWidget->SetPaintFunction(std::move(paint));
+            return std::forward<Self>(self);
+        }
+
         template<typename Self>
         Self&& Range(this Self&& self, float min, float max)
         {
@@ -611,6 +643,14 @@ namespace kxui
     {
     public:
         using WidgetBuilder::WidgetBuilder;
+
+        // Replaces the look of the widget, while its size and its reactions stay. See PaintState.h.
+        template<typename Self>
+        Self&& Paint(this Self&& self, TextArea::PaintFunction paint)
+        {
+            self.mWidget->SetPaintFunction(std::move(paint));
+            return std::forward<Self>(self);
+        }
 
         template<typename Self>
         Self&& Size(this Self&& self, Vec2 size)
@@ -726,6 +766,14 @@ namespace kxui
     public:
         using WidgetBuilder::WidgetBuilder;
 
+        // Replaces the look of the title, while its size and its reactions stay. See PaintState.h.
+        template<typename Self>
+        Self&& Paint(this Self&& self, Collapsible::PaintFunction paint)
+        {
+            self.mWidget->SetPaintFunction(std::move(paint));
+            return std::forward<Self>(self);
+        }
+
         template<typename Self>
         Self&& Expanded(this Self&& self, bool expanded = true)
         {
@@ -744,6 +792,14 @@ namespace kxui
     {
     public:
         using LinearLayoutBuilder::LinearLayoutBuilder;
+
+        // Replaces the look of the titles, while their size and their reactions stay. See PaintState.h.
+        template<typename Self>
+        Self&& Paint(this Self&& self, Tabs::PaintFunction paint)
+        {
+            self.mWidget->SetPaintFunction(std::move(paint));
+            return std::forward<Self>(self);
+        }
 
         template<typename Self, BuildsWidget Builder>
         Self&& Tab(this Self&& self, std::string title, Builder content)
@@ -776,6 +832,14 @@ namespace kxui
     {
     public:
         using WidgetBuilder::WidgetBuilder;
+
+        // Replaces the look of the nodes, while their size and their reactions stay. See PaintState.h.
+        template<typename Self>
+        Self&& PaintRow(this Self&& self, TreeView::RowPaintFunction paint)
+        {
+            self.mWidget->SetRowPaintFunction(std::move(paint));
+            return std::forward<Self>(self);
+        }
 
         template<typename Self>
         Self&& Selected(this Self&& self, uint64_t id)
@@ -887,6 +951,22 @@ namespace kxui
     {
     public:
         using WidgetBuilder::WidgetBuilder;
+
+        // Replaces the look of the rows, while their size and their reactions stay. See PaintState.h.
+        template<typename Self>
+        Self&& PaintRow(this Self&& self, Table::RowPaintFunction paint)
+        {
+            self.mWidget->SetRowPaintFunction(std::move(paint));
+            return std::forward<Self>(self);
+        }
+
+        // The same for the titles of the columns.
+        template<typename Self>
+        Self&& PaintTitle(this Self&& self, Table::TitlePaintFunction paint)
+        {
+            self.mWidget->SetTitlePaintFunction(std::move(paint));
+            return std::forward<Self>(self);
+        }
 
         template<typename Self>
         Self&& Height(this Self&& self, float height)

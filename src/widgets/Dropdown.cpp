@@ -22,7 +22,7 @@ namespace kxui
         Widget* selected{};
         for (size_t i{}; i < mOptions.size(); ++i)
         {
-            auto item{std::make_unique<details::OptionItem>(mOptions[i], mSelected == i, [this, i]
+            auto item{std::make_unique<details::OptionItem>(i, mOptions[i], mSelected == i, mPaintOption, [this, i]
             {
                 GetContext()->ClosePopup();
                 Select(i);
@@ -77,6 +77,17 @@ namespace kxui
         mOnChange = std::move(onChange);
     }
 
+    void Dropdown::SetPaintFunction(PaintFunction paint)
+    {
+        mPaint = std::move(paint);
+        InvalidatePaint();
+    }
+
+    void Dropdown::SetOptionPaintFunction(OptionPaintFunction paint)
+    {
+        mPaintOption = std::move(paint);
+    }
+
     Vec2 Dropdown::MeasureContent(const LayoutContext& layout, float maxWidth)
     {
         const auto& theme{layout.GetTheme()};
@@ -90,29 +101,52 @@ namespace kxui
 
     void Dropdown::PaintContent(Painter& painter) const
     {
+        auto state{GetState(painter.GetTheme())};
+        if (!mPaint)
+        {
+            PaintDefault(painter, state);
+            return;
+        }
+        state.paintDefault = [this, &painter, &state] { PaintDefault(painter, state); };
+        mPaint(painter, state);
+    }
+
+    DropdownState Dropdown::GetState(const Theme& theme) const
+    {
+        const auto&   style{theme.dropdown};
+        const auto&   bounds{GetBounds()};
+        const Rect    content{bounds.Inset(theme.fieldPadding)};
+        DropdownState state;
+        FillState(state);
+        state.text = mSelected ? mOptions[*mSelected] : mPlaceholder;
+        state.placeholder = !mSelected;
+        state.textPosition = content.Position();
+        state.textClip = content.Inset({0.f, 0.f, style.chevronGap + style.chevronSize.x, 0.f});
+        state.chevron = {
+            content.x + content.width - style.chevronSize.x, bounds.y + (bounds.height - style.chevronSize.y) / 2.f,
+            style.chevronSize.x, style.chevronSize.y
+        };
+        state.open = GetContext() && GetContext()->HasPopupFrom(*this);
+        return state;
+    }
+
+    void Dropdown::PaintDefault(Painter& painter, const DropdownState& state) const
+    {
         const auto& theme{painter.GetTheme()};
         const auto& style{theme.dropdown};
-        const auto& bounds{GetBounds()};
-        const Rect  content{bounds.Inset(theme.fieldPadding)};
 
-        PaintFocusRing(painter, bounds, theme.fieldRadius);
-        painter.FillRect(bounds, mix(theme.fieldBorder, theme.focusRing, GetHoverAmount() * 0.5f), theme.fieldRadius);
-        painter.FillRect(bounds.Inset(Edges::all(theme.fieldBorderWidth)), theme.field,
+        PaintFocusRing(painter, state.bounds, theme.fieldRadius);
+        painter.FillRect(state.bounds, mix(theme.fieldBorder, theme.focusRing, state.hover * 0.5f), theme.fieldRadius);
+        painter.FillRect(state.bounds.Inset(Edges::all(theme.fieldBorderWidth)), theme.field,
                          std::max(0.f, theme.fieldRadius - theme.fieldBorderWidth));
 
-        painter.PushClip(content.Inset({0.f, 0.f, style.chevronGap + style.chevronSize.x, 0.f}));
-        if (mSelected)
-            painter.DrawString(content.Position(), mOptions[*mSelected], theme.fontSize, theme.text);
-        else
-            painter.DrawString(content.Position(), mPlaceholder, theme.fontSize, theme.placeholder);
+        painter.PushClip(state.textClip);
+        painter.DrawString(state.textPosition, state.text, theme.fontSize, state.placeholder ? theme.placeholder : theme.text);
         painter.PopClip();
 
-        const Vec2 tip{
-            content.x + content.width - style.chevronSize.x / 2.f,
-            bounds.y + (bounds.height + style.chevronSize.y) / 2.f
-        };
+        const Vec2 tip{state.chevron.x + state.chevron.width / 2.f, state.chevron.y + state.chevron.height};
         for (const float side : {-1.f, 1.f})
-            painter.DrawLine(tip, tip + Vec2{side * style.chevronSize.x / 2.f, -style.chevronSize.y},
+            painter.DrawLine(tip, tip + Vec2{side * state.chevron.width / 2.f, -state.chevron.height},
                              style.chevronStroke, style.chevron.value_or(theme.placeholder));
     }
 

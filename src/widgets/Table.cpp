@@ -15,9 +15,9 @@ namespace kxui
           mBuildCell(std::move(buildCell)),
           mHeight(240.f)
     {
-        auto header{std::make_unique<details::TableHeader>(*mModel, [this](size_t column) { SortByUser(column); })};
+        auto header{std::make_unique<details::TableHeader>(*mModel, mPaintTitle, [this](size_t column) { SortByUser(column); })};
         // The titles follow the rows, which also move without a layout while they scroll.
-        auto body{std::make_unique<details::TableBody>(*mModel, mBuildCell, [this]
+        auto body{std::make_unique<details::TableBody>(*mModel, mBuildCell, mPaintRow, [this]
         {
             const auto& bounds{GetBounds()};
             mHeader->ArrangeAt({bounds.x, bounds.y, bounds.width, mHeader->GetDesiredSize().y}, mBody->GetBounds().x);
@@ -149,6 +149,18 @@ namespace kxui
     void Table::SetOnRowMenu(OnRowMenu onRowMenu)
     {
         mBody->SetOnRowMenu(std::move(onRowMenu));
+    }
+
+    void Table::SetRowPaintFunction(RowPaintFunction paint)
+    {
+        mPaintRow = std::move(paint);
+        InvalidatePaint();
+    }
+
+    void Table::SetTitlePaintFunction(TitlePaintFunction paint)
+    {
+        mPaintTitle = std::move(paint);
+        InvalidatePaint();
     }
 
     Vec2 Table::MeasureContent(const LayoutContext& layout, float maxWidth)

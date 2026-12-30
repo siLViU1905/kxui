@@ -14,8 +14,10 @@ namespace kxui::details
     class TableBody : public VirtualRows
     {
     public:
-        // Calls onArranged whenever the rows or the columns moved.
-        TableBody(TableModel& model, const Table::BuildCell& buildCell, std::function<void()> onArranged);
+        // Calls onArranged whenever the rows or the columns moved. The function that draws the rows belongs to the table and
+        // can change.
+        TableBody(TableModel& model, const Table::BuildCell& buildCell, const Table::RowPaintFunction& paintRow,
+                  std::function<void()> onArranged);
 
         bool        IsInteractive() const override;
         bool        IsFocusable() const override;
@@ -43,17 +45,21 @@ namespace kxui::details
         std::optional<size_t> GetPositionAt(float y) const;
         void                  Select(size_t position, bool toggle, bool extend);
         void                  Report(bool changed);
+        TableRowState         GetRowState(size_t index) const;
+        void                  PaintRowBackground(Painter& painter, const TableRowState& state) const;
+        // Around the current row, or around all of them when there is none.
         void                  PaintFocus(Painter& painter) const;
 
-        TableModel&           mModel;
-        std::function<void()> mOnArranged;
-        std::optional<float>  mFixedRowHeight;
-        std::optional<size_t> mHovered;
+        TableModel&                    mModel;
+        const Table::RowPaintFunction& mPaintRow;
+        std::function<void()>          mOnArranged;
+        std::optional<float>           mFixedRowHeight;
+        std::optional<size_t>          mHovered;
         // Pressed while several rows were selected. Selecting only this one waits for the release, so that all of them
         // can be dragged.
-        std::optional<size_t> mPending;
-        Table::OnSelect       mOnSelect;
-        Table::OnOpen         mOnOpen;
-        Table::OnRowMenu      mOnRowMenu;
+        std::optional<size_t>          mPending;
+        Table::OnSelect                mOnSelect;
+        Table::OnOpen                  mOnOpen;
+        Table::OnRowMenu               mOnRowMenu;
     };
 }

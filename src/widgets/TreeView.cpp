@@ -15,6 +15,25 @@ namespace kxui
             return style.iconGap + style.indent * static_cast<float>(depth);
         }
 
+        void paint_tree_row(Painter& painter, const TreeRowState& state)
+        {
+            const auto& theme{painter.GetTheme()};
+            if (state.selected)
+                painter.FillRect(state.bounds, theme.selection, theme.fieldRadius);
+            else if (state.hovered)
+            {
+                auto hover{theme.buttonHovered};
+                hover.a = 90;
+                painter.FillRect(state.bounds, hover, theme.fieldRadius);
+            }
+
+            if (state.arrow)
+                paint_icon(painter, state.expanded ? IconId::ChevronDown : IconId::ChevronRight, *state.arrow, theme.placeholder);
+            if (state.icon)
+                paint_icon(painter, *state.icon, state.iconBounds, theme.placeholder);
+            painter.DrawString(state.textPosition, state.text, theme.fontSize, theme.text);
+        }
+
         TreeNode* find_node(std::vector<TreeNode>& nodes, uint64_t id)
         {
             for (auto& node : nodes)
@@ -137,6 +156,12 @@ namespace kxui
         mOnNodeMenu = std::move(onNodeMenu);
     }
 
+    void TreeView::SetRowPaintFunction(RowPaintFunction paint)
+    {
+        mPaintRow = std::move(paint);
+        InvalidatePaint();
+    }
+
     Vec2 TreeView::MeasureContent(const LayoutContext& layout, float maxWidth)
     {
         const float fontSize{layout.GetTheme().fontSize};
@@ -152,39 +177,51 @@ namespace kxui
 
     void TreeView::PaintContent(Painter& painter) const
     {
-        const auto& theme{painter.GetTheme()};
-        const auto& style{theme.tree};
-        const auto& bounds{GetBounds()};
-
         for (size_t i{}; i < mRows.size(); ++i)
         {
-            const auto& [node, depth]{mRows[i]};
-            const Rect  row{bounds.x, bounds.y + static_cast<float>(i) * mRowHeight, bounds.width, mRowHeight};
-            if (mSelected == node->id)
-                painter.FillRect(row, theme.selection, theme.fieldRadius);
-            else if (IsHovered() && mHoveredRow == i)
+            auto state{GetRowState(painter.GetTheme(), i)};
+            if (!mPaintRow)
             {
-                auto hover{theme.buttonHovered};
-                hover.a = 90;
-                painter.FillRect(row, hover, theme.fieldRadius);
+                details::paint_tree_row(painter, state);
+                continue;
             }
-
-            float      x{row.x + details::get_indent(style, depth)};
-            const auto drawIcon{[&](IconId icon, Color color)
-            {
-                paint_icon(painter, icon, {x, row.y + (row.height - style.iconSize) / 2.f, style.iconSize, style.iconSize},
-                           color);
-            }};
-            if (!node->children.empty())
-                drawIcon(node->expanded ? IconId::ChevronDown : IconId::ChevronRight, theme.placeholder);
-            x = row.x + details::get_indent(style, depth + 1);
-            if (node->icon)
-            {
-                drawIcon(*node->icon, theme.placeholder);
-                x += style.iconSize + style.iconGap;
-            }
-            painter.DrawString({x, row.y + style.rowPadding}, node->text, theme.fontSize, theme.text);
+            state.paintDefault = [&painter, &state] { details::paint_tree_row(painter, state); };
+            mPaintRow(painter, state);
         }
+    }
+
+    TreeRowState TreeView::GetRowState(const Theme& theme, size_t row) const
+    {
+        const auto& style{theme.tree};
+        const auto& bounds{GetBounds()};
+        const auto& [node, depth]{mRows[row]};
+        const Rect  area{bounds.x, bounds.y + static_cast<float>(row) * mRowHeight, bounds.width, mRowHeight};
+        const auto  iconAt{[&](float x)
+        {
+            return Rect{x, area.y + (area.height - style.iconSize) / 2.f, style.iconSize, style.iconSize};
+        }};
+
+        TreeRowState state;
+        state.bounds = area;
+        state.enabled = IsEnabled();
+        state.id = node->id;
+        state.depth = depth;
+        state.text = node->text;
+        state.icon = node->icon;
+        state.expanded = node->expanded;
+        state.selected = mSelected == node->id;
+        state.hovered = IsHovered() && mHoveredRow == row;
+        if (!node->children.empty())
+            state.arrow = iconAt(area.x + details::get_indent(style, depth));
+
+        float x{area.x + details::get_indent(style, depth + 1)};
+        if (node->icon)
+        {
+            state.iconBounds = iconAt(x);
+            x += style.iconSize + style.iconGap;
+        }
+        state.textPosition = {x, area.y + style.rowPadding};
+        return state;
     }
 
     void TreeView::HandlePress(Vec2 position, int clickCount)

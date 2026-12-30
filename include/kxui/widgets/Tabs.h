@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "kxui/PaintState.h"
 #include "kxui/widgets/LinearLayout.h"
 
 namespace kxui
@@ -18,6 +19,7 @@ namespace kxui
     {
     public:
         using OnChange = std::function<void(size_t)>;
+        using PaintFunction = std::function<void(Painter&, const TabState&)>;
 
         Tabs();
 
@@ -27,6 +29,8 @@ namespace kxui
         void   SetSelected(size_t index);
         // Called when the user selects a different tab.
         void   SetOnChange(OnChange onChange);
+        // Draws every title instead of its usual look. An empty function brings that back.
+        void   SetPaintFunction(PaintFunction paint);
 
     private:
         struct Tab
@@ -39,5 +43,6 @@ namespace kxui
         std::vector<Tab> mTabs;
         size_t           mSelected;
         OnChange         mOnChange;
+        PaintFunction    mPaint;
     };
 }

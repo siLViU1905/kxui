@@ -3,7 +3,7 @@
 #include <functional>
 #include <string>
 
-#include "kxui/widgets/Control.h"
+#include "kxui/widgets/Dropdown.h"
 
 namespace kxui::details
 {
@@ -13,7 +13,8 @@ namespace kxui::details
     public:
         using OnSelect = std::function<void()>;
 
-        OptionItem(std::string text, bool selected, OnSelect onSelect);
+        // The popup can outlive the Dropdown while it fades out, so the item keeps the function that draws it.
+        OptionItem(size_t index, std::string text, bool selected, Dropdown::OptionPaintFunction paint, OnSelect onSelect);
 
         void Activate() override;
 
@@ -22,8 +23,13 @@ namespace kxui::details
         void PaintContent(Painter& painter) const override;
 
     private:
-        std::string mText;
-        bool        mSelected;
-        OnSelect    mOnSelect;
+        OptionState GetState(const Theme& theme) const;
+        void        PaintDefault(Painter& painter, const OptionState& state) const;
+
+        size_t                        mIndex;
+        std::string                   mText;
+        bool                          mSelected;
+        Dropdown::OptionPaintFunction mPaint;
+        OnSelect                      mOnSelect;
     };
 }

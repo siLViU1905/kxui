@@ -74,15 +74,16 @@ namespace kxui
             return;
         }
 
-        PaintField(painter);
-        const auto& theme{painter.GetTheme()};
-        const Rect  content{GetBounds().Inset(theme.fieldPadding)};
-        const auto  text{Format()};
-        const float width{GetLayoutContext().MeasureText(text, theme.fontSize).x};
-        painter.PushClip(content);
-        painter.DrawString({content.x + std::max(0.f, (content.width - width) / 2.f), content.y}, text, theme.fontSize,
-                           theme.text);
-        painter.PopClip();
+        const auto&    theme{painter.GetTheme()};
+        const Rect     content{GetBounds().Inset(theme.fieldPadding)};
+        const auto     text{Format()};
+        const float    width{GetLayoutContext().MeasureText(text, theme.fontSize).x};
+        TextInputState state;
+        FillState(state);
+        state.text = text;
+        state.textPosition = {content.x + std::max(0.f, (content.width - width) / 2.f), content.y};
+        state.textClip = content;
+        PaintState(painter, std::move(state));
     }
 
     void NumberInput::HandlePress(Vec2 position, int clickCount)

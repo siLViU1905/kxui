@@ -4,6 +4,7 @@
 #include <string>
 
 #include "kxui/widgets/Control.h"
+#include "kxui/widgets/Tabs.h"
 
 namespace kxui::details
 {
@@ -22,7 +23,8 @@ namespace kxui::details
     class TabTitle : public Control
     {
     public:
-        TabTitle(std::string text, TabTitleCallbacks callbacks);
+        // The index and the function that draws the title come from Tabs, which owns the function and can change it.
+        TabTitle(std::string text, TabTitleCallbacks callbacks, size_t index = 0, const Tabs::PaintFunction* paint = nullptr);
 
         CursorShape GetCursorShape() const override;
         void        Activate() override;
@@ -39,12 +41,16 @@ namespace kxui::details
         void HandleInteractionChanged() override;
 
     private:
-        Rect GetCloseBounds() const;
+        TabState GetState(const Theme& theme) const;
+        void     PaintDefault(Painter& painter, const TabState& state) const;
+        Rect     GetCloseBounds() const;
 
-        std::string       mText;
-        TabTitleCallbacks mCallbacks;
-        Vec2              mPressPosition;
-        bool              mSelected;
-        bool              mDragging;
+        std::string                mText;
+        TabTitleCallbacks          mCallbacks;
+        size_t                     mIndex;
+        const Tabs::PaintFunction* mPaint;
+        Vec2                       mPressPosition;
+        bool                       mSelected;
+        bool                       mDragging;
     };
 }

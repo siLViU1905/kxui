@@ -50,6 +50,14 @@ namespace kxui::details
                          std::max(0.f, theme.fieldRadius - theme.fieldBorderWidth));
     }
 
+    TextAreaState TextAreaContent::GetFrameState(const Rect& bounds) const
+    {
+        TextAreaState state;
+        FillState(state);
+        state.bounds = bounds;
+        return state;
+    }
+
     Vec2 TextAreaContent::MeasureContent(const LayoutContext& layout, float maxWidth)
     {
         const auto& theme{layout.GetTheme()};

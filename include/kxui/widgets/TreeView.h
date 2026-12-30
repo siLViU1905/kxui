@@ -53,6 +53,7 @@ namespace kxui
     public:
         using OnSelect = std::function<void(uint64_t)>;
         using OnNodeMenu = std::function<void(uint64_t, Vec2)>;
+        using RowPaintFunction = std::function<void(Painter&, const TreeRowState&)>;
 
         explicit TreeView(std::vector<TreeNode> nodes);
 
@@ -79,6 +80,8 @@ namespace kxui
         void                    AddNodeDropTarget(NodeDropTarget target);
         // Called on a right click, after selecting the node.
         void                    SetOnNodeMenu(OnNodeMenu onNodeMenu);
+        // Draws every node instead of its usual look. An empty function brings that back.
+        void                    SetRowPaintFunction(RowPaintFunction paint);
 
     protected:
         Vec2 MeasureContent(const LayoutContext& layout, float maxWidth) override;
@@ -99,6 +102,7 @@ namespace kxui
             size_t    depth{};
         };
 
+        TreeRowState          GetRowState(const Theme& theme, size_t row) const;
         void                  CollectRows(std::vector<TreeNode>& nodes, size_t depth);
         void                  RefreshRows();
         TreeNode*             Find(uint64_t id) const;
@@ -128,6 +132,7 @@ namespace kxui
         OnSelect                mOnSelect;
         OnSelect                mOnOpen;
         OnNodeMenu              mOnNodeMenu;
+        RowPaintFunction        mPaintRow;
 
         std::function<std::optional<DragPayload>(uint64_t)> mNodeDragSource;
         std::vector<NodeDropTarget>                         mNodeDropTargets;

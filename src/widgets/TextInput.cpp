@@ -61,6 +61,12 @@ namespace kxui
         mOnSubmit = std::move(onSubmit);
     }
 
+    void TextInput::SetPaintFunction(PaintFunction paint)
+    {
+        mPaint = std::move(paint);
+        InvalidatePaint();
+    }
+
     Vec2 TextInput::MeasureContent(const LayoutContext& layout, float maxWidth)
     {
         const auto& theme{layout.GetTheme()};
@@ -72,42 +78,71 @@ namespace kxui
         RevealCaret();
     }
 
-    void TextInput::PaintField(Painter& painter) const
-    {
-        const auto& theme{painter.GetTheme()};
-        const auto& bounds{GetBounds()};
-
-        PaintFocusRing(painter, bounds, theme.fieldRadius);
-        painter.FillRect(bounds, mix(theme.fieldBorder, theme.focusRing, GetHoverAmount() * 0.5f), theme.fieldRadius);
-        painter.FillRect(bounds.Inset(Edges::all(theme.fieldBorderWidth)), theme.field,
-                         std::max(0.f, theme.fieldRadius - theme.fieldBorderWidth));
-    }
-
     void TextInput::PaintContent(Painter& painter) const
     {
-        const auto& theme{painter.GetTheme()};
-        const auto& bounds{GetBounds()};
-        const Rect  content{bounds.Inset(theme.fieldPadding)};
-        PaintField(painter);
+        PaintState(painter, GetState(painter.GetTheme()));
+    }
 
+    TextInputState TextInput::GetState(const Theme& theme) const
+    {
+        const auto&    bounds{GetBounds()};
+        const Rect     content{bounds.Inset(theme.fieldPadding)};
+        const Vec2     origin{content.x - mScroll, content.y};
+        TextInputState state;
+        FillState(state);
+        state.placeholder = mEditor.GetText().empty();
+        state.text = state.placeholder ? mPlaceholder : mEditor.GetText();
+        state.textPosition = state.placeholder ? content.Position() : origin;
         // Leaves room for the caret after the last character.
-        painter.PushClip({content.x, bounds.y, content.width + theme.caretWidth, bounds.height});
-        const Vec2 origin{content.x - mScroll, content.y};
-        if (IsFocused() && mEditor.HasSelection())
+        state.textClip = {content.x, bounds.y, content.width + theme.caretWidth, bounds.height};
+        if (!IsFocused())
+            return state;
+
+        if (mEditor.HasSelection())
         {
             const float start{GetOffsetOf(mEditor.GetSelectionStart())};
             const float end{GetOffsetOf(mEditor.GetSelectionEnd())};
-            painter.FillRect({origin.x + start, content.y, end - start, content.height}, theme.selection);
+            state.selection = Rect{origin.x + start, content.y, end - start, content.height};
         }
+        state.caret = Rect{origin.x + GetOffsetOf(mEditor.GetCaret()), content.y, theme.caretWidth, content.height};
+        return state;
+    }
 
-        if (mEditor.GetText().empty())
-            painter.DrawString(content.Position(), mPlaceholder, theme.fontSize, theme.placeholder);
-        else
-            painter.DrawString(origin, mEditor.GetText(), theme.fontSize, theme.text);
+    void TextInput::PaintState(Painter& painter, TextInputState state) const
+    {
+        const auto paintText{[&painter, &state]
+        {
+            const auto& theme{painter.GetTheme()};
+            painter.PushClip(state.textClip);
+            if (state.selection)
+                painter.FillRect(*state.selection, theme.selection);
+            painter.DrawString(state.textPosition, state.text, theme.fontSize, state.placeholder ? theme.placeholder : theme.text);
+            if (state.caret)
+                painter.FillRect(*state.caret, theme.text);
+            painter.PopClip();
+        }};
+        const auto paintDefault{[this, &painter, &state, &paintText]
+        {
+            PaintField(painter, state);
+            paintText();
+        }};
+        if (!mPaint)
+        {
+            paintDefault();
+            return;
+        }
+        state.paintDefault = paintDefault;
+        state.paintText = paintText;
+        mPaint(painter, state);
+    }
 
-        if (IsFocused())
-            painter.FillRect({origin.x + GetOffsetOf(mEditor.GetCaret()), content.y, theme.caretWidth, content.height}, theme.text);
-        painter.PopClip();
+    void TextInput::PaintField(Painter& painter, const TextInputState& state) const
+    {
+        const auto& theme{painter.GetTheme()};
+        PaintFocusRing(painter, state.bounds, theme.fieldRadius);
+        painter.FillRect(state.bounds, mix(theme.fieldBorder, theme.focusRing, state.hover * 0.5f), theme.fieldRadius);
+        painter.FillRect(state.bounds.Inset(Edges::all(theme.fieldBorderWidth)), theme.field,
+                         std::max(0.f, theme.fieldRadius - theme.fieldBorderWidth));
     }
 
     void TextInput::HandlePress(Vec2 position, int clickCount)

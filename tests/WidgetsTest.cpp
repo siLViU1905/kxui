@@ -1299,6 +1299,141 @@ TEST_F(WidgetsTest, PaintFunctionsReceiveTheState)
     EXPECT_EQ(selected, (std::vector{1.f, 0.f}));
 }
 
+TEST_F(WidgetsTest, PaintFunctionsOfADropdownReceiveTheState)
+{
+    kxui::DropdownState            field;
+    std::string                    text;
+    std::vector<kxui::OptionState> options(2);
+    kxui::Dropdown*                dropdown{};
+    Show(kxui::dropdown({"One", "Two"}).Placeholder("Pick").Bind(dropdown)
+        .Paint([&](kxui::Painter&, const kxui::DropdownState& state)
+        {
+            field = state;
+            text = state.text;
+        })
+        .PaintOption([&](kxui::Painter&, const kxui::OptionState& state) { options[state.index] = state; })
+        .Build());
+    EXPECT_EQ(text, "Pick");
+    EXPECT_TRUE(field.placeholder);
+    EXPECT_FALSE(field.open);
+    EXPECT_TRUE(mContext->GetDrawData().vertices.empty());
+
+    dropdown->SetSelected(1);
+    Drag({5.f, 5.f}, {5.f, 5.f});
+    mContext->AdvanceTime(1.f);
+    mContext->Update();
+    EXPECT_EQ(text, "Two");
+    EXPECT_FALSE(field.placeholder);
+    EXPECT_TRUE(field.open);
+    EXPECT_FALSE(options[0].selected);
+    EXPECT_TRUE(options[1].selected);
+    EXPECT_GT(options[1].bounds.y, options[0].bounds.y);
+
+    // The options still react.
+    Drag(options[0].bounds.Position() + kxui::Vec2{3.f, 3.f}, options[0].bounds.Position() + kxui::Vec2{3.f, 3.f});
+    EXPECT_EQ(dropdown->GetSelected(), 0);
+    EXPECT_FALSE(field.open);
+}
+
+TEST_F(WidgetsTest, PaintFunctionsOfTextFieldsKeepTheText)
+{
+    constexpr kxui::Color red{250, 1, 2};
+    const auto            count{[this](kxui::Color color)
+    {
+        return std::ranges::count(mContext->GetDrawData().vertices, color, &kxui::DrawVertex::color);
+    }};
+    const auto& theme{mContext->GetTheme()};
+    bool        placeholder{};
+    bool        caret{};
+    float       selected{};
+    std::string text;
+    Show(kxui::text_input().Placeholder("Name").Paint([&](kxui::Painter& painter, const kxui::TextInputState& state)
+    {
+        placeholder = state.placeholder;
+        caret = state.caret.has_value();
+        selected = state.selection.value_or(kxui::Rect{}).width;
+        text = state.text;
+        painter.FillRect(state.bounds, red);
+        state.paintText();
+    }).Build());
+    EXPECT_EQ(count(red), 4);
+    EXPECT_EQ(count(theme.field), 0);
+    EXPECT_GT(count(theme.placeholder), 0);
+    EXPECT_EQ(text, "Name");
+    EXPECT_TRUE(placeholder);
+    EXPECT_FALSE(caret);
+
+    Press(kxui::Key::Tab);
+    mContext->PushEvent(kxui::TextEntered{U'a'});
+    Press(kxui::Key::A, false, true);
+    EXPECT_EQ(text, "a");
+    EXPECT_FALSE(placeholder);
+    EXPECT_TRUE(caret);
+    EXPECT_GT(selected, 0.f);
+    EXPECT_GT(count(theme.selection), 0);
+
+    // A number has no caret until it is edited.
+    Show(kxui::number_input(2.5f).Paint([&](kxui::Painter&, const kxui::TextInputState& state)
+    {
+        text = state.text;
+        caret = state.caret.has_value();
+    }).Build());
+    EXPECT_EQ(text, "2.50");
+    Press(kxui::Key::Tab);
+    EXPECT_FALSE(caret);
+    Press(kxui::Key::Enter);
+    EXPECT_TRUE(caret);
+
+    kxui::TextAreaState area;
+    Show(kxui::text_area("Text").Size({200.f, 80.f}).Paint([&](kxui::Painter&, const kxui::TextAreaState& state)
+    {
+        area = state;
+        state.paintText();
+    }).Build());
+    EXPECT_FLOAT_EQ(area.bounds.width, 200.f);
+    EXPECT_EQ(count(theme.field), 0);
+    EXPECT_GT(count(theme.text), 0);
+    Press(kxui::Key::Tab);
+    mContext->AdvanceTime(1.f);
+    mContext->Update();
+    EXPECT_FLOAT_EQ(area.focus, 1.f);
+}
+
+TEST_F(WidgetsTest, PaintFunctionsOfTitlesAndNodesReceiveTheState)
+{
+    kxui::Tabs*                     tabs{};
+    kxui::Collapsible*              section{};
+    std::vector<bool>               selected(2);
+    kxui::CollapsibleState          title;
+    std::vector<kxui::TreeRowState> nodes;
+    Show(kxui::column()
+        .Child(kxui::tabs().Bind(tabs).Tab("One", kxui::column()).Tab("Two", kxui::column())
+            .Paint([&](kxui::Painter&, const kxui::TabState& state) { selected[state.index] = state.selected; }))
+        .Child(kxui::collapsible("Section", kxui::column()).Bind(section)
+            .Paint([&](kxui::Painter&, const kxui::CollapsibleState& state) { title = state; }))
+        .Child(kxui::tree_view({{.id = 7, .text = "Root", .children = {{.id = 8, .text = "Leaf"}}, .expanded = true}}).Selected(8)
+            .PaintRow([&](kxui::Painter&, const kxui::TreeRowState& state) { nodes.push_back(state); }))
+        .Build());
+    EXPECT_TRUE(mContext->GetDrawData().vertices.empty());
+    EXPECT_EQ(selected, (std::vector{true, false}));
+    EXPECT_FLOAT_EQ(title.expanded, 0.f);
+    ASSERT_EQ(nodes.size(), 2);
+    EXPECT_EQ(nodes[0].id, 7);
+    EXPECT_TRUE(nodes[0].arrow);
+    EXPECT_TRUE(nodes[0].expanded);
+    EXPECT_EQ(nodes[1].depth, 1);
+    EXPECT_FALSE(nodes[1].arrow);
+    EXPECT_TRUE(nodes[1].selected);
+
+    tabs->SetSelected(1);
+    section->SetExpanded(true);
+    mContext->Update();
+    mContext->AdvanceTime(1.f);
+    mContext->Update();
+    EXPECT_EQ(selected, (std::vector{false, true}));
+    EXPECT_FLOAT_EQ(title.expanded, 1.f);
+}
+
 TEST_F(WidgetsTest, EmptyStyleColorsFollowTheTheme)
 {
     constexpr kxui::Color green{46, 160, 90};

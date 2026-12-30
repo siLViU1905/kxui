@@ -14,6 +14,7 @@ namespace kxui
     public:
         using OnChange = std::function<void(const std::string&)>;
         using OnSubmit = std::function<void(const std::string&)>;
+        using PaintFunction = std::function<void(Painter&, const TextInputState&)>;
 
         explicit TextInput(std::string text);
 
@@ -30,6 +31,8 @@ namespace kxui
         void               SetOnChange(OnChange onChange);
         // Called when the user presses Enter.
         void               SetOnSubmit(OnSubmit onSubmit);
+        // Draws the field instead of its usual look. An empty function brings that back.
+        void               SetPaintFunction(PaintFunction paint);
 
     protected:
         Vec2 MeasureContent(const LayoutContext& layout, float maxWidth) override;
@@ -42,19 +45,24 @@ namespace kxui
         void HandleText(char32_t codepoint) override;
         bool ShowsFocus() const override;
 
-        void PaintField(Painter& painter) const;
+        // Draws a state without its functions, either in the usual way or with the paint function.
+        void PaintState(Painter& painter, TextInputState state) const;
 
     private:
+        TextInputState GetState(const Theme& theme) const;
+        void           PaintField(Painter& painter, const TextInputState& state) const;
+
         size_t GetPositionAt(float x) const;
         float  GetOffsetOf(size_t position) const;
         void   RevealCaret();
         void   Apply(TextEditor::Result result);
 
-        TextEditor  mEditor;
-        std::string mPlaceholder;
-        float       mScroll;
-        float       mWidth;
-        OnChange    mOnChange;
-        OnSubmit    mOnSubmit;
+        TextEditor    mEditor;
+        std::string   mPlaceholder;
+        float         mScroll;
+        float         mWidth;
+        OnChange      mOnChange;
+        OnSubmit      mOnSubmit;
+        PaintFunction mPaint;
     };
 }

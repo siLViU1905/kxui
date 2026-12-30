@@ -14,6 +14,8 @@ namespace kxui
     {
     public:
         using OnChange = std::function<void(size_t)>;
+        using PaintFunction = std::function<void(Painter&, const DropdownState&)>;
+        using OptionPaintFunction = std::function<void(Painter&, const OptionState&)>;
 
         explicit Dropdown(std::vector<std::string> options);
 
@@ -30,6 +32,10 @@ namespace kxui
         void                  SetWidth(std::optional<float> width);
         // Called when the user selects a different option.
         void                  SetOnChange(OnChange onChange);
+        // Draws the closed field instead of its usual look. An empty function brings that back.
+        void                  SetPaintFunction(PaintFunction paint);
+        // The same for every option in the popup. A popup that is already open keeps its look.
+        void                  SetOptionPaintFunction(OptionPaintFunction paint);
 
     protected:
         Vec2 MeasureContent(const LayoutContext& layout, float maxWidth) override;
@@ -37,12 +43,16 @@ namespace kxui
         bool HandleKey(const KeyPressed& event) override;
 
     private:
-        void Select(size_t index);
+        void          Select(size_t index);
+        DropdownState GetState(const Theme& theme) const;
+        void          PaintDefault(Painter& painter, const DropdownState& state) const;
 
         std::vector<std::string> mOptions;
         std::optional<size_t>    mSelected;
         std::string              mPlaceholder;
         std::optional<float>     mWidth;
         OnChange                 mOnChange;
+        PaintFunction            mPaint;
+        OptionPaintFunction      mPaintOption;
     };
 }

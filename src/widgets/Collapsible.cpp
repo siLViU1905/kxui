@@ -13,8 +13,10 @@ namespace kxui
         class CollapsibleHeader : public Control
         {
         public:
-            CollapsibleHeader(std::string title, const Collapsible& owner, std::function<void()> onToggle)
-                : mTitle(std::move(title)), mOwner(owner), mOnToggle(std::move(onToggle))
+            // The amount and the function that draws the title belong to the Collapsible and can change.
+            CollapsibleHeader(std::string title, const Animated<float>& amount, const Collapsible::PaintFunction& paint,
+                              std::function<void()> onToggle)
+                : mTitle(std::move(title)), mAmount(amount), mPaint(paint), mOnToggle(std::move(onToggle))
             {
             }
 
@@ -33,30 +35,53 @@ namespace kxui
 
             void PaintContent(Painter& painter) const override
             {
-                const auto& theme{painter.GetTheme()};
-                const auto& style{theme.collapsible};
-                const auto& bounds{GetBounds()};
-                const Rect  content{bounds.Inset(theme.fieldPadding)};
-
-                PaintFocusRing(painter, bounds, theme.buttonRadius);
-                painter.FillRect(bounds, mix(style.header.value_or(theme.button), style.headerHovered.value_or(theme.buttonHovered),
-                                             GetHoverAmount()), theme.buttonRadius);
-                paint_icon(painter, mOwner.IsExpanded() ? IconId::ChevronDown : IconId::ChevronRight,
-                           {content.x, bounds.y + (bounds.height - style.iconSize) / 2.f, style.iconSize, style.iconSize},
-                           theme.text);
-                painter.DrawString({content.x + style.iconSize + style.iconGap, content.y}, mTitle, theme.fontSize, theme.text);
+                auto state{GetState(painter.GetTheme())};
+                if (!mPaint)
+                {
+                    PaintDefault(painter, state);
+                    return;
+                }
+                state.paintDefault = [this, &painter, &state] { PaintDefault(painter, state); };
+                mPaint(painter, state);
             }
 
         private:
-            std::string           mTitle;
-            const Collapsible&    mOwner;
-            std::function<void()> mOnToggle;
+            CollapsibleState GetState(const Theme& theme) const
+            {
+                const auto&      style{theme.collapsible};
+                const auto&      bounds{GetBounds()};
+                const Rect       content{bounds.Inset(theme.fieldPadding)};
+                CollapsibleState state;
+                FillState(state);
+                state.text = mTitle;
+                state.textPosition = {content.x + style.iconSize + style.iconGap, content.y};
+                state.arrow = {content.x, bounds.y + (bounds.height - style.iconSize) / 2.f, style.iconSize, style.iconSize};
+                state.expanded = mAmount.Get();
+                return state;
+            }
+
+            void PaintDefault(Painter& painter, const CollapsibleState& state) const
+            {
+                const auto& theme{painter.GetTheme()};
+                const auto& style{theme.collapsible};
+                PaintFocusRing(painter, state.bounds, theme.buttonRadius);
+                painter.FillRect(state.bounds, mix(style.header.value_or(theme.button), style.headerHovered.value_or(theme.buttonHovered),
+                                                   state.hover), theme.buttonRadius);
+                // Turns at once, while the content still moves.
+                paint_icon(painter, mAmount.GetTarget() > 0.f ? IconId::ChevronDown : IconId::ChevronRight, state.arrow, theme.text);
+                painter.DrawString(state.textPosition, state.text, theme.fontSize, theme.text);
+            }
+
+            std::string                       mTitle;
+            const Animated<float>&            mAmount;
+            const Collapsible::PaintFunction& mPaint;
+            std::function<void()>             mOnToggle;
         };
     }
 
     Collapsible::Collapsible(std::string title, std::unique_ptr<Widget> content) : mAmount(0.f)
     {
-        mChildren.push_back(std::make_unique<details::CollapsibleHeader>(std::move(title), *this,
+        mChildren.push_back(std::make_unique<details::CollapsibleHeader>(std::move(title), mAmount, mPaint,
                                                                          [this] { SetExpanded(!IsExpanded()); }));
         mChildren.push_back(std::move(content));
         for (const auto& child : mChildren)
@@ -84,6 +109,12 @@ namespace kxui
             mChildren.back()->SetVisible(expanded);
         InvalidateLayout();
         StartAnimating();
+    }
+
+    void Collapsible::SetPaintFunction(PaintFunction paint)
+    {
+        mPaint = std::move(paint);
+        InvalidatePaint();
     }
 
     Vec2 Collapsible::MeasureContent(const LayoutContext& layout, float maxWidth)

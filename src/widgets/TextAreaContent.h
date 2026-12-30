@@ -22,7 +22,9 @@ namespace kxui::details
         void               SetText(std::string_view text);
         void               SetOnChange(OnChange onChange);
 
-        void PaintFrame(Painter& painter, const Rect& bounds) const;
+        void          PaintFrame(Painter& painter, const Rect& bounds) const;
+        // The state of the content for the frame around it, without the functions.
+        TextAreaState GetFrameState(const Rect& bounds) const;
 
     protected:
         Vec2 MeasureContent(const LayoutContext& layout, float maxWidth) override;
