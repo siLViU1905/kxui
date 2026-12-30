@@ -1,0 +1,4 @@
+add_executable(kxui_sdl3_d3d12 src/Main.cpp)
+kxui_configure_target(kxui_sdl3_d3d12)
+target_link_libraries(kxui_sdl3_d3d12 PRIVATE kxui_demo_ui kxui::sdl3 kxui_d3d12_support)
+kxui_copy_demo_assets(kxui_sdl3_d3d12)
