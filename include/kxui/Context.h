@@ -80,6 +80,11 @@ namespace kxui
         bool HasPopup() const;
         bool HasPopupFrom(const Widget& anchor) const;
 
+        // Calls onPress for keys such as "Ctrl+Shift+S" or "F5", as read by parse_shortcut. It replaces an earlier
+        // function for the same keys, and an empty one removes it. The focused widget and the menu bars come first, and
+        // nothing is called while a popup is open.
+        Result<void> SetShortcut(std::string_view keys, std::function<void()> onPress);
+
         const Theme& GetTheme() const;
         void         SetTheme(const Theme& theme);
 
@@ -166,6 +171,9 @@ namespace kxui
         void HandleMouseReleased(MouseButton button);
         void HandleMouseScrolled(Vec2 lines);
         void HandleKeyPressed(const KeyPressed& event);
+        bool RunShortcut(const KeyPressed& event);
+        // Offers the keys to widget and everything inside of it.
+        static bool run_widget_shortcut(Widget& widget, const KeyPressed& event);
         void HandleFilesDropped(const FilesDropped& dropped);
         void RefreshHover();
         void SetFocus(Widget* widget, bool visible);
@@ -213,6 +221,7 @@ namespace kxui
         std::vector<std::unique_ptr<Widget>> mRetired;
         std::unique_ptr<Widget>              mRoot;
         std::vector<Popup>                   mPopups;
+        std::vector<std::pair<KeyPressed, std::function<void()>>> mShortcuts;
         Popup                                mTooltip;
         Popup                                mDragLabel;
         std::optional<DragPayload>           mDragPayload;

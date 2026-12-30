@@ -6,6 +6,7 @@
 #include <ranges>
 #include <utility>
 
+#include "InputKeys.h"
 #include "Utf8.h"
 #include "kxui/Builders.h"
 
@@ -186,6 +187,18 @@ namespace kxui
             if (details::contains(*mPopups[i].widget, widget))
                 return i;
         return std::nullopt;
+    }
+
+    Result<void> Context::SetShortcut(std::string_view keys, std::function<void()> onPress)
+    {
+        const auto shortcut{parse_shortcut(keys)};
+        if (!shortcut)
+            return std::unexpected(Error{ErrorCode::InvalidArgument, "Unknown shortcut: " + std::string{keys}});
+
+        std::erase_if(mShortcuts, [&shortcut](const auto& entry) { return entry.first == *shortcut; });
+        if (onPress)
+            mShortcuts.emplace_back(*shortcut, std::move(onPress));
+        return {};
     }
 
     const Theme& Context::GetTheme() const
@@ -748,6 +761,9 @@ namespace kxui
         }
         if (mFocused && mFocused->HandleKey(event))
             return;
+        // The focused widget receives the character right after this.
+        if (!(WantsText() && details::types_text(event)) && RunShortcut(event))
+            return;
 
         if (event.key == Key::Tab)
             MoveFocus(event.shift);
@@ -757,6 +773,35 @@ namespace kxui
             ClosePopup();
         else if (mFocused && (event.key == Key::Enter || event.key == Key::Space))
             mFocused->Activate();
+    }
+
+    bool Context::RunShortcut(const KeyPressed& event)
+    {
+        if (!mPopups.empty())
+            return false;
+        if (mRoot && run_widget_shortcut(*mRoot, event))
+            return true;
+
+        const auto shortcut{std::ranges::find(mShortcuts, event, &std::pair<KeyPressed, std::function<void()>>::first)};
+        if (shortcut == mShortcuts.end())
+            return false;
+
+        // Copied, because the function can change the shortcuts.
+        const auto onPress{shortcut->second};
+        onPress();
+        return true;
+    }
+
+    bool Context::run_widget_shortcut(Widget& widget, const KeyPressed& event)
+    {
+        if (!widget.IsReachable() || !widget.IsEnabled())
+            return false;
+        if (widget.HandleShortcut(event))
+            return true;
+        for (const auto& child : widget.GetChildren())
+            if (run_widget_shortcut(*child, event))
+                return true;
+        return false;
     }
 
     void Context::HandleFilesDropped(const FilesDropped& dropped)

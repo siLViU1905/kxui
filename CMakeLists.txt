@@ -48,6 +48,7 @@ add_library(kxui_core STATIC
         src/Context.cpp
         src/FontAtlas.cpp
         src/Hsv.cpp
+        src/Input.cpp
         src/LayoutContext.cpp
         src/Menu.cpp
         src/Painter.cpp

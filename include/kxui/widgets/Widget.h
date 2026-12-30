@@ -149,6 +149,9 @@ namespace kxui
         // activating with Enter and Space.
         virtual bool HandleKey(const KeyPressed& event);
         virtual void HandleText(char32_t codepoint);
+        // Called on every reachable widget, without needing the focus, until one returns true. The focused widget has
+        // already refused the key in HandleKey.
+        virtual bool HandleShortcut(const KeyPressed& event);
         // Called on the widget under the pointer, then on its ancestors until one returns true.
         virtual bool HandleScroll(Vec2 lines);
         // Scrolls so that area becomes visible.

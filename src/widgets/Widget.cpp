@@ -383,6 +383,11 @@ namespace kxui
     {
     }
 
+    bool Widget::HandleShortcut(const KeyPressed& event)
+    {
+        return false;
+    }
+
     bool Widget::HandleKey(const KeyPressed& event)
     {
         return false;

@@ -1,4 +1,5 @@
 #include <memory>
+#include <string_view>
 
 #include <gtest/gtest.h>
 
@@ -236,6 +237,98 @@ TEST_F(ContextTest, MenusRunTheSelectedItemWithTheKeyboard)
     }
     EXPECT_EQ(selected, 2);
     EXPECT_FALSE(mContext->HasPopup());
+}
+
+TEST(InputTest, ParsesShortcuts)
+{
+    EXPECT_EQ(kxui::parse_shortcut("Ctrl+S"), (kxui::KeyPressed{.key = kxui::Key::S, .shortcut = true}));
+    EXPECT_EQ(kxui::parse_shortcut("ctrl + shift + Page Up"),
+              (kxui::KeyPressed{.key = kxui::Key::PageUp, .shift = true, .shortcut = true}));
+    EXPECT_EQ(kxui::parse_shortcut("Alt+F12"), (kxui::KeyPressed{.key = kxui::Key::F12, .alt = true}));
+    EXPECT_EQ(kxui::parse_shortcut("Ctrl+,"), (kxui::KeyPressed{.key = kxui::Key::Comma, .shortcut = true}));
+    EXPECT_EQ(kxui::parse_shortcut("F"), kxui::KeyPressed{kxui::Key::F});
+    EXPECT_EQ(kxui::parse_shortcut("7"), kxui::KeyPressed{kxui::Key::Digit7});
+
+    constexpr std::string_view kInvalid[]{"", "Ctrl", "Ctrl+", "F13", "F1x", "Hyper+S"};
+    for (const auto text : kInvalid)
+        EXPECT_FALSE(kxui::parse_shortcut(text)) << text;
+}
+
+TEST_F(ContextTest, MenuBarsRunTheirShortcuts)
+{
+    int            saved{};
+    int            nested{};
+    int            disabled{};
+    kxui::MenuBar* bar{};
+    mContext->SetRoot(kxui::column().Child(kxui::menu_bar().Bind(bar).Menu("File", {
+        {.text = "Save", .onSelect = [&] { ++saved; }, .shortcut = "Ctrl+S"},
+        {.text = "More", .items = {{.text = "Inner", .onSelect = [&] { ++nested; }, .shortcut = "F2"}}},
+        {.text = "Off", .onSelect = [&] { ++disabled; }, .shortcut = "F3", .enabled = false}
+    })).Build());
+    const auto press{[&](const kxui::KeyPressed& event)
+    {
+        mContext->PushEvent(event);
+        mContext->Update();
+    }};
+
+    const kxui::KeyPressed save{.key = kxui::Key::S, .shortcut = true};
+    press(save);
+    press({kxui::Key::F2});
+    press({kxui::Key::F3});
+    press({kxui::Key::S});
+    // AltGr
+    press({.key = kxui::Key::S, .shortcut = true, .alt = true});
+    EXPECT_EQ(saved, 1);
+    EXPECT_EQ(nested, 1);
+    EXPECT_EQ(disabled, 0);
+
+    kxui::open_message(*mContext, "Title", "Wait", {{"OK", {}}});
+    press(save);
+    EXPECT_EQ(saved, 1);
+    mContext->ClosePopup();
+
+    bar->SetVisible(false);
+    press(save);
+    EXPECT_EQ(saved, 1);
+}
+
+TEST_F(ContextTest, ShortcutsLeaveTypingToTextFields)
+{
+    int              plain{};
+    int              withAlt{};
+    kxui::TextInput* input{};
+    mContext->SetRoot(kxui::column().Child(kxui::text_input("abc").Bind(input)).Build());
+    ASSERT_TRUE(mContext->SetShortcut("A", [&] { ++plain; }));
+    ASSERT_TRUE(mContext->SetShortcut("Alt+A", [&] { ++withAlt; }));
+    EXPECT_FALSE(mContext->SetShortcut("Nothing", [] {}));
+
+    mContext->PushEvent(kxui::KeyPressed{kxui::Key::A});
+    mContext->Update();
+    EXPECT_EQ(plain, 1);
+
+    mContext->PushEvent(kxui::KeyPressed{kxui::Key::Tab});
+    mContext->PushEvent(kxui::KeyPressed{kxui::Key::A});
+    mContext->PushEvent(kxui::KeyPressed{.key = kxui::Key::A, .alt = true});
+    mContext->Update();
+    EXPECT_EQ(plain, 1);
+#ifndef __APPLE__
+    EXPECT_EQ(withAlt, 1);
+
+    // AltGr types a character instead of selecting everything.
+    mContext->PushEvent(kxui::KeyPressed{.key = kxui::Key::A, .shortcut = true, .alt = true});
+    mContext->PushEvent(kxui::TextEntered{U'd'});
+    mContext->Update();
+    EXPECT_EQ(input->GetText(), "abcd");
+#endif
+
+    ASSERT_TRUE(mContext->SetShortcut("F5", [&] { ++plain; }));
+    mContext->PushEvent(kxui::KeyPressed{kxui::Key::F5});
+    mContext->Update();
+    EXPECT_EQ(plain, 2);
+    ASSERT_TRUE(mContext->SetShortcut("F5", {}));
+    mContext->PushEvent(kxui::KeyPressed{kxui::Key::F5});
+    mContext->Update();
+    EXPECT_EQ(plain, 2);
 }
 
 TEST_F(ContextTest, DialogsBlockEverythingBelow)

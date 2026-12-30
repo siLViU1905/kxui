@@ -155,7 +155,7 @@ namespace kxui
                 return true;
             default:
                 Apply(mEditor.HandleKey(event, *GetContext()));
-                return true;
+                return TextEditor::uses_key(event);
         }
         Apply(TextEditor::Result::Moved);
         return true;

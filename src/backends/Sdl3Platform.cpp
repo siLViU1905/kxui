@@ -11,6 +11,7 @@
 
 #include <SDL3/SDL.h>
 
+#include "../InputKeys.h"
 #include "FilePath.h"
 #include "ViewportWindows.h"
 
@@ -30,7 +31,21 @@ namespace kxui
             }
         }
 
-        Key to_key(SDL_Keycode key)
+        // Characters depend on the keyboard layout, unlike scancodes.
+        Key to_character_key(SDL_Keycode key, SDL_Scancode scancode)
+        {
+            if (const auto mapped{details::find_character_key(static_cast<char32_t>(key))}; mapped != Key::Unknown)
+                return mapped;
+
+            // For layouts without Latin letters or digits.
+            if (scancode >= SDL_SCANCODE_A && scancode <= SDL_SCANCODE_Z)
+                return details::offset_key(Key::A, scancode - SDL_SCANCODE_A);
+            if (scancode >= SDL_SCANCODE_1 && scancode <= SDL_SCANCODE_9)
+                return details::offset_key(Key::Digit1, scancode - SDL_SCANCODE_1);
+            return scancode == SDL_SCANCODE_0 ? Key::Digit0 : Key::Unknown;
+        }
+
+        Key to_key(SDL_Keycode key, SDL_Scancode scancode)
         {
             switch (key)
             {
@@ -47,14 +62,14 @@ namespace kxui
                 case SDLK_DOWN: return Key::Down;
                 case SDLK_HOME: return Key::Home;
                 case SDLK_END: return Key::End;
-                case SDLK_A: return Key::A;
-                case SDLK_C: return Key::C;
-                case SDLK_V: return Key::V;
-                case SDLK_X: return Key::X;
-                case SDLK_Y: return Key::Y;
-                case SDLK_Z: return Key::Z;
-                default: return Key::Unknown;
+                case SDLK_PAGEUP: return Key::PageUp;
+                case SDLK_PAGEDOWN: return Key::PageDown;
+                case SDLK_INSERT: return Key::Insert;
+                default: break;
             }
+            if (key >= SDLK_F1 && key <= SDLK_F12)
+                return details::offset_key(Key::F1, static_cast<int>(key - SDLK_F1));
+            return to_character_key(key, scancode);
         }
 
         double get_time()
@@ -271,11 +286,15 @@ namespace kxui
 #else
                 constexpr auto kShortcut{SDL_KMOD_CTRL};
 #endif
-                const auto key{details::sdl3::to_key(event.key.key)};
+                const auto key{details::sdl3::to_key(event.key.key, event.key.scancode)};
+                const auto modifiers{event.key.mod};
+                // Some layouts report AltGr as a modifier of its own.
+                const bool altGr{(modifiers & SDL_KMOD_MODE) != 0};
                 const bool repeatable{key != Key::Enter && key != Key::Space};
                 if (!event.key.repeat || repeatable)
                     mContext.PushEvent(KeyPressed{
-                        key, (event.key.mod & SDL_KMOD_SHIFT) != 0, (event.key.mod & kShortcut) != 0
+                        key, (modifiers & SDL_KMOD_SHIFT) != 0, altGr || (modifiers & kShortcut) != 0,
+                        altGr || (modifiers & SDL_KMOD_ALT) != 0
                     });
                 break;
             }

@@ -49,6 +49,8 @@ namespace kxui
         // erasing work on whole words.
         Result HandleKey(const KeyPressed& event, Context& context);
         Result HandleText(char32_t codepoint);
+        // Whether HandleKey has a use for the key, or HandleText for the character that it types.
+        static bool uses_key(const KeyPressed& event);
 
     private:
         enum class EditKind : uint8_t

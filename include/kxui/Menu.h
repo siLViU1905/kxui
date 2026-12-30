@@ -14,7 +14,8 @@ namespace kxui
         std::function<void()> onSelect;
         // Opens as a submenu when not empty.
         std::vector<MenuItem> items;
-        // Only displayed. The host handles the key itself.
+        // Such as "Ctrl+S", as read by parse_shortcut. A MenuBar selects the item when the keys are pressed. Other menus
+        // only display it, and so does a MenuBar when the text is something else.
         std::string           shortcut;
         bool                  enabled{true};
         bool                  checked{};

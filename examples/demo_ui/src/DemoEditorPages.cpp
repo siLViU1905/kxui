@@ -148,8 +148,8 @@ namespace demo
             {.text = "Save", .shortcut = "Ctrl+S", .enabled = false}
         };
         const std::vector<kxui::MenuItem> view{
-            {.text = "Grid", .onSelect = report("Grid"), .checked = true},
-            {.text = "Gizmos", .onSelect = report("Gizmos")}
+            {.text = "Grid", .onSelect = report("Grid"), .shortcut = "Alt+G", .checked = true},
+            {.text = "Gizmos", .onSelect = report("Gizmos"), .shortcut = "F2"}
         };
 
         return kxui::column()

@@ -2,6 +2,8 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <optional>
+#include <string_view>
 #include <variant>
 #include <vector>
 
@@ -32,12 +34,69 @@ namespace kxui
         Down,
         Home,
         End,
+        PageUp,
+        PageDown,
+        Insert,
+        // Keys that type a character follow the keyboard layout. A to Z, Digit0 to Digit9 and F1 to F12 stay in order.
         A,
+        B,
         C,
+        D,
+        E,
+        F,
+        G,
+        H,
+        I,
+        J,
+        K,
+        L,
+        M,
+        N,
+        O,
+        P,
+        Q,
+        R,
+        S,
+        T,
+        U,
         V,
+        W,
         X,
         Y,
-        Z
+        Z,
+        Digit0,
+        Digit1,
+        Digit2,
+        Digit3,
+        Digit4,
+        Digit5,
+        Digit6,
+        Digit7,
+        Digit8,
+        Digit9,
+        Minus,
+        Equal,
+        LeftBracket,
+        RightBracket,
+        Backslash,
+        Semicolon,
+        Apostrophe,
+        Comma,
+        Period,
+        Slash,
+        Backquote,
+        F1,
+        F2,
+        F3,
+        F4,
+        F5,
+        F6,
+        F7,
+        F8,
+        F9,
+        F10,
+        F11,
+        F12
     };
 
     enum class CursorShape : uint8_t
@@ -83,6 +142,10 @@ namespace kxui
         bool shift{};
         // Ctrl, or Command on macOS.
         bool shortcut{};
+        // Option on macOS. AltGr counts as Ctrl and Alt together, as on Windows.
+        bool alt{};
+
+        bool operator==(const KeyPressed&) const = default;
     };
 
     struct TextEntered
@@ -102,4 +165,7 @@ namespace kxui
 
     using InputEvent = std::variant<MouseMoved, MouseLeftWindow, MousePressed, MouseReleased,
                                     MouseScrolled, KeyPressed, TextEntered, FilesDropped, WindowFocusLost>;
+
+    // Reads text such as "Ctrl+Shift+S", "Alt+Enter" or "F5". Ctrl means Command on macOS. Empty when a part is unknown.
+    std::optional<KeyPressed> parse_shortcut(std::string_view text);
 }

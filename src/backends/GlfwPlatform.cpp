@@ -10,6 +10,7 @@
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
 
+#include "../InputKeys.h"
 #include "FilePath.h"
 #include "GlfwX11.h"
 #include "ViewportWindows.h"
@@ -37,7 +38,20 @@ namespace kxui
             }
         }
 
-        Key to_key(int key)
+        // Characters depend on the keyboard layout, unlike GLFW key codes.
+        Key to_character_key(int key, int scancode)
+        {
+            // Leaves out the keypad, which has names as well.
+            if (key > GLFW_KEY_WORLD_2)
+                return Key::Unknown;
+
+            const char* name{glfwGetKeyName(key, scancode)};
+            const auto  mapped{name ? details::find_character_key(static_cast<unsigned char>(name[0])) : Key::Unknown};
+            // Key codes are the characters of the US layout, for layouts without Latin letters or digits.
+            return mapped != Key::Unknown ? mapped : details::find_character_key(static_cast<char32_t>(key));
+        }
+
+        Key to_key(int key, int scancode)
         {
             switch (key)
             {
@@ -54,24 +68,14 @@ namespace kxui
                 case GLFW_KEY_DOWN: return Key::Down;
                 case GLFW_KEY_HOME: return Key::Home;
                 case GLFW_KEY_END: return Key::End;
-                default: return Key::Unknown;
+                case GLFW_KEY_PAGE_UP: return Key::PageUp;
+                case GLFW_KEY_PAGE_DOWN: return Key::PageDown;
+                case GLFW_KEY_INSERT: return Key::Insert;
+                default: break;
             }
-        }
-
-        // Letters depend on the keyboard layout, unlike GLFW key codes.
-        Key to_shortcut_key(int key, int scancode)
-        {
-            const char* name{glfwGetKeyName(key, scancode)};
-            switch (name ? name[0] : '\0')
-            {
-                case 'a': return Key::A;
-                case 'c': return Key::C;
-                case 'v': return Key::V;
-                case 'x': return Key::X;
-                case 'y': return Key::Y;
-                case 'z': return Key::Z;
-                default: return Key::Unknown;
-            }
+            if (key >= GLFW_KEY_F1 && key <= GLFW_KEY_F12)
+                return details::offset_key(Key::F1, key - GLFW_KEY_F1);
+            return to_character_key(key, scancode);
         }
 
         float get_content_scale(GLFWwindow* window)
@@ -460,13 +464,10 @@ namespace kxui
 #else
         const bool shortcut{(mods & GLFW_MOD_CONTROL) != 0};
 #endif
-        auto mapped{details::glfw::to_key(key)};
-        if (mapped == Key::Unknown && shortcut)
-            mapped = details::glfw::to_shortcut_key(key, scancode);
-
+        const auto mapped{details::glfw::to_key(key, scancode)};
         const bool repeatable{mapped != Key::Enter && mapped != Key::Space};
         if (action == GLFW_PRESS || (action == GLFW_REPEAT && repeatable))
-            mContext.PushEvent(KeyPressed{mapped, (mods & GLFW_MOD_SHIFT) != 0, shortcut});
+            mContext.PushEvent(KeyPressed{mapped, (mods & GLFW_MOD_SHIFT) != 0, shortcut, (mods & GLFW_MOD_ALT) != 0});
     }
 
     void GlfwPlatform::HandleCharacter(unsigned int codepoint)

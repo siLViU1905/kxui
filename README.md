@@ -137,6 +137,20 @@ if (auto* label{status.Get()})
 
 `SetEnabled(false)` fades a widget and everything inside of it and makes it ignore input.
 
+### Keyboard shortcuts
+
+The `shortcut` of an item in a `MenuBar` works while the menu bar is visible. Other shortcuts belong to the context:
+
+```cpp
+kxui::menu_bar().Menu("File", {{.text = "Save", .onSelect = [] { save(); }, .shortcut = "Ctrl+S"}});
+
+(*context)->SetShortcut("F5", [] { run(); });
+```
+
+The text combines `Ctrl`, `Shift` and `Alt` with a letter, a digit, `F1` to `F12`, a key such as `Enter`, `PageUp` or
+`Delete`, or a character such as `,`. `Ctrl` means Command on macOS. Shortcuts wait while a popup is open, and a focused
+text field keeps the keys it uses itself.
+
 ### Styles
 
 `Style` changes the theme for one widget and everything inside of it. The rest keeps following the theme of the context.

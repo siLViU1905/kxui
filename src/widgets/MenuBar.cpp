@@ -6,6 +6,20 @@ namespace kxui
 {
     namespace details
     {
+        const MenuItem* find_item(const std::vector<MenuItem>& items, const KeyPressed& shortcut)
+        {
+            for (const auto& item : items)
+            {
+                if (!item.enabled || item.separator)
+                    continue;
+                if (const auto* nested{find_item(item.items, shortcut)})
+                    return nested;
+                if (item.items.empty() && item.onSelect && parse_shortcut(item.shortcut) == shortcut)
+                    return &item;
+            }
+            return nullptr;
+        }
+
         class MenuTitle : public Control
         {
         public:
@@ -52,6 +66,18 @@ namespace kxui
                         Open();
                         return;
                     }
+            }
+
+            bool HandleShortcut(const KeyPressed& event) override
+            {
+                const auto* item{find_item(mItems, event)};
+                if (!item)
+                    return false;
+
+                // Copied, because the function can remove the menu.
+                const auto onSelect{item->onSelect};
+                onSelect();
+                return true;
             }
 
         private:

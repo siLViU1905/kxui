@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <utility>
 
+#include "InputKeys.h"
 #include "Utf8.h"
 #include "kxui/Context.h"
 
@@ -141,7 +142,8 @@ namespace kxui
             case Key::Right: return Move(true, event.shortcut, event.shift);
             case Key::Backspace: return Erase(false, event.shortcut);
             case Key::Delete: return Erase(true, event.shortcut);
-            default: return event.shortcut ? HandleShortcut(event, context) : Result::Ignored;
+            // With Alt as well it is AltGr, which types characters.
+            default: return event.shortcut && !event.alt ? HandleShortcut(event, context) : Result::Ignored;
         }
     }
 
@@ -153,6 +155,24 @@ namespace kxui
         if (codepoint == U' ')
             mLastEdit = EditKind::None;
         return Replace(details::encode(codepoint), EditKind::Typing);
+    }
+
+    bool TextEditor::uses_key(const KeyPressed& event)
+    {
+        switch (event.key)
+        {
+            case Key::Left:
+            case Key::Right:
+            case Key::Backspace:
+            case Key::Delete: return true;
+            case Key::A:
+            case Key::C:
+            case Key::V:
+            case Key::X:
+            case Key::Y:
+            case Key::Z: return (event.shortcut && !event.alt) || details::types_text(event);
+            default: return details::types_text(event);
+        }
     }
 
     size_t TextEditor::GetNeighbor(size_t position, bool forward) const
