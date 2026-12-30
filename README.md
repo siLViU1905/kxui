@@ -25,14 +25,14 @@ its window, graphics device and main loop.
 | GLFW 3.4 | ✅ | 🟡 | ✅ | 🟡 |
 | SDL 2.26+ | ✅ | 🟡 | ✅ | 🟡 |
 | SDL 3 | ✅ | ✅ | ✅ | 🟡 |
-| None, with Win32 | ❌ | ❌ | 🟡 | ❌ |
+| None, with Win32 | ❌ | ❌ | ✅ | ❌ |
 
 | Renderer | GLFW | SDL2 | SDL3 | Win32 | Systems |
 |---|:---:|:---:|:---:|:---:|---|
-| Vulkan | ✅ | ✅ | ✅ | 🟡 | all |
-| OpenGL 3.3+ | ✅ | ✅ | ✅ | 🟡 | all |
-| Direct3D 11 | ✅ | ✅ | ✅ | 🟡 | Windows only |
-| Direct3D 12 | ✅ | ✅ | ✅ | 🟡 | Windows only |
+| Vulkan | ✅ | ✅ | ✅ | ✅ | all |
+| OpenGL 3.3+ | ✅ | ✅ | ✅ | ✅ | all |
+| Direct3D 11 | ✅ | ✅ | ✅ | ✅ | Windows only |
+| Direct3D 12 | ✅ | ✅ | ✅ | ✅ | Windows only |
 
 | Feature | X11 | Wayland | Windows | macOS |
 |---|:---:|:---:|:---:|:---:|
