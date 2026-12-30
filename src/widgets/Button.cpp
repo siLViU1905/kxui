@@ -2,12 +2,6 @@
 
 namespace kxui
 {
-    namespace details
-    {
-        constexpr float kButtonIconSize{16.f};
-        constexpr float kButtonIconGap{8.f};
-    }
-
     Button::Button(std::string text) : mText(std::move(text))
     {
     }
@@ -23,12 +17,12 @@ namespace kxui
         const Color background{mix(hovered, theme.buttonPressed, GetPressAmount())};
 
         painter.FillRect(bounds, background, theme.buttonRadius);
-        float x{bounds.x + (bounds.width - GetContentWidth()) / 2.f};
+        float x{bounds.x + (bounds.width - GetContentWidth(theme)) / 2.f};
         if (mIcon)
         {
-            paint_icon(painter, *mIcon, {x, bounds.y + (bounds.height - details::kButtonIconSize) / 2.f,
-                                         details::kButtonIconSize, details::kButtonIconSize}, theme.text);
-            x += details::kButtonIconSize + details::kButtonIconGap;
+            paint_icon(painter, *mIcon, {x, bounds.y + (bounds.height - theme.buttonIconSize) / 2.f,
+                                         theme.buttonIconSize, theme.buttonIconSize}, theme.text);
+            x += theme.buttonIconSize + theme.buttonIconGap;
         }
         painter.DrawString({x, bounds.y + (bounds.height - mTextSize.y) / 2.f}, mText, theme.fontSize, theme.text);
     }
@@ -72,13 +66,13 @@ namespace kxui
     {
         const auto& theme{layout.GetTheme()};
         mTextSize = layout.MeasureText(mText, theme.fontSize);
-        return Vec2{GetContentWidth(), mTextSize.y} + theme.buttonPadding.Size();
+        return Vec2{GetContentWidth(theme), mTextSize.y} + theme.buttonPadding.Size();
     }
 
-    float Button::GetContentWidth() const
+    float Button::GetContentWidth(const Theme& theme) const
     {
         if (!mIcon)
             return mTextSize.x;
-        return details::kButtonIconSize + (mText.empty() ? 0.f : details::kButtonIconGap + mTextSize.x);
+        return theme.buttonIconSize + (mText.empty() ? 0.f : theme.buttonIconGap + mTextSize.x);
     }
 }

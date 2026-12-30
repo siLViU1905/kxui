@@ -16,10 +16,11 @@ namespace kxui
         {
             const auto& bounds{GetBounds()};
             const bool  horizontal{mDirection == Direction::Horizontal};
-            const float available{(horizontal ? bounds.width : bounds.height) - details::SplitHandle::kThickness};
+            const float thickness{GetTheme().splitter.thickness};
+            const float available{(horizontal ? bounds.width : bounds.height) - thickness};
             const float offset{horizontal ? position.x - bounds.x : position.y - bounds.y};
             if (available > 0.f)
-                SetRatio((offset - details::SplitHandle::kThickness / 2.f) / available);
+                SetRatio((offset - thickness / 2.f) / available);
         }));
         for (const auto& child : mChildren)
             Adopt(*child);
@@ -49,43 +50,43 @@ namespace kxui
 
     Vec2 Splitter::MeasureContent(const LayoutContext& layout, float maxWidth)
     {
-        constexpr float kThickness{details::SplitHandle::kThickness};
+        const float thickness{layout.GetTheme().splitter.thickness};
         if (mDirection == Direction::Vertical)
         {
             const Vec2 first{mChildren[0]->Measure(layout, maxWidth)};
             const Vec2 second{mChildren[1]->Measure(layout, maxWidth)};
-            return {std::max(first.x, second.x), first.y + second.y + kThickness};
+            return {std::max(first.x, second.x), first.y + second.y + thickness};
         }
 
-        const float available{std::max(0.f, maxWidth - kThickness)};
+        const float available{std::max(0.f, maxWidth - thickness)};
         const float firstWidth{GetFirstSize(available)};
         const Vec2  first{mChildren[0]->Measure(layout, firstWidth)};
         const Vec2  second{mChildren[1]->Measure(layout, available - firstWidth)};
-        return {first.x + second.x + kThickness, std::max(first.y, second.y)};
+        return {first.x + second.x + thickness, std::max(first.y, second.y)};
     }
 
     void Splitter::ArrangeContent(const Rect& bounds)
     {
-        constexpr float kThickness{details::SplitHandle::kThickness};
-        const auto      layout{GetLayoutContext()};
+        const auto  layout{GetLayoutContext()};
+        const float thickness{layout.GetTheme().splitter.thickness};
         if (mDirection == Direction::Horizontal)
         {
-            const float available{std::max(0.f, bounds.width - kThickness)};
+            const float available{std::max(0.f, bounds.width - thickness)};
             const float first{GetFirstSize(available)};
             // Measured again because the final width can differ from the one that was available.
             mChildren[0]->Measure(layout, first);
             mChildren[1]->Measure(layout, available - first);
             mChildren[0]->Arrange({bounds.x, bounds.y, first, bounds.height});
-            mChildren[1]->Arrange({bounds.x + first + kThickness, bounds.y, available - first, bounds.height});
-            mChildren[2]->Arrange({bounds.x + first, bounds.y, kThickness, bounds.height});
+            mChildren[1]->Arrange({bounds.x + first + thickness, bounds.y, available - first, bounds.height});
+            mChildren[2]->Arrange({bounds.x + first, bounds.y, thickness, bounds.height});
             return;
         }
 
-        const float available{std::max(0.f, bounds.height - kThickness)};
+        const float available{std::max(0.f, bounds.height - thickness)};
         const float first{GetFirstSize(available)};
         mChildren[0]->Arrange({bounds.x, bounds.y, bounds.width, first});
-        mChildren[1]->Arrange({bounds.x, bounds.y + first + kThickness, bounds.width, available - first});
-        mChildren[2]->Arrange({bounds.x, bounds.y + first, bounds.width, kThickness});
+        mChildren[1]->Arrange({bounds.x, bounds.y + first + thickness, bounds.width, available - first});
+        mChildren[2]->Arrange({bounds.x, bounds.y + first, bounds.width, thickness});
     }
 
     void Splitter::PaintContent(Painter& painter) const

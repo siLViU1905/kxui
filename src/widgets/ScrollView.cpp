@@ -144,29 +144,27 @@ namespace kxui
 
     Vec2 ScrollView::GetViewSize() const
     {
-        constexpr float kBar{details::ScrollBar::kWidth};
-
-        const Vec2 size{GetBounds().Size()};
-        const Vec2 content{mChildren.front()->GetDesiredSize()};
+        const float bar{mBar->GetDesiredSize().x};
+        const Vec2  size{GetBounds().Size()};
+        const Vec2  content{mChildren.front()->GetDesiredSize()};
         // Each bar takes space that can make the other one necessary.
-        bool       wide{mHorizontal && content.x > size.x};
-        const bool tall{content.y > size.y - (wide ? kBar : 0.f)};
-        wide = mHorizontal && content.x > size.x - (tall ? kBar : 0.f);
-        return {std::max(0.f, size.x - (tall ? kBar : 0.f)), std::max(0.f, size.y - (wide ? kBar : 0.f))};
+        bool        wide{mHorizontal && content.x > size.x};
+        const bool  tall{content.y > size.y - (wide ? bar : 0.f)};
+        wide = mHorizontal && content.x > size.x - (tall ? bar : 0.f);
+        return {std::max(0.f, size.x - (tall ? bar : 0.f)), std::max(0.f, size.y - (wide ? bar : 0.f))};
     }
 
     Vec2 ScrollView::MeasureContent(const LayoutContext& layout, float maxWidth)
     {
-        constexpr float kBar{details::ScrollBar::kWidth};
-
         // Always leaves room for the bar, because whether it shows depends on the wrapped height.
-        const float available{maxWidth - kBar};
+        const float bar{layout.GetTheme().scrollBar.width};
+        const float available{maxWidth - bar};
         for (const auto& child : mChildren)
             child->Measure(layout, mHorizontal ? std::numeric_limits<float>::max() : available);
         const Vec2  content{mChildren.front()->GetDesiredSize()};
         const float width{mHorizontal ? std::min(content.x, std::max(0.f, available)) : content.x};
-        const float height{content.y + (content.x > width ? kBar : 0.f)};
-        return {width + kBar, mFitContent ? std::min(height, mHeight) : mHeight};
+        const float height{content.y + (content.x > width ? bar : 0.f)};
+        return {width + bar, mFitContent ? std::min(height, mHeight) : mHeight};
     }
 
     void ScrollView::ArrangeContent(const Rect& bounds)

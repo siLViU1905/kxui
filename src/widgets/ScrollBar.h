@@ -9,8 +9,6 @@ namespace kxui::details
     class ScrollBar : public Control
     {
     public:
-        static constexpr float kWidth{12.f};
-
         enum class Direction : uint8_t
         {
             Horizontal,

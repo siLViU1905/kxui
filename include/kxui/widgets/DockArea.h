@@ -174,7 +174,7 @@ namespace kxui
         void PaintDragLabel(Painter& painter, const Node* leaf) const;
         void RemoveChild(const Widget* child);
 
-        static Rect get_marker_bounds(const Node& leaf, DockSide side);
+        static Rect get_marker_bounds(const DockStyle& style, const Node& leaf, DockSide side);
         static Rect get_preview_bounds(const Node& leaf, DockSide side);
 
         std::vector<std::unique_ptr<Widget>> mChildren;

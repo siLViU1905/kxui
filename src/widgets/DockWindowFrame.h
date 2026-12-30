@@ -9,8 +9,6 @@ namespace kxui::details
     class DockWindowFrame : public Control
     {
     public:
-        static constexpr float kBorder{5.f};
-
         explicit DockWindowFrame(DockArea& area);
 
         CursorShape GetCursorShape() const override;

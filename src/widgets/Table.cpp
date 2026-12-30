@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <utility>
 
-#include "ScrollBar.h"
 #include "TableBody.h"
 #include "TableHeader.h"
 #include "TableModel.h"
@@ -150,7 +149,7 @@ namespace kxui
     {
         for (const auto& child : mChildren)
             child->Measure(layout, maxWidth);
-        return {std::min(maxWidth, mModel->GetMinWidth() + details::ScrollBar::kWidth), mHeight};
+        return {std::min(maxWidth, mModel->GetMinWidth() + layout.GetTheme().scrollBar.width), mHeight};
     }
 
     void Table::ArrangeContent(const Rect& bounds)

@@ -1064,13 +1064,13 @@ namespace kxui
             .placement = PopupPlacement::Position, .position = mMousePosition.value_or(Vec2{}) + kPointerSize
         }};
         mTooltip.widget = column()
-            .Padding(1.f)
+            .Padding(mTheme.popupBorderWidth)
             .Background(mTheme.popupBorder, mTheme.fieldRadius)
             .FadeIn({.duration = mTheme.interactionDuration})
             .Child(column()
-                .Padding(Edges::symmetric(10.f, 6.f))
-                .Background(mTheme.popup, mTheme.fieldRadius - 1.f)
-                .Child(label(mTooltipOwner->GetTooltip()).FontSize(mTheme.fontSize * 0.875f)))
+                .Padding(mTheme.tooltip.padding)
+                .Background(mTheme.popup, std::max(0.f, mTheme.fieldRadius - mTheme.popupBorderWidth))
+                .Child(label(mTooltipOwner->GetTooltip()).FontSize(mTheme.fontSize * mTheme.tooltip.fontScale)))
             .Build();
         mTooltip.widget->SetContext(this);
         mLayoutDirty = true;
@@ -1194,10 +1194,8 @@ namespace kxui
         }
         if (mTooltip.widget)
         {
-            constexpr float kMaxWidth{320.f};
-
             const auto parent{FindViewport(mTooltipOwner)};
-            const Vec2 desired{mTooltip.widget->Measure(GetLayoutContext(), kMaxWidth)};
+            const Vec2 desired{mTooltip.widget->Measure(GetLayoutContext(), mTheme.tooltip.maxWidth)};
             AssignViewport(mTooltip, parent, PlacePopup(mTooltip, desired, GetPopupArea(parent, mTooltip.options.position)));
         }
         for (auto* widget : std::exchange(mAwaitingLayout, {}))

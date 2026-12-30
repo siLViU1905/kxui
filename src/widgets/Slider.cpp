@@ -7,10 +7,6 @@ namespace kxui
 {
     namespace details
     {
-        constexpr float kSliderHeight{24.f};
-        constexpr float kTrackHeight{6.f};
-        constexpr float kThumbRadius{8.f};
-        constexpr float kThumbHoverGrowth{2.f};
         constexpr float kKeyboardSteps{100.f};
     }
 
@@ -55,26 +51,29 @@ namespace kxui
 
     Vec2 Slider::MeasureContent(const LayoutContext& layout, float maxWidth)
     {
-        return {mWidth, details::kSliderHeight};
+        const auto& style{layout.GetTheme().slider};
+        return {mWidth, std::max(style.height, 2.f * style.thumbRadius)};
     }
 
     void Slider::PaintContent(Painter& painter) const
     {
         const auto& theme{painter.GetTheme()};
+        const auto& style{theme.slider};
         const auto& bounds{GetBounds()};
         const float centerY{bounds.y + bounds.height / 2.f};
-        const float travel{std::max(0.f, bounds.width - 2.f * details::kThumbRadius)};
+        const float travel{std::max(0.f, bounds.width - 2.f * style.thumbRadius)};
         const float progress{mMax > mMin ? (mValue - mMin) / (mMax - mMin) : 0.f};
-        const float thumbX{bounds.x + details::kThumbRadius + travel * progress};
+        const float thumbX{bounds.x + style.thumbRadius + travel * progress};
 
-        const Rect track{bounds.x, centerY - details::kTrackHeight / 2.f, bounds.width, details::kTrackHeight};
-        painter.FillRect(track, theme.fieldBorder, details::kTrackHeight / 2.f);
-        painter.FillRect({track.x, track.y, thumbX - track.x, track.height}, theme.accent, details::kTrackHeight / 2.f);
+        const Rect  track{bounds.x, centerY - style.trackHeight / 2.f, bounds.width, style.trackHeight};
+        const float trackRadius{style.trackRadius.value_or(style.trackHeight / 2.f)};
+        painter.FillRect(track, style.track.value_or(theme.fieldBorder), trackRadius);
+        painter.FillRect({track.x, track.y, thumbX - track.x, track.height}, style.fill.value_or(theme.accent), trackRadius);
 
-        const float radius{details::kThumbRadius + details::kThumbHoverGrowth * GetHoverAmount()};
+        const float radius{style.thumbRadius + style.thumbHoverGrowth * GetHoverAmount()};
         const Rect  thumb{thumbX - radius, centerY - radius, 2.f * radius, 2.f * radius};
         PaintFocusRing(painter, thumb, radius);
-        painter.FillRect(thumb, theme.thumb, radius);
+        painter.FillRect(thumb, style.thumb.value_or(theme.thumb), radius);
     }
 
     void Slider::HandlePress(Vec2 position, int clickCount)
@@ -90,11 +89,12 @@ namespace kxui
     void Slider::HandleDrag(Vec2 position)
     {
         const auto& bounds{GetBounds()};
-        const float travel{bounds.width - 2.f * details::kThumbRadius};
+        const float thumbRadius{GetTheme().slider.thumbRadius};
+        const float travel{bounds.width - 2.f * thumbRadius};
         if (travel <= 0.f)
             return;
 
-        const float progress{(position.x - bounds.x - details::kThumbRadius) / travel};
+        const float progress{(position.x - bounds.x - thumbRadius) / travel};
         ChangeValue(std::lerp(mMin, mMax, std::clamp(progress, 0.f, 1.f)));
     }
 

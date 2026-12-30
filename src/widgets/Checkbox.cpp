@@ -8,11 +8,8 @@ namespace kxui
 {
     namespace details
     {
-        constexpr float kBoxSize{20.f};
-        constexpr float kBoxRadius{5.f};
-        constexpr float kBoxBorder{1.f};
-        constexpr float kTextGap{10.f};
-        constexpr float kMarkWidth{2.f};
+        // The size of the box that the points of the check mark are given for.
+        constexpr float kMarkGrid{20.f};
         // Part of the animation spent on the short stroke of the check mark.
         constexpr float kShortStroke{0.35f};
     }
@@ -55,37 +52,43 @@ namespace kxui
 
     Vec2 Checkbox::MeasureContent(const LayoutContext& layout, float maxWidth)
     {
-        mTextSize = layout.MeasureText(mText, layout.GetTheme().fontSize);
-        const float textWidth{mText.empty() ? 0.f : details::kTextGap + mTextSize.x};
-        return {details::kBoxSize + textWidth, std::max(details::kBoxSize, mTextSize.y)};
+        const auto& theme{layout.GetTheme()};
+        const auto& style{theme.checkbox};
+        mTextSize = layout.MeasureText(mText, theme.fontSize);
+        const float textWidth{mText.empty() ? 0.f : style.textGap + mTextSize.x};
+        return {style.size + textWidth, std::max(style.size, mTextSize.y)};
     }
 
     void Checkbox::PaintContent(Painter& painter) const
     {
         const auto& theme{painter.GetTheme()};
+        const auto& style{theme.checkbox};
         const auto& bounds{GetBounds()};
         const float amount{mCheck.Get()};
-        const Rect  box{bounds.x, bounds.y + (bounds.height - details::kBoxSize) / 2.f, details::kBoxSize, details::kBoxSize};
+        const Color fill{style.fill.value_or(theme.accent)};
+        const Color mark{style.mark.value_or(theme.thumb)};
+        const Rect  box{bounds.x, bounds.y + (bounds.height - style.size) / 2.f, style.size, style.size};
 
-        PaintFocusRing(painter, box, details::kBoxRadius);
-        const Color border{mix(theme.fieldBorder, theme.accent, std::max(amount, GetHoverAmount()))};
-        painter.FillRect(box, border, details::kBoxRadius);
-        painter.FillRect(box.Inset(Edges::all(details::kBoxBorder)), mix(theme.field, theme.accent, amount),
-                         details::kBoxRadius - details::kBoxBorder);
+        PaintFocusRing(painter, box, style.radius);
+        const Color border{mix(style.border.value_or(theme.fieldBorder), fill, std::max(amount, GetHoverAmount()))};
+        painter.FillRect(box, border, style.radius);
+        painter.FillRect(box.Inset(Edges::all(style.borderWidth)), mix(style.background.value_or(theme.field), fill, amount),
+                         std::max(0.f, style.radius - style.borderWidth));
 
         if (amount > 0.f)
         {
-            const Vec2  start{box.Position() + Vec2{5.5f, 10.5f}};
-            const Vec2  corner{box.Position() + Vec2{8.75f, 13.75f}};
-            const Vec2  end{box.Position() + Vec2{14.5f, 6.5f}};
+            const float scale{style.size / details::kMarkGrid};
+            const Vec2  start{box.Position() + Vec2{5.5f, 10.5f} * scale};
+            const Vec2  corner{box.Position() + Vec2{8.75f, 13.75f} * scale};
+            const Vec2  end{box.Position() + Vec2{14.5f, 6.5f} * scale};
             const float first{std::min(1.f, amount / details::kShortStroke)};
             const float second{std::max(0.f, (amount - details::kShortStroke) / (1.f - details::kShortStroke))};
-            painter.DrawLine(start, start + (corner - start) * first, details::kMarkWidth, theme.thumb);
+            painter.DrawLine(start, start + (corner - start) * first, style.markWidth, mark);
             if (second > 0.f)
-                painter.DrawLine(corner, corner + (end - corner) * second, details::kMarkWidth, theme.thumb);
+                painter.DrawLine(corner, corner + (end - corner) * second, style.markWidth, mark);
         }
 
-        painter.DrawString({box.x + box.width + details::kTextGap, bounds.y + (bounds.height - mTextSize.y) / 2.f}, mText,
+        painter.DrawString({box.x + box.width + style.textGap, bounds.y + (bounds.height - mTextSize.y) / 2.f}, mText,
                            theme.fontSize, theme.text);
     }
 

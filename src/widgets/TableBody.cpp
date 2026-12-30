@@ -4,16 +4,12 @@
 #include <array>
 #include <utility>
 
-#include "ScrollBar.h"
 #include "TableModel.h"
 #include "kxui/Context.h"
 #include "kxui/widgets/ScrollView.h"
 
 namespace kxui::details
 {
-    constexpr float kCellPadding{8.f};
-    constexpr float kLinePadding{5.f};
-
     class TableRow : public Widget
     {
     public:
@@ -31,6 +27,7 @@ namespace kxui::details
     protected:
         Vec2 MeasureContent(const LayoutContext& layout, float maxWidth) override
         {
+            mPadding = layout.GetTheme().table.cellPadding;
             float height{};
             for (size_t i{}; i < mCells.size(); ++i)
                 height = std::max(height, mCells[i]->Measure(layout, GetInnerWidth(i)).y);
@@ -48,7 +45,7 @@ namespace kxui::details
                 const float width{align == Align::Stretch ? inner : std::min(desired.x, inner)};
                 const float height{std::min(desired.y, bounds.height)};
                 const float free{align == Align::End ? inner - width : align == Align::Center ? (inner - width) / 2.f : 0.f};
-                mCells[i]->Arrange({x + kCellPadding + free, bounds.y + (bounds.height - height) / 2.f, width, height});
+                mCells[i]->Arrange({x + mPadding + free, bounds.y + (bounds.height - height) / 2.f, width, height});
                 x += mModel.GetColumnWidth(i);
             }
         }
@@ -72,11 +69,12 @@ namespace kxui::details
     private:
         float GetInnerWidth(size_t column) const
         {
-            return std::max(0.f, mModel.GetColumnWidth(column) - 2.f * kCellPadding);
+            return std::max(0.f, mModel.GetColumnWidth(column) - 2.f * mPadding);
         }
 
         const TableModel&                    mModel;
         std::vector<std::unique_ptr<Widget>> mCells;
+        float                                mPadding{};
     };
 
     TableBody::TableBody(TableModel& model, const Table::BuildCell& buildCell, std::function<void()> onArranged)
@@ -160,8 +158,9 @@ namespace kxui::details
 
     Vec2 TableBody::MeasureContent(const LayoutContext& layout, float maxWidth)
     {
-        const float line{layout.MeasureText("", layout.GetTheme().fontSize).y};
-        SetRowHeight(mFixedRowHeight.value_or(line + 2.f * kLinePadding));
+        const auto& theme{layout.GetTheme()};
+        const float line{layout.MeasureText("", theme.fontSize).y};
+        SetRowHeight(mFixedRowHeight.value_or(line + 2.f * theme.table.rowPadding));
         return {mModel.GetMinWidth(), VirtualRows::MeasureContent(layout, maxWidth).y};
     }
 
@@ -175,8 +174,7 @@ namespace kxui::details
     void TableBody::PaintContent(Painter& painter) const
     {
         const auto& theme{painter.GetTheme()};
-        auto        stripe{theme.text};
-        stripe.a = 8;
+        const Color stripe{theme.table.stripe.value_or(Color{theme.text.r, theme.text.g, theme.text.b, 8})};
         auto hover{theme.buttonHovered};
         hover.a = 90;
 
@@ -316,7 +314,7 @@ namespace kxui::details
     float TableBody::GetViewHeight() const
     {
         const auto& view{static_cast<const ScrollView&>(*GetParent())};
-        return view.GetBounds().height - (view.GetMaxHorizontalScroll() > 0.f ? ScrollBar::kWidth : 0.f);
+        return view.GetBounds().height - (view.GetMaxHorizontalScroll() > 0.f ? GetTheme().scrollBar.width : 0.f);
     }
 
     std::optional<size_t> TableBody::GetPositionAt(float y) const

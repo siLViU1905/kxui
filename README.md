@@ -199,6 +199,21 @@ Using it neither moves the keyboard focus nor closes popups. In other builds `Se
 kxui::button("Delete").Style([](kxui::Theme& theme) { theme.button = {222, 88, 88}; });
 ```
 
+Next to the general sizes and colors, the theme has a style for each kind of widget, such as `checkbox`, `slider` or
+`tree`. `Theme.h` lists them all.
+
+```cpp
+auto theme{(*context)->GetTheme()};
+theme.checkbox.radius = 10.f;
+theme.checkbox.fill = kxui::Color{46, 160, 90};
+theme.slider.trackHeight = 10.f;
+theme.scrollBar.width = 8.f;
+(*context)->SetTheme(theme);
+```
+
+An empty color follows a general one. Here the check boxes turn green, while sliders still use `accent`. Menus, dialogs and
+tooltips use the theme of the context, not the style of the widget that opens them.
+
 ### Grids
 
 ```cpp

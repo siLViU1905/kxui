@@ -115,7 +115,6 @@ namespace kxui
         std::optional<size_t> GetRowAt(float y) const;
         std::optional<size_t> FindRow(std::optional<uint64_t> id) const;
         void                  RevealRow(size_t row);
-        float                 GetIndent(size_t depth) const;
         void                  Select(size_t row);
 
         std::vector<TreeNode>   mNodes;

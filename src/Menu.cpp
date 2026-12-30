@@ -1,5 +1,6 @@
 #include "kxui/Menu.h"
 
+#include <algorithm>
 #include <utility>
 
 #include "kxui/Builders.h"
@@ -27,13 +28,11 @@ namespace kxui
     void open_message(Context& context, const std::string& title, const std::string& message,
                       const std::vector<DialogButton>& buttons)
     {
-        constexpr float      kRadius{12.f};
-        constexpr float      kWidth{360.f};
-        constexpr Transition kTransition{.duration = 0.15f};
-
-        const auto& theme{context.GetTheme()};
-        Button*     last{};
-        auto        actions{row().Spacing(8.f).JustifyItems(Justify::End)};
+        const auto&      theme{context.GetTheme()};
+        const auto&      style{theme.dialog};
+        const Transition transition{.duration = style.duration};
+        Button*          last{};
+        auto             actions{row().Spacing(style.buttonSpacing).JustifyItems(Justify::End)};
         for (const auto& [text, onClick] : buttons)
             actions.Child(button(text).Bind(last).OnClick([&context, onClick]
             {
@@ -44,16 +43,16 @@ namespace kxui
 
         auto dialog{
             column()
-            .Padding(1.f)
-            .Background(theme.popupBorder, kRadius)
-            .FadeIn(kTransition)
-            .SlideIn({0.f, 12.f}, kTransition)
+            .Padding(theme.popupBorderWidth)
+            .Background(theme.popupBorder, style.radius)
+            .FadeIn(transition)
+            .SlideIn({0.f, 12.f}, transition)
             .Child(column()
-                .MinWidth(kWidth)
-                .Padding(20.f)
-                .Spacing(14.f)
+                .MinWidth(style.minWidth)
+                .Padding(style.padding)
+                .Spacing(style.spacing)
                 .AlignItems(Align::Stretch)
-                .Background(theme.popup, kRadius - 1.f)
+                .Background(theme.popup, std::max(0.f, style.radius - theme.popupBorderWidth))
                 .Child(label(title).FontSize(theme.fontSize * 1.25f))
                 .Child(label(message))
                 .Child(std::move(actions)))

@@ -9,10 +9,6 @@
 
 namespace kxui::details
 {
-    constexpr Edges kTitlePadding{Edges::symmetric(8.f, 6.f)};
-    constexpr float kSortIconSize{12.f};
-    constexpr float kSortIconGap{4.f};
-
     class ColumnTitle : public Control
     {
     public:
@@ -34,16 +30,18 @@ namespace kxui::details
     protected:
         Vec2 MeasureContent(const LayoutContext& layout, float maxWidth) override
         {
-            const Vec2 text{layout.MeasureText(GetColumn().title, layout.GetTheme().fontSize)};
+            const auto& theme{layout.GetTheme()};
+            const Vec2  text{layout.MeasureText(GetColumn().title, theme.fontSize)};
             mTextWidth = text.x;
-            return text + kTitlePadding.Size();
+            return text + theme.table.titlePadding.Size();
         }
 
         void PaintContent(Painter& painter) const override
         {
             const auto& theme{painter.GetTheme()};
+            const auto& style{theme.table};
             const auto& bounds{GetBounds()};
-            const Color background{mix(theme.button, theme.buttonHovered, GetHoverAmount())};
+            const Color background{mix(style.header.value_or(theme.button), theme.buttonHovered, GetHoverAmount())};
             if (GetFocusAmount() > 0.f)
             {
                 painter.FillRect(bounds, mix(background, theme.focusRing, GetFocusAmount()), theme.fieldRadius);
@@ -56,8 +54,8 @@ namespace kxui::details
             // The arrow follows the title, or comes before it when the title is at the right edge.
             const auto& sort{mModel.GetSort()};
             const bool  sorted{sort && sort->column == mColumn};
-            const Rect  inner{bounds.Inset(kTitlePadding)};
-            const float iconSpace{sorted ? kSortIconSize + kSortIconGap : 0.f};
+            const Rect  inner{bounds.Inset(style.titlePadding)};
+            const float iconSpace{sorted ? style.sortIconSize + style.sortIconGap : 0.f};
             const float width{std::max(0.f, std::min(mTextWidth, inner.width - iconSpace))};
             const float free{std::max(0.f, inner.width - iconSpace - width)};
             const bool  atEnd{GetColumn().align == Align::End};
@@ -69,8 +67,8 @@ namespace kxui::details
             painter.PopClip();
             if (sorted)
                 paint_icon(painter, sort->descending ? IconId::ChevronDown : IconId::ChevronUp,
-                           {atEnd ? start : text.x + width + kSortIconGap, bounds.y + (bounds.height - kSortIconSize) / 2.f,
-                            kSortIconSize, kSortIconSize}, theme.accent);
+                           {atEnd ? start : text.x + width + style.sortIconGap, bounds.y + (bounds.height - style.sortIconSize) / 2.f,
+                            style.sortIconSize, style.sortIconSize}, theme.accent);
         }
 
     private:
@@ -148,7 +146,8 @@ namespace kxui::details
     Vec2 TableHeader::MeasureContent(const LayoutContext& layout, float maxWidth)
     {
         // Also right without any columns.
-        float height{layout.MeasureText("", layout.GetTheme().fontSize).y + kTitlePadding.Size().y};
+        const auto& theme{layout.GetTheme()};
+        float       height{layout.MeasureText("", theme.fontSize).y + theme.table.titlePadding.Size().y};
         for (const auto& child : mChildren)
             height = std::max(height, child->Measure(layout, maxWidth).y);
         return {std::min(mModel.GetMinWidth(), maxWidth), height};
@@ -157,13 +156,14 @@ namespace kxui::details
     void TableHeader::ArrangeContent(const Rect& bounds)
     {
         const size_t count{mModel.GetColumns().size()};
+        const float  handle{GetTheme().splitter.thickness};
         float        x{mColumnsStart};
         for (size_t i{}; i < count; ++i)
         {
             const float width{mModel.GetColumnWidth(i)};
             mChildren[i]->Arrange({x, bounds.y, width, bounds.height});
             x += width;
-            mChildren[count + i]->Arrange({x - SplitHandle::kThickness / 2.f, bounds.y, SplitHandle::kThickness, bounds.height});
+            mChildren[count + i]->Arrange({x - handle / 2.f, bounds.y, handle, bounds.height});
         }
     }
 
@@ -173,7 +173,7 @@ namespace kxui::details
 
         const auto& theme{painter.GetTheme()};
         const auto& bounds{GetBounds()};
-        painter.FillRect(bounds, theme.button, theme.fieldRadius);
+        painter.FillRect(bounds, theme.table.header.value_or(theme.button), theme.fieldRadius);
         painter.PushClip(bounds);
         const size_t count{mModel.GetColumns().size()};
         for (size_t i{}; i < count; ++i)

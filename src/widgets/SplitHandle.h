@@ -10,8 +10,6 @@ namespace kxui::details
     class SplitHandle : public Control
     {
     public:
-        static constexpr float kThickness{6.f};
-
         using OnDrag = std::function<void(Vec2)>;
 
         // A vertical handle separates areas that are side by side.

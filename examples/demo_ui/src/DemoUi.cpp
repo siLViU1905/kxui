@@ -45,6 +45,44 @@ namespace demo
             return theme;
         }
 
+        // Takes the styles that the "Control shape" buttons change and leaves the rest of the theme alone.
+        void use_controls_of(kxui::Theme& theme, const kxui::Theme& source)
+        {
+            theme.checkbox = source.checkbox;
+            theme.radio = source.radio;
+            theme.slider = source.slider;
+            theme.progressBar = source.progressBar;
+            theme.scrollBar = source.scrollBar;
+        }
+
+        kxui::Theme make_square_controls()
+        {
+            kxui::Theme theme;
+            theme.checkbox.radius = 0.f;
+            theme.checkbox.fill = kxui::Color{46, 160, 90};
+            theme.slider.trackRadius = 0.f;
+            theme.progressBar.radius = 0.f;
+            theme.scrollBar.radius = 0.f;
+            return theme;
+        }
+
+        kxui::Theme make_large_controls()
+        {
+            kxui::Theme theme;
+            theme.checkbox.size = 32.f;
+            theme.checkbox.radius = 10.f;
+            theme.checkbox.markWidth = 3.f;
+            theme.radio.size = 32.f;
+            theme.radio.dotRadius = 7.f;
+            theme.slider.height = 36.f;
+            theme.slider.trackHeight = 12.f;
+            theme.slider.thumbRadius = 14.f;
+            theme.progressBar.height = 16.f;
+            theme.scrollBar.width = 20.f;
+            theme.scrollBar.thumbWidth = 12.f;
+            return theme;
+        }
+
         std::string_view to_string(kxui::Align align)
         {
             switch (align)
@@ -907,6 +945,26 @@ namespace demo
                 .Child(kxui::button("Square").OnClick(edit([](kxui::Theme& theme) { theme.buttonRadius = 0.f; })))
                 .Child(kxui::button("Rounded").OnClick(edit([](kxui::Theme& theme) { theme.buttonRadius = 6.f; })))
                 .Child(kxui::button("Pill").OnClick(edit([](kxui::Theme& theme) { theme.buttonRadius = 100.f; }))))
+            .Child(details::heading("Control shape"))
+            .Child(kxui::row()
+                .Spacing(8.f)
+                .Child(kxui::button("Default").OnClick(edit([](kxui::Theme& theme) { details::use_controls_of(theme, {}); })))
+                .Child(kxui::button("Square").OnClick(edit([](kxui::Theme& theme)
+                {
+                    details::use_controls_of(theme, details::make_square_controls());
+                })))
+                .Child(kxui::button("Large").OnClick(edit([](kxui::Theme& theme)
+                {
+                    details::use_controls_of(theme, details::make_large_controls());
+                }))))
+            .Child(kxui::row()
+                .Spacing(24.f)
+                .Child(kxui::checkbox("Checkbox").Checked())
+                .Child(kxui::radio_group({"First", "Second"}).Selected(0))
+                .Child(kxui::column()
+                    .Spacing(12.f)
+                    .Child(kxui::slider(0.f, 1.f).Value(0.6f))
+                    .Child(kxui::progress_bar(0.6f))))
             .Child(details::heading("Focus ring"))
             .Child(kxui::row()
                 .Spacing(8.f)

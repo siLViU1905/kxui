@@ -8,12 +8,6 @@
 
 namespace kxui
 {
-    namespace details
-    {
-        constexpr float kCaretWidth{1.5f};
-        constexpr float kBorderWidth{1.f};
-    }
-
     TextInput::TextInput(std::string text) : mEditor(text, TextEditor::Mode::SingleLine), mScroll(0.f), mWidth(220.f)
     {
     }
@@ -85,8 +79,8 @@ namespace kxui
 
         PaintFocusRing(painter, bounds, theme.fieldRadius);
         painter.FillRect(bounds, mix(theme.fieldBorder, theme.focusRing, GetHoverAmount() * 0.5f), theme.fieldRadius);
-        painter.FillRect(bounds.Inset(Edges::all(details::kBorderWidth)), theme.field,
-                         theme.fieldRadius - details::kBorderWidth);
+        painter.FillRect(bounds.Inset(Edges::all(theme.fieldBorderWidth)), theme.field,
+                         std::max(0.f, theme.fieldRadius - theme.fieldBorderWidth));
     }
 
     void TextInput::PaintContent(Painter& painter) const
@@ -97,7 +91,7 @@ namespace kxui
         PaintField(painter);
 
         // Leaves room for the caret after the last character.
-        painter.PushClip({content.x, bounds.y, content.width + details::kCaretWidth, bounds.height});
+        painter.PushClip({content.x, bounds.y, content.width + theme.caretWidth, bounds.height});
         const Vec2 origin{content.x - mScroll, content.y};
         if (IsFocused() && mEditor.HasSelection())
         {
@@ -112,7 +106,7 @@ namespace kxui
             painter.DrawString(origin, mEditor.GetText(), theme.fontSize, theme.text);
 
         if (IsFocused())
-            painter.FillRect({origin.x + GetOffsetOf(mEditor.GetCaret()), content.y, details::kCaretWidth, content.height}, theme.text);
+            painter.FillRect({origin.x + GetOffsetOf(mEditor.GetCaret()), content.y, theme.caretWidth, content.height}, theme.text);
         painter.PopClip();
     }
 

@@ -9,15 +9,6 @@
 
 namespace kxui
 {
-    namespace details
-    {
-        constexpr float kChevronWidth{10.f};
-        constexpr float kChevronHeight{5.f};
-        constexpr float kChevronStroke{1.75f};
-        constexpr float kChevronGap{12.f};
-        constexpr float kDropdownBorder{1.f};
-    }
-
     Dropdown::Dropdown(std::vector<std::string> options) : mOptions(std::move(options))
     {
     }
@@ -93,22 +84,23 @@ namespace kxui
         for (const auto& option : mOptions)
             text.x = std::max(text.x, layout.MeasureText(option, theme.fontSize).x);
 
-        const Vec2 size{text + theme.fieldPadding.Size() + Vec2{details::kChevronGap + details::kChevronWidth, 0.f}};
+        const Vec2 size{text + theme.fieldPadding.Size() + Vec2{theme.dropdown.chevronGap + theme.dropdown.chevronSize.x, 0.f}};
         return {mWidth.value_or(size.x), size.y};
     }
 
     void Dropdown::PaintContent(Painter& painter) const
     {
         const auto& theme{painter.GetTheme()};
+        const auto& style{theme.dropdown};
         const auto& bounds{GetBounds()};
         const Rect  content{bounds.Inset(theme.fieldPadding)};
 
         PaintFocusRing(painter, bounds, theme.fieldRadius);
         painter.FillRect(bounds, mix(theme.fieldBorder, theme.focusRing, GetHoverAmount() * 0.5f), theme.fieldRadius);
-        painter.FillRect(bounds.Inset(Edges::all(details::kDropdownBorder)), theme.field,
-                         theme.fieldRadius - details::kDropdownBorder);
+        painter.FillRect(bounds.Inset(Edges::all(theme.fieldBorderWidth)), theme.field,
+                         std::max(0.f, theme.fieldRadius - theme.fieldBorderWidth));
 
-        painter.PushClip(content.Inset({0.f, 0.f, details::kChevronGap + details::kChevronWidth, 0.f}));
+        painter.PushClip(content.Inset({0.f, 0.f, style.chevronGap + style.chevronSize.x, 0.f}));
         if (mSelected)
             painter.DrawString(content.Position(), mOptions[*mSelected], theme.fontSize, theme.text);
         else
@@ -116,12 +108,12 @@ namespace kxui
         painter.PopClip();
 
         const Vec2 tip{
-            content.x + content.width - details::kChevronWidth / 2.f,
-            bounds.y + (bounds.height + details::kChevronHeight) / 2.f
+            content.x + content.width - style.chevronSize.x / 2.f,
+            bounds.y + (bounds.height + style.chevronSize.y) / 2.f
         };
         for (const float side : {-1.f, 1.f})
-            painter.DrawLine(tip, tip + Vec2{side * details::kChevronWidth / 2.f, -details::kChevronHeight},
-                             details::kChevronStroke, theme.placeholder);
+            painter.DrawLine(tip, tip + Vec2{side * style.chevronSize.x / 2.f, -style.chevronSize.y},
+                             style.chevronStroke, style.chevron.value_or(theme.placeholder));
     }
 
     bool Dropdown::HandleKey(const KeyPressed& event)

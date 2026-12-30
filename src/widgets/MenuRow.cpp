@@ -6,11 +6,6 @@
 
 namespace kxui::details
 {
-    constexpr float kMarkWidth{24.f};
-    constexpr float kArrowWidth{20.f};
-    constexpr float kShortcutGap{32.f};
-    constexpr float kSeparatorHeight{9.f};
-
     MenuRow::MenuRow(MenuItem item, bool nested) : mItem(std::move(item)), mNested(nested), mWasHovered(false)
     {
     }
@@ -36,19 +31,21 @@ namespace kxui::details
 
     Vec2 MenuRow::MeasureContent(const LayoutContext& layout, float maxWidth)
     {
-        if (mItem.separator)
-            return {0.f, kSeparatorHeight};
-
         const auto& theme{layout.GetTheme()};
+        const auto& style{theme.menu};
+        if (mItem.separator)
+            return {0.f, style.separatorHeight};
+
         const Vec2  text{layout.MeasureText(mItem.text, theme.fontSize)};
         mShortcutSize = layout.MeasureText(mItem.shortcut, theme.fontSize);
-        const float shortcutWidth{mItem.shortcut.empty() ? 0.f : kShortcutGap + mShortcutSize.x};
-        return Vec2{kMarkWidth + text.x + shortcutWidth + kArrowWidth, text.y} + theme.fieldPadding.Size();
+        const float shortcutWidth{mItem.shortcut.empty() ? 0.f : style.shortcutGap + mShortcutSize.x};
+        return Vec2{style.markWidth + text.x + shortcutWidth + style.arrowWidth, text.y} + theme.fieldPadding.Size();
     }
 
     void MenuRow::PaintContent(Painter& painter) const
     {
         const auto& theme{painter.GetTheme()};
+        const auto& style{theme.menu};
         const auto& bounds{GetBounds()};
         if (mItem.separator)
         {
@@ -62,18 +59,18 @@ namespace kxui::details
 
         const Rect  content{bounds.Inset(theme.fieldPadding)};
         const Color color{mItem.enabled ? theme.text : theme.placeholder};
-        const float right{content.x + content.width - kArrowWidth};
+        const float right{content.x + content.width - style.arrowWidth};
         const auto  drawIcon{[&](IconId icon, float x)
         {
-            constexpr float kSize{16.f};
-            paint_icon(painter, icon, {x, bounds.y + (bounds.height - kSize) / 2.f, kSize, kSize}, color);
+            const float size{style.iconSize};
+            paint_icon(painter, icon, {x, bounds.y + (bounds.height - size) / 2.f, size, size}, color);
         }};
         if (mItem.checked)
             drawIcon(IconId::Check, content.x);
-        painter.DrawString({content.x + kMarkWidth, content.y}, mItem.text, theme.fontSize, color);
+        painter.DrawString({content.x + style.markWidth, content.y}, mItem.text, theme.fontSize, color);
         painter.DrawString({right - mShortcutSize.x, content.y}, mItem.shortcut, theme.fontSize, theme.placeholder);
         if (!mItem.items.empty())
-            drawIcon(IconId::ChevronRight, right + 4.f);
+            drawIcon(IconId::ChevronRight, right + style.arrowWidth - style.iconSize);
     }
 
     void MenuRow::HandleInteractionChanged()

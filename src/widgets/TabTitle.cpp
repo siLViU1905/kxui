@@ -7,10 +7,7 @@
 
 namespace kxui::details
 {
-    constexpr float kCloseSize{14.f};
-    constexpr float kCloseGap{8.f};
     constexpr float kTabDragThreshold{6.f};
-    constexpr float kIndicatorHeight{2.f};
 
     TabTitle::TabTitle(std::string text, TabTitleCallbacks callbacks) : mText(std::move(text)),
                                                                         mCallbacks(std::move(callbacks)),
@@ -46,12 +43,14 @@ namespace kxui::details
     {
         const auto& theme{layout.GetTheme()};
         const Vec2  text{layout.MeasureText(mText, theme.fontSize)};
-        return Vec2{text.x + (mCallbacks.onClose ? kCloseGap + kCloseSize : 0.f), text.y} + theme.fieldPadding.Size();
+        const float close{mCallbacks.onClose ? theme.tab.closeIconGap + theme.tab.closeIconSize : 0.f};
+        return Vec2{text.x + close, text.y} + theme.fieldPadding.Size();
     }
 
     void TabTitle::PaintContent(Painter& painter) const
     {
         const auto& theme{painter.GetTheme()};
+        const auto& style{theme.tab};
         const auto& bounds{GetBounds()};
         auto        background{theme.buttonHovered};
         background.a = static_cast<uint8_t>(140.f * GetHoverAmount());
@@ -61,8 +60,9 @@ namespace kxui::details
         painter.DrawString(bounds.Inset(theme.fieldPadding).Position(), mText, theme.fontSize,
                            mSelected ? theme.text : theme.placeholder);
         if (mSelected)
-            painter.FillRect({bounds.x + 4.f, bounds.y + bounds.height - kIndicatorHeight, bounds.width - 8.f, kIndicatorHeight},
-                             theme.accent, kIndicatorHeight / 2.f);
+            painter.FillRect({bounds.x + style.indicatorInset, bounds.y + bounds.height - style.indicatorHeight,
+                              bounds.width - 2.f * style.indicatorInset, style.indicatorHeight},
+                             style.indicator.value_or(theme.accent), style.indicatorHeight / 2.f);
         if (mCallbacks.onClose)
             paint_icon(painter, IconId::Close, GetCloseBounds(), theme.placeholder);
     }
@@ -113,8 +113,8 @@ namespace kxui::details
     Rect TabTitle::GetCloseBounds() const
     {
         const auto& bounds{GetBounds()};
-        return {
-            bounds.x + bounds.width - kCloseSize - kCloseGap, bounds.y + (bounds.height - kCloseSize) / 2.f, kCloseSize, kCloseSize
-        };
+        const auto  style{GetTheme().tab};
+        const float size{style.closeIconSize};
+        return {bounds.x + bounds.width - size - style.closeIconGap, bounds.y + (bounds.height - size) / 2.f, size, size};
     }
 }

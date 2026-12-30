@@ -28,7 +28,7 @@ namespace kxui
         void PaintContent(Painter& painter) const override;
 
     private:
-        float GetContentWidth() const;
+        float GetContentWidth(const Theme& theme) const;
 
         std::string mText;
         Vec2        mTextSize;

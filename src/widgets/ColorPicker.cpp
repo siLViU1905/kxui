@@ -7,10 +7,6 @@ namespace kxui
 {
     namespace details
     {
-        constexpr float kHueWidth{20.f};
-        constexpr float kGap{12.f};
-        constexpr float kMarkerRadius{7.f};
-        constexpr float kMarkerBorder{2.f};
         constexpr float kKeyboardStep{0.02f};
         constexpr int   kHueSegments{6};
         constexpr Color kWhite{255, 255, 255};
@@ -74,6 +70,7 @@ namespace kxui
 
     void ColorPicker::PaintContent(Painter& painter) const
     {
+        const auto& style{painter.GetTheme().colorPicker};
         const Rect  field{GetPartBounds(Part::Field)};
         const Rect  hueBar{GetPartBounds(Part::Hue)};
         const Color hue{to_color({mHsv.hue, 1.f, 1.f})};
@@ -94,15 +91,16 @@ namespace kxui
                                  {top, top, bottom, bottom});
         }
 
-        const auto drawMarker{[&painter](Vec2 center, Vec2 halfSize, Color color)
+        const auto drawMarker{[&painter, &style](Vec2 center, Vec2 halfSize, Color color)
         {
             const Rect  outer{center.x - halfSize.x, center.y - halfSize.y, 2.f * halfSize.x, 2.f * halfSize.y};
             const float radius{std::min(halfSize.x, halfSize.y)};
             painter.FillRect(outer, details::kWhite, radius);
-            painter.FillRect(outer.Inset(Edges::all(details::kMarkerBorder)), color, radius - details::kMarkerBorder);
+            painter.FillRect(outer.Inset(Edges::all(style.markerBorderWidth)), color,
+                             std::max(0.f, radius - style.markerBorderWidth));
         }};
         drawMarker({hueBar.x + hueBar.width / 2.f, hueBar.y + hueBar.height * mHsv.hue},
-                   {hueBar.width / 2.f + details::kMarkerBorder, details::kMarkerRadius - 1.f}, hue);
+                   {hueBar.width / 2.f + style.markerBorderWidth, style.markerRadius - 1.f}, hue);
         if (mAlphaEnabled)
         {
             const Rect  alphaBar{GetPartBounds(Part::Alpha)};
@@ -117,17 +115,18 @@ namespace kxui
             painter.PopClip();
             painter.FillGradient(alphaBar, {opaque, opaque, invisible, invisible});
             drawMarker({alphaBar.x + alphaBar.width / 2.f, alphaBar.y + alphaBar.height * (1.f - static_cast<float>(mAlpha) / 255.f)},
-                       {alphaBar.width / 2.f + details::kMarkerBorder, details::kMarkerRadius - 1.f}, opaque);
+                       {alphaBar.width / 2.f + style.markerBorderWidth, style.markerRadius - 1.f}, opaque);
         }
         drawMarker({field.x + field.width * mHsv.saturation, field.y + field.height * (1.f - mHsv.value)},
-                   {details::kMarkerRadius, details::kMarkerRadius}, to_color(mHsv));
+                   {style.markerRadius, style.markerRadius}, to_color(mHsv));
     }
 
     void ColorPicker::HandlePress(Vec2 position, int clickCount)
     {
+        const float gap{GetTheme().colorPicker.barGap};
         mDragged = Part::Field;
         for (const auto part : {Part::Hue, Part::Alpha})
-            if ((part == Part::Hue || mAlphaEnabled) && position.x >= GetPartBounds(part).x - details::kGap / 2.f)
+            if ((part == Part::Hue || mAlphaEnabled) && position.x >= GetPartBounds(part).x - gap / 2.f)
                 mDragged = part;
         HandleDrag(position);
     }
@@ -179,14 +178,15 @@ namespace kxui
 
     Rect ColorPicker::GetPartBounds(Part part) const
     {
-        constexpr float kBarSpace{details::kHueWidth + details::kGap};
-        const auto&     bounds{GetBounds()};
-        const float     fieldWidth{std::max(0.f, bounds.width - kBarSpace * (mAlphaEnabled ? 2.f : 1.f))};
+        const auto  style{GetTheme().colorPicker};
+        const float barSpace{style.barWidth + style.barGap};
+        const auto& bounds{GetBounds()};
+        const float fieldWidth{std::max(0.f, bounds.width - barSpace * (mAlphaEnabled ? 2.f : 1.f))};
         if (part == Part::Field)
             return {bounds.x, bounds.y, fieldWidth, bounds.height};
 
-        const float barX{bounds.x + fieldWidth + details::kGap + (part == Part::Alpha ? kBarSpace : 0.f)};
-        return {barX, bounds.y, details::kHueWidth, bounds.height};
+        const float barX{bounds.x + fieldWidth + style.barGap + (part == Part::Alpha ? barSpace : 0.f)};
+        return {barX, bounds.y, style.barWidth, bounds.height};
     }
 
     void ColorPicker::Pick(const Hsv& hsv, uint8_t alpha)

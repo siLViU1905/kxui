@@ -1169,6 +1169,104 @@ TEST_F(WidgetsTest, StylesChangeTheThemeOfASubtree)
     EXPECT_EQ(count(red), 0);
 }
 
+TEST_F(WidgetsTest, EmptyStyleColorsFollowTheTheme)
+{
+    constexpr kxui::Color green{46, 160, 90};
+    constexpr kxui::Color blue{10, 20, 250};
+    const auto            count{[this](kxui::Color color)
+    {
+        return std::ranges::count(mContext->GetDrawData().vertices, color, &kxui::DrawVertex::color);
+    }};
+    auto theme{mContext->GetTheme()};
+    theme.accent = blue;
+    mContext->SetTheme(theme);
+    Show(kxui::checkbox("Check").Checked().Build());
+    EXPECT_GT(count(blue), 0);
+
+    theme.checkbox.fill = green;
+    mContext->SetTheme(theme);
+    mContext->Update();
+    EXPECT_GT(count(green), 0);
+    EXPECT_EQ(count(blue), 0);
+
+    // The style of one kind of widget leaves the others alone.
+    Show(kxui::progress_bar(1.f).Build());
+    EXPECT_GT(count(blue), 0);
+    EXPECT_EQ(count(green), 0);
+}
+
+TEST_F(WidgetsTest, StylesChangeTheSizeOfControls)
+{
+    kxui::Checkbox*    checkbox{};
+    kxui::RadioGroup*  radio{};
+    kxui::Slider*      slider{};
+    kxui::ProgressBar* progress{};
+    Show(kxui::column()
+        .Style([](kxui::Theme& theme)
+        {
+            theme.checkbox.size = 40.f;
+            theme.checkbox.textGap = 0.f;
+            theme.radio.size = 50.f;
+            theme.slider.thumbRadius = 30.f;
+            theme.progressBar.height = 3.f;
+        })
+        .Child(kxui::checkbox("").Bind(checkbox))
+        .Child(kxui::radio_group({"One"}).Bind(radio))
+        .Child(kxui::slider(0.f, 1.f).Bind(slider))
+        .Child(kxui::progress_bar(0.f).Bind(progress))
+        .Build());
+    EXPECT_EQ(checkbox->GetDesiredSize(), (kxui::Vec2{40.f, 40.f}));
+    EXPECT_FLOAT_EQ(radio->GetDesiredSize().y, 50.f);
+    EXPECT_FLOAT_EQ(slider->GetDesiredSize().y, 60.f);
+    EXPECT_FLOAT_EQ(progress->GetDesiredSize().y, 3.f);
+}
+
+TEST_F(WidgetsTest, StyledSlidersFollowThePointer)
+{
+    kxui::Slider* slider{};
+    Show(kxui::slider(0.f, 1.f).Width(200.f).Bind(slider).Style([](kxui::Theme& theme) { theme.slider.thumbRadius = 50.f; }).Build());
+    // Only the 100 units between the outermost centers of the thumb change the value.
+    Drag({75.f, 50.f}, {75.f, 50.f});
+    EXPECT_FLOAT_EQ(slider->GetValue(), 0.25f);
+}
+
+TEST_F(WidgetsTest, StyledTreesFindTheArrow)
+{
+    kxui::TreeView* tree{};
+    Show(kxui::tree_view({{.id = 1, .text = "Root", .children = {{.id = 2, .text = "Child", .children = {{.id = 3, .text = "Leaf"}}}},
+                           .expanded = true}})
+        .Bind(tree)
+        .Style([](kxui::Theme& theme)
+        {
+            theme.tree.indent = 60.f;
+            theme.tree.rowPadding = 20.f;
+        })
+        .Build());
+    const float row{tree->GetBounds().height / 2.f};
+    Drag({100.f, row * 1.5f}, {100.f, row * 1.5f});
+    EXPECT_TRUE(tree->IsExpanded(2));
+    EXPECT_FALSE(tree->GetSelected());
+}
+
+TEST_F(WidgetsTest, StyledScrollBarsAndSplittersTakeTheirSpace)
+{
+    kxui::Button* content{};
+    Show(kxui::scroll_view(kxui::column().AlignItems(kxui::Align::Stretch).Child(kxui::button("Wide").Bind(content))
+            .Child(kxui::column().Padding(200.f)))
+        .Height(100.f)
+        .Style([](kxui::Theme& theme) { theme.scrollBar.width = 30.f; })
+        .Build());
+    EXPECT_FLOAT_EQ(content->GetBounds().width, content->GetParent()->GetParent()->GetBounds().width - 30.f);
+
+    kxui::Label* first{};
+    kxui::Label* second{};
+    mContext->SetRoot(kxui::split_row(kxui::label("A").Bind(first), kxui::label("B").Bind(second))
+        .Style([](kxui::Theme& theme) { theme.splitter.thickness = 20.f; })
+        .Build());
+    mContext->Update();
+    EXPECT_FLOAT_EQ(second->GetBounds().x - first->GetBounds().x - first->GetBounds().width, 20.f);
+}
+
 TEST_F(WidgetsTest, StyledTextFieldsPlaceTheCaretWhereTheTextIs)
 {
     kxui::TextInput* input{};

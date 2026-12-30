@@ -17,10 +17,6 @@ namespace kxui
 {
     namespace details
     {
-        constexpr float kDockPadding{8.f};
-        constexpr float kTabInset{4.f};
-        constexpr float kMarkerSize{36.f};
-        constexpr float kMarkerGap{4.f};
         constexpr float kDropRatio{0.5f};
         constexpr float kMinRatio{0.05f};
         constexpr Vec2  kFloatingSize{320.f, 240.f};
@@ -214,9 +210,10 @@ namespace kxui
                             std::max(area.x, area.x + area.width - details::kMinVisible));
         rect.y = std::clamp(rect.y, area.y, std::max(area.y, area.y + area.height - details::kMinVisible));
 
-        constexpr float kBorder{details::DockWindowFrame::kBorder};
+        const auto  theme{GetTheme()};
+        const float border{theme.dock.resizeBorder};
         window.frame->Arrange(getAbsolute());
-        ArrangeNode(*window.root, getAbsolute().Inset({kBorder, 1.f, kBorder, kBorder}));
+        ArrangeNode(*window.root, getAbsolute().Inset({border, theme.popupBorderWidth, border, border}));
     }
 
     void DockArea::ArrangeNode(Node& node, const Rect& bounds)
@@ -224,35 +221,36 @@ namespace kxui
         node.bounds = bounds;
         if (!node.IsLeaf())
         {
-            constexpr float kThickness{details::SplitHandle::kThickness};
-            const float     available{std::max(0.f, (node.sideBySide ? bounds.width : bounds.height) - kThickness)};
-            const float     first{available * node.ratio};
-            const auto      slice{[&](float start, float size)
+            const float thickness{GetTheme().splitter.thickness};
+            const float available{std::max(0.f, (node.sideBySide ? bounds.width : bounds.height) - thickness)};
+            const float first{available * node.ratio};
+            const auto  slice{[&](float start, float size)
             {
                 return node.sideBySide ? Rect{bounds.x + start, bounds.y, size, bounds.height}
                                        : Rect{bounds.x, bounds.y + start, bounds.width, size};
             }};
             ArrangeNode(*node.first, slice(0.f, first));
-            ArrangeNode(*node.second, slice(first + kThickness, available - first));
-            node.handle->Arrange(slice(first, kThickness));
+            ArrangeNode(*node.second, slice(first + thickness, available - first));
+            node.handle->Arrange(slice(first, thickness));
             return;
         }
 
-        const auto layout{GetLayoutContext()};
-        float      x{bounds.x + details::kTabInset};
+        const auto  layout{GetLayoutContext()};
+        const auto& style{layout.GetTheme().dock};
+        float       x{bounds.x + style.tabInset};
         node.headerHeight = 0.f;
         for (size_t i{}; i < node.panels.size(); ++i)
         {
             const auto& panel{*node.panels[i]};
             const Vec2  size{panel.tab->GetDesiredSize()};
-            node.headerHeight = std::max(node.headerHeight, size.y + 2.f * details::kTabInset);
-            panel.tab->Arrange({x, bounds.y + details::kTabInset, size.x, size.y});
+            node.headerHeight = std::max(node.headerHeight, size.y + 2.f * style.tabInset);
+            panel.tab->Arrange({x, bounds.y + style.tabInset, size.x, size.y});
             panel.tab->SetSelected(i == node.selected);
-            x += size.x + details::kTabInset;
+            x += size.x + style.tabInset;
         }
 
         const Rect content{
-            bounds.Inset({details::kDockPadding, node.headerHeight + details::kDockPadding, details::kDockPadding, details::kDockPadding})
+            bounds.Inset({style.contentPadding, node.headerHeight + style.contentPadding, style.contentPadding, style.contentPadding})
         };
         const Rect available{content.x, content.y, std::max(0.f, content.width), std::max(0.f, content.height)};
         for (size_t i{}; i < node.panels.size(); ++i)
@@ -340,11 +338,11 @@ namespace kxui
 
         for (const auto side : details::kDockSides)
         {
-            const Rect marker{get_marker_bounds(leaf, side)};
+            const Rect marker{get_marker_bounds(theme.dock, leaf, side)};
             const bool active{target.leaf == &leaf && target.side == side};
             painter.FillRect(marker, active ? theme.accent : theme.popupBorder, theme.fieldRadius);
 
-            Rect half{marker.Inset(Edges::all(9.f))};
+            Rect half{marker.Inset(Edges::all(marker.width / 4.f))};
             painter.FillRect(half, theme.field, 2.f);
             if (side == DockSide::Left || side == DockSide::Right)
             {
@@ -504,8 +502,9 @@ namespace kxui
 
         const auto* own{FindLeaf(*mDragged)};
         const bool  alone{leaf == own && own->panels.size() == 1};
+        const auto  style{GetTheme().dock};
         for (const auto side : details::kDockSides)
-            if (get_marker_bounds(*leaf, side).Contains(position))
+            if (get_marker_bounds(style, *leaf, side).Contains(position))
                 return alone ? DropTarget{} : DropTarget{leaf, side};
 
         const Rect header{leaf->bounds.x, leaf->bounds.y, leaf->bounds.width, leaf->headerHeight};
@@ -786,7 +785,7 @@ namespace kxui
 
         if (!target.leaf)
         {
-            const Vec2 local{position - GetBounds().Position() - Vec2{details::kFloatingSize.x / 4.f, details::kTabInset * 3.f}};
+            const Vec2 local{position - GetBounds().Position() - Vec2{details::kFloatingSize.x / 4.f, GetTheme().dock.tabInset * 3.f}};
             for (auto& window : mWindows)
                 if (alone && window.root.get() == own)
                 {
@@ -864,22 +863,21 @@ namespace kxui
         Retire(std::move(removed));
     }
 
-    Rect DockArea::get_marker_bounds(const Node& leaf, DockSide side)
+    Rect DockArea::get_marker_bounds(const DockStyle& style, const Node& leaf, DockSide side)
     {
-        constexpr float kSize{details::kMarkerSize};
-        constexpr float kStep{kSize + details::kMarkerGap};
-
+        const float size{style.markerSize};
+        const float step{size + style.markerGap};
         const auto& bounds{leaf.bounds};
-        Vec2        position{bounds.Position() + (bounds.Size() - Vec2{kSize, kSize}) * 0.5f};
+        Vec2        position{bounds.Position() + (bounds.Size() - Vec2{size, size}) * 0.5f};
         switch (side)
         {
             case DockSide::Center: break;
-            case DockSide::Left: position.x -= kStep; break;
-            case DockSide::Right: position.x += kStep; break;
-            case DockSide::Top: position.y -= kStep; break;
-            case DockSide::Bottom: position.y += kStep; break;
+            case DockSide::Left: position.x -= step; break;
+            case DockSide::Right: position.x += step; break;
+            case DockSide::Top: position.y -= step; break;
+            case DockSide::Bottom: position.y += step; break;
         }
-        return {position.x, position.y, kSize, kSize};
+        return {position.x, position.y, size, size};
     }
 
     Rect DockArea::get_preview_bounds(const Node& leaf, DockSide side)

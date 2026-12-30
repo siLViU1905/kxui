@@ -37,7 +37,8 @@ namespace kxui::details
     {
         const auto& theme{painter.GetTheme()};
         painter.FillRect(GetBounds(), theme.popupBorder, theme.fieldRadius);
-        painter.FillRect(GetBounds().Inset({1.f, 1.f, 1.f, 1.f}), theme.popup, theme.fieldRadius - 1.f);
+        painter.FillRect(GetBounds().Inset({theme.popupBorderWidth, theme.popupBorderWidth, theme.popupBorderWidth, theme.popupBorderWidth}),
+                         theme.popup, std::max(0.f, theme.fieldRadius - theme.popupBorderWidth));
     }
 
     void DockWindowFrame::HandlePress(Vec2 position, int clickCount)
@@ -105,9 +106,10 @@ namespace kxui::details
     DockWindowFrame::Edges DockWindowFrame::GetEdgesAt(Vec2 position) const
     {
         const auto& bounds{GetBounds()};
+        const float border{GetTheme().dock.resizeBorder};
         return {
-            position.x < bounds.x + kBorder, position.x >= bounds.x + bounds.width - kBorder,
-            position.y >= bounds.y + bounds.height - kBorder
+            position.x < bounds.x + border, position.x >= bounds.x + bounds.width - border,
+            position.y >= bounds.y + bounds.height - border
         };
     }
 

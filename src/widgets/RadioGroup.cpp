@@ -9,10 +9,6 @@ namespace kxui
 {
     namespace details
     {
-        constexpr float kCircleSize{20.f};
-        constexpr float kDotRadius{4.5f};
-        constexpr float kRadioTextGap{10.f};
-
         class RadioItem : public Control
         {
         public:
@@ -37,23 +33,31 @@ namespace kxui
         protected:
             Vec2 MeasureContent(const LayoutContext& layout, float maxWidth) override
             {
-                mTextSize = layout.MeasureText(mText, layout.GetTheme().fontSize);
-                return {kCircleSize + kRadioTextGap + mTextSize.x, std::max(kCircleSize, mTextSize.y)};
+                const auto& theme{layout.GetTheme()};
+                const auto& style{theme.radio};
+                mTextSize = layout.MeasureText(mText, theme.fontSize);
+                return {style.size + style.textGap + mTextSize.x, std::max(style.size, mTextSize.y)};
             }
 
             void PaintContent(Painter& painter) const override
             {
                 const auto& theme{painter.GetTheme()};
+                const auto& style{theme.radio};
                 const auto& bounds{GetBounds()};
-                const float radius{kCircleSize / 2.f};
+                const float radius{style.size / 2.f};
                 const float amount{mSelected.Get()};
-                const Rect  circle{bounds.x, bounds.y + (bounds.height - kCircleSize) / 2.f, kCircleSize, kCircleSize};
+                const float dotRadius{style.dotRadius * amount};
+                const Color fill{style.fill.value_or(theme.accent)};
+                const Color border{mix(style.border.value_or(theme.fieldBorder), fill, std::max(amount, GetHoverAmount()))};
+                const Rect  circle{bounds.x, bounds.y + (bounds.height - style.size) / 2.f, style.size, style.size};
 
                 PaintFocusRing(painter, circle, radius);
-                painter.FillRect(circle, mix(theme.fieldBorder, theme.accent, std::max(amount, GetHoverAmount())), radius);
-                painter.FillRect(circle.Inset(Edges::all(1.f)), mix(theme.field, theme.accent, amount), radius - 1.f);
-                painter.FillRect(circle.Inset(Edges::all(radius - kDotRadius * amount)), theme.thumb, kDotRadius * amount);
-                painter.DrawString({circle.x + kCircleSize + kRadioTextGap, bounds.y + (bounds.height - mTextSize.y) / 2.f},
+                painter.FillRect(circle, border, radius);
+                painter.FillRect(circle.Inset(Edges::all(style.borderWidth)),
+                                 mix(style.background.value_or(theme.field), fill, amount),
+                                 std::max(0.f, radius - style.borderWidth));
+                painter.FillRect(circle.Inset(Edges::all(radius - dotRadius)), style.dot.value_or(theme.thumb), dotRadius);
+                painter.DrawString({circle.x + style.size + style.textGap, bounds.y + (bounds.height - mTextSize.y) / 2.f},
                                    mText, theme.fontSize, theme.text);
             }
 

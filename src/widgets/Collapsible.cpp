@@ -10,11 +10,6 @@ namespace kxui
 {
     namespace details
     {
-        constexpr float      kArrowSize{16.f};
-        constexpr float      kArrowGap{6.f};
-        constexpr float      kHeaderGap{6.f};
-        constexpr Transition kExpandTransition{.duration = 0.18f};
-
         class CollapsibleHeader : public Control
         {
         public:
@@ -33,20 +28,23 @@ namespace kxui
             {
                 const auto& theme{layout.GetTheme()};
                 const Vec2  text{layout.MeasureText(mTitle, theme.fontSize)};
-                return Vec2{kArrowSize + kArrowGap + text.x, text.y} + theme.fieldPadding.Size();
+                return Vec2{theme.collapsible.iconSize + theme.collapsible.iconGap + text.x, text.y} + theme.fieldPadding.Size();
             }
 
             void PaintContent(Painter& painter) const override
             {
                 const auto& theme{painter.GetTheme()};
+                const auto& style{theme.collapsible};
                 const auto& bounds{GetBounds()};
                 const Rect  content{bounds.Inset(theme.fieldPadding)};
 
                 PaintFocusRing(painter, bounds, theme.buttonRadius);
-                painter.FillRect(bounds, mix(theme.button, theme.buttonHovered, GetHoverAmount()), theme.buttonRadius);
+                painter.FillRect(bounds, mix(style.header.value_or(theme.button), style.headerHovered.value_or(theme.buttonHovered),
+                                             GetHoverAmount()), theme.buttonRadius);
                 paint_icon(painter, mOwner.IsExpanded() ? IconId::ChevronDown : IconId::ChevronRight,
-                           {content.x, bounds.y + (bounds.height - kArrowSize) / 2.f, kArrowSize, kArrowSize}, theme.text);
-                painter.DrawString({content.x + kArrowSize + kArrowGap, content.y}, mTitle, theme.fontSize, theme.text);
+                           {content.x, bounds.y + (bounds.height - style.iconSize) / 2.f, style.iconSize, style.iconSize},
+                           theme.text);
+                painter.DrawString({content.x + style.iconSize + style.iconGap, content.y}, mTitle, theme.fontSize, theme.text);
             }
 
         private:
@@ -81,7 +79,7 @@ namespace kxui
         if (expanded == IsExpanded())
             return;
 
-        mAmount.AnimateTo(expanded ? 1.f : 0.f, GetContext() ? details::kExpandTransition : kInstant);
+        mAmount.AnimateTo(expanded ? 1.f : 0.f, {.duration = GetContext() ? GetTheme().collapsible.duration : 0.f});
         if (expanded || !mAmount.IsRunning())
             mChildren.back()->SetVisible(expanded);
         InvalidateLayout();
@@ -92,7 +90,8 @@ namespace kxui
     {
         const Vec2 header{mChildren.front()->Measure(layout, maxWidth)};
         const Vec2 content{mChildren.back()->Measure(layout, maxWidth)};
-        return {std::max(header.x, content.x), header.y + (details::kHeaderGap + content.y) * mAmount.Get()};
+        const float gap{layout.GetTheme().collapsible.contentGap};
+        return {std::max(header.x, content.x), header.y + (gap + content.y) * mAmount.Get()};
     }
 
     void Collapsible::ArrangeContent(const Rect& bounds)
@@ -100,7 +99,8 @@ namespace kxui
         const float headerHeight{mChildren.front()->GetDesiredSize().y};
         mChildren.front()->Arrange({bounds.x, bounds.y, bounds.width, headerHeight});
         mChildren.back()->Arrange({
-            bounds.x, bounds.y + headerHeight + details::kHeaderGap, bounds.width, mChildren.back()->GetDesiredSize().y
+            bounds.x, bounds.y + headerHeight + GetTheme().collapsible.contentGap, bounds.width,
+            mChildren.back()->GetDesiredSize().y
         });
     }
 

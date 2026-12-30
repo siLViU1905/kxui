@@ -9,10 +9,11 @@ namespace kxui
 {
     namespace details
     {
-        constexpr float kRowPadding{5.f};
-        constexpr float kIndentWidth{18.f};
-        constexpr float kTreeIconSize{16.f};
-        constexpr float kTreeIconGap{6.f};
+        // Where a row of this depth starts. The arrow comes first, then the icon and the text one step further.
+        float get_indent(const TreeStyle& style, size_t depth)
+        {
+            return style.iconGap + style.indent * static_cast<float>(depth);
+        }
 
         TreeNode* find_node(std::vector<TreeNode>& nodes, uint64_t id)
         {
@@ -139,11 +140,12 @@ namespace kxui
     Vec2 TreeView::MeasureContent(const LayoutContext& layout, float maxWidth)
     {
         const float fontSize{layout.GetTheme().fontSize};
-        mRowHeight = layout.MeasureText("", fontSize).y + 2.f * details::kRowPadding;
+        const auto& style{layout.GetTheme().tree};
+        mRowHeight = layout.MeasureText("", fontSize).y + 2.f * style.rowPadding;
 
         float width{};
         for (const auto& [node, depth] : mRows)
-            width = std::max(width, GetIndent(depth + 2) + (node->icon ? details::kTreeIconSize + details::kTreeIconGap : 0.f) +
+            width = std::max(width, details::get_indent(style, depth + 2) + (node->icon ? style.iconSize + style.iconGap : 0.f) +
                                     layout.MeasureText(node->text, fontSize).x);
         return {std::min(width, maxWidth), mRowHeight * static_cast<float>(mRows.size())};
     }
@@ -151,6 +153,7 @@ namespace kxui
     void TreeView::PaintContent(Painter& painter) const
     {
         const auto& theme{painter.GetTheme()};
+        const auto& style{theme.tree};
         const auto& bounds{GetBounds()};
 
         for (size_t i{}; i < mRows.size(); ++i)
@@ -166,21 +169,21 @@ namespace kxui
                 painter.FillRect(row, hover, theme.fieldRadius);
             }
 
-            float      x{row.x + GetIndent(depth)};
+            float      x{row.x + details::get_indent(style, depth)};
             const auto drawIcon{[&](IconId icon, Color color)
             {
-                paint_icon(painter, icon, {x, row.y + (row.height - details::kTreeIconSize) / 2.f, details::kTreeIconSize,
-                                           details::kTreeIconSize}, color);
+                paint_icon(painter, icon, {x, row.y + (row.height - style.iconSize) / 2.f, style.iconSize, style.iconSize},
+                           color);
             }};
             if (!node->children.empty())
                 drawIcon(node->expanded ? IconId::ChevronDown : IconId::ChevronRight, theme.placeholder);
-            x = row.x + GetIndent(depth + 1);
+            x = row.x + details::get_indent(style, depth + 1);
             if (node->icon)
             {
                 drawIcon(*node->icon, theme.placeholder);
-                x += details::kTreeIconSize + details::kTreeIconGap;
+                x += style.iconSize + style.iconGap;
             }
-            painter.DrawString({x, row.y + details::kRowPadding}, node->text, theme.fontSize, theme.text);
+            painter.DrawString({x, row.y + style.rowPadding}, node->text, theme.fontSize, theme.text);
         }
     }
 
@@ -191,8 +194,9 @@ namespace kxui
             return;
 
         auto&       node{*mRows[*row].node};
-        const float arrow{GetBounds().x + GetIndent(mRows[*row].depth)};
-        if (!node.children.empty() && position.x >= arrow && position.x < arrow + details::kIndentWidth)
+        const auto  style{GetTheme().tree};
+        const float arrow{GetBounds().x + details::get_indent(style, mRows[*row].depth)};
+        if (!node.children.empty() && position.x >= arrow && position.x < arrow + style.indent)
         {
             SetExpanded(node.id, !node.expanded);
             return;
@@ -280,7 +284,7 @@ namespace kxui
             return Rect{bounds.x, top, bounds.width, mRowHeight};
 
         // The indentation shows which level the node goes to.
-        const float indent{GetIndent(mRows[row].depth + 1)};
+        const float indent{details::get_indent(GetTheme().tree, mRows[row].depth + 1)};
         const float y{found->drop.placement == NodePlacement::Before ? top : top + mRowHeight};
         return Rect{bounds.x + indent, y - kLine / 2.f, std::max(0.f, bounds.width - indent), kLine};
     }
@@ -377,11 +381,6 @@ namespace kxui
     void TreeView::RevealRow(size_t row)
     {
         RevealInAncestors({GetBounds().x, GetBounds().y + static_cast<float>(row) * mRowHeight, 0.f, mRowHeight});
-    }
-
-    float TreeView::GetIndent(size_t depth) const
-    {
-        return details::kTreeIconGap + details::kIndentWidth * static_cast<float>(depth);
     }
 
     void TreeView::Select(size_t row)

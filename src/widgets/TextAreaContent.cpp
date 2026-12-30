@@ -8,8 +8,6 @@
 
 namespace kxui::details
 {
-    constexpr float kCaretWidth{1.5f};
-    constexpr float kBorderWidth{1.f};
     constexpr float kLineBreakWidth{5.f};
 
     TextAreaContent::TextAreaContent(std::string text) : mEditor(text, TextEditor::Mode::MultiLine),
@@ -48,7 +46,8 @@ namespace kxui::details
         const auto& theme{painter.GetTheme()};
         PaintFocusRing(painter, bounds, theme.fieldRadius);
         painter.FillRect(bounds, mix(theme.fieldBorder, theme.focusRing, GetHoverAmount() * 0.5f), theme.fieldRadius);
-        painter.FillRect(bounds.Inset(Edges::all(kBorderWidth)), theme.field, theme.fieldRadius - kBorderWidth);
+        painter.FillRect(bounds.Inset(Edges::all(theme.fieldBorderWidth)), theme.field,
+                         std::max(0.f, theme.fieldRadius - theme.fieldBorderWidth));
     }
 
     Vec2 TextAreaContent::MeasureContent(const LayoutContext& layout, float maxWidth)
@@ -57,7 +56,7 @@ namespace kxui::details
         mLineHeight = layout.MeasureText("", theme.fontSize).y;
 
         // Wrapping replaces single spaces by line breaks, so positions are the same as in the original text.
-        const auto wrapped{layout.WrapText(mEditor.GetText(), theme.fontSize, maxWidth - kCaretWidth)};
+        const auto wrapped{layout.WrapText(mEditor.GetText(), theme.fontSize, maxWidth - theme.caretWidth)};
         mLines.clear();
         size_t start{};
         for (size_t end{wrapped.find('\n')}; end != std::string::npos; end = wrapped.find('\n', start))
@@ -72,7 +71,7 @@ namespace kxui::details
     void TextAreaContent::HandleLayoutFinished()
     {
         const Vec2 caret{GetBounds().Position() + GetCaretOffset()};
-        RevealInAncestors({caret.x, caret.y, kCaretWidth, mLineHeight}, kInstant);
+        RevealInAncestors({caret.x, caret.y, GetTheme().caretWidth, mLineHeight}, kInstant);
     }
 
     void TextAreaContent::PaintContent(Painter& painter) const
@@ -104,7 +103,7 @@ namespace kxui::details
         if (IsFocused())
         {
             const Vec2 caret{bounds.Position() + GetCaretOffset()};
-            painter.FillRect({caret.x, caret.y, kCaretWidth, mLineHeight}, theme.text);
+            painter.FillRect({caret.x, caret.y, theme.caretWidth, mLineHeight}, theme.text);
         }
     }
 
