@@ -101,15 +101,16 @@ git clone https://github.com/siLViU1905/kxui.git
 conan remote add kxui ./kxui --type=local-recipes-index
 ```
 
-A project then requires `kxui/1.1` as below, and `conan install . -s compiler.cppstd=23 --build=missing` downloads the
-sources of that version and builds them. The tests do not run. Vulkan and `glslc` come from Conan Center here, so the Vulkan
-SDK is not needed. The compiler must be GCC 14, Clang 19, Apple Clang 17, Visual Studio 2022 or newer.
+A project then requires a version from `recipes/kxui/config.yml` as below, and
+`conan install . -s compiler.cppstd=23 --build=missing` downloads the sources of that version and builds them. The tests do
+not run. Vulkan and `glslc` come from Conan Center here, so the Vulkan SDK is not needed. The compiler must be GCC 14,
+Clang 19, Apple Clang 17, Visual Studio 2022 or newer.
 
 After a new tag, add its version to `recipes/kxui/config.yml` and its archive to `recipes/kxui/all/conandata.yml`. This
 prints the checksum:
 
 ```sh
-curl -sL https://github.com/siLViU1905/kxui/archive/refs/tags/v1.1.tar.gz | sha256sum
+curl -sL https://github.com/siLViU1905/kxui/archive/refs/tags/v1.2.tar.gz | sha256sum
 ```
 
 ### Build the package from this folder
@@ -125,7 +126,7 @@ Every library is a component. A project turns on the ones it uses and links them
 
 ```python
 def requirements(self):
-    self.requires("kxui/1.1", options={"glfw": True, "vulkan": True})
+    self.requires("kxui/1.2", options={"glfw": True, "vulkan": True})
 ```
 
 ```cmake
