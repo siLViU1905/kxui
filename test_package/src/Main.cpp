@@ -22,6 +22,9 @@
 #ifdef KXUI_TEST_D3D11
 #include <kxui/backends/D3d11Renderer.h>
 #endif
+#ifdef KXUI_TEST_D3D12
+#include <kxui/backends/D3d12Renderer.h>
+#endif
 
 namespace test_package
 {
@@ -71,6 +74,9 @@ int main()
 #endif
 #ifdef KXUI_TEST_D3D11
     passed &= expect_error("d3d11", kxui::D3d11Renderer::create({}), kInvalid);
+#endif
+#ifdef KXUI_TEST_D3D12
+    passed &= expect_error("d3d12", kxui::D3d12Renderer::create({}), kInvalid);
 #endif
     return passed ? 0 : 1;
 }

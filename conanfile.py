@@ -24,6 +24,7 @@ class Kxui(ConanFile):
         "opengl": [True, False],
         # Removed on other systems than Windows.
         "d3d11": [True, False],
+        "d3d12": [True, False],
     }
     default_options = {
         "fPIC": True,
@@ -32,6 +33,7 @@ class Kxui(ConanFile):
         "vulkan": True,
         "opengl": True,
         "d3d11": True,
+        "d3d12": True,
         "freetype/*:with_png": False,
         "freetype/*:with_zlib": False,
         "freetype/*:with_bzip2": False,
@@ -46,6 +48,7 @@ class Kxui(ConanFile):
             del self.options.fPIC
         else:
             del self.options.d3d11
+            del self.options.d3d12
 
     def validate(self):
         check_min_cppstd(self, 23)
@@ -80,6 +83,7 @@ class Kxui(ConanFile):
         tc.cache_variables["KXUI_BUILD_VULKAN"] = bool(self.options.vulkan)
         tc.cache_variables["KXUI_BUILD_OPENGL"] = bool(self.options.opengl)
         tc.cache_variables["KXUI_BUILD_D3D11"] = bool(self.options.get_safe("d3d11"))
+        tc.cache_variables["KXUI_BUILD_D3D12"] = bool(self.options.get_safe("d3d12"))
         tc.generate()
 
     def build(self):
@@ -104,7 +108,7 @@ class Kxui(ConanFile):
 
         if self.options.glfw and self.settings.os in ("Linux", "FreeBSD"):
             self.cpp_info.components["glfw"].system_libs = ["dl"]
-        for name in ("d3d11",):
+        for name in ("d3d11", "d3d12"):
             if self.options.get_safe(name):
                 self.cpp_info.components[name].system_libs = [name, "dxgi", "d3dcompiler"]
         if self.options.vulkan:
@@ -125,7 +129,7 @@ class Kxui(ConanFile):
             components["vulkan"] = ["core"]
         if self.options.opengl:
             components["opengl"] = ["core"]
-        for name in ("d3d11",):
+        for name in ("d3d11", "d3d12"):
             if self.options.get_safe(name):
                 components[name] = ["core"]
         return components
