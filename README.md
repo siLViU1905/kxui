@@ -10,6 +10,7 @@ its window, graphics device and main loop.
 | `kxui::sdl2`, `kxui::sdl3` | `Sdl2Platform` for SDL 2.26 or newer, `Sdl3Platform` |
 | `kxui::vulkan` | `VulkanRenderer`, for a render pass or dynamic rendering |
 | `kxui::opengl` | `OpenGlRenderer`, for OpenGL 3.3 core or newer. Loads its functions at runtime. |
+| `kxui::gizmo` | `Gizmo`, the handles for moving, rotating and scaling an object in a 3D view |
 | `kxui::d3d11`, `kxui::d3d12` | `D3d11Renderer` and `D3d12Renderer`, for feature level 11.0. Only on Windows. |
 
 ## Supported backends
@@ -90,7 +91,7 @@ target_link_libraries(app PRIVATE kxui::core kxui::glfw kxui::vulkan)
 
 | Option | Values | Default |
 |---|---|---|
-| `glfw`, `vulkan`, `opengl` | `True`, `False` | `True` |
+| `glfw`, `vulkan`, `opengl`, `gizmo` | `True`, `False` | `True` |
 | `sdl` | `none`, `2`, `3` | `none` |
 | `d3d11`, `d3d12`, only on Windows | `True`, `False` | `True` |
 
@@ -197,6 +198,32 @@ kxui::label("Drop files here").OnDrop(kxui::kFilesType, [](const kxui::DragPaylo
 
 The target does not light up while the files are still being dragged, because GLFW and SDL2 only report the drop. With
 SDL2, call `SDL_free(event.drop.file)` after passing a `SDL_DROPFILE` or `SDL_DROPTEXT` event to the platform.
+
+### Gizmos
+
+`kxui::gizmo` is a library of its own, so link it next to `kxui::core`. A `Gizmo` covers the part of the window that shows
+the 3D scene and draws its handles on top. It takes the mouse only while the pointer is over a handle, so the host can use
+the rest, for example to turn the camera.
+
+```cpp
+#include <kxui/gizmo/GizmoBuilder.h>
+
+kxui::Gizmo* gizmo{};
+auto view{kxui::gizmo().Bind(gizmo).Grow().Mode(kxui::GizmoMode::Rotate).Space(kxui::GizmoSpace::Local)};
+view.OnChange([&](const kxui::Transform& transform) { object.SetTransform(transform); })
+    .OnFinish([&](const kxui::Transform& before, const kxui::Transform& after) { undo.Push(before, after); });
+
+// When the camera or the selection changes. Calling it on every frame costs nothing while they stay the same.
+gizmo->SetCamera({.view = kxui::Mat4::from(glm::value_ptr(viewMatrix)),
+                  .projection = kxui::Mat4::from(glm::value_ptr(projection))});
+gizmo->SetTransform(object.GetTransform());
+```
+
+- The projection has to match `gizmo->GetBounds()`. Set `clipYDown` in `GizmoCamera` when Y points down in clip space, as
+  in Vulkan without a flipped viewport.
+- `Mat4` has the memory layout of GLM and DirectXMath. `to_transform` and `to_matrix` convert between it and `Transform`.
+- `SetTransform({})` hides the handles, `SetSnap` makes the values move in steps, and Escape cancels a drag.
+- `Texture` shows the scene below the handles, for hosts that render it into a texture.
 
 ### SDL
 

@@ -25,6 +25,9 @@
 #ifdef KXUI_TEST_D3D12
 #include <kxui/backends/D3d12Renderer.h>
 #endif
+#ifdef KXUI_TEST_GIZMO
+#include <kxui/gizmo/GizmoBuilder.h>
+#endif
 
 namespace test_package
 {
@@ -77,6 +80,9 @@ int main()
 #endif
 #ifdef KXUI_TEST_D3D12
     passed &= expect_error("d3d12", kxui::D3d12Renderer::create({}), kInvalid);
+#endif
+#ifdef KXUI_TEST_GIZMO
+    passed &= expect_linked("gizmo", &kxui::to_transform) && kxui::gizmo().Build()->IsInteractive();
 #endif
     return passed ? 0 : 1;
 }

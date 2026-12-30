@@ -6,6 +6,11 @@ add_library(kxui_demo_ui STATIC
 kxui_configure_target(kxui_demo_ui)
 target_include_directories(kxui_demo_ui PUBLIC src)
 target_link_libraries(kxui_demo_ui PUBLIC kxui::core)
+if(KXUI_BUILD_GIZMO)
+    target_sources(kxui_demo_ui PRIVATE src/DemoGizmoPage.cpp)
+    target_link_libraries(kxui_demo_ui PRIVATE kxui::gizmo)
+    target_compile_definitions(kxui_demo_ui PRIVATE KXUI_DEMO_GIZMO)
+endif()
 
 function(kxui_copy_demo_assets target)
     add_custom_command(TARGET ${target} POST_BUILD

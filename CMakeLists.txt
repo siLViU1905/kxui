@@ -8,6 +8,7 @@ option(KXUI_BUILD_VULKAN "Build the Vulkan renderer backend" ON)
 option(KXUI_BUILD_OPENGL "Build the OpenGL 3.3 renderer backend" ON)
 option(KXUI_BUILD_D3D11 "Build the Direct3D 11 renderer backend, only on Windows" ${WIN32})
 option(KXUI_BUILD_D3D12 "Build the Direct3D 12 renderer backend, only on Windows" ${WIN32})
+option(KXUI_BUILD_GIZMO "Build the handles for moving, rotating and scaling objects in a 3D view" ON)
 option(KXUI_BUILD_EXAMPLES "Build the examples" ${PROJECT_IS_TOP_LEVEL})
 option(KXUI_BUILD_TESTS "Build the tests" ${PROJECT_IS_TOP_LEVEL})
 
@@ -172,6 +173,17 @@ foreach(version 11 12)
     endif()
 endforeach()
 
+if(KXUI_BUILD_GIZMO)
+    add_library(kxui_gizmo STATIC
+            src/gizmo/Gizmo.cpp
+            src/gizmo/GizmoView.cpp
+            src/gizmo/Math.cpp
+    )
+    add_library(kxui::gizmo ALIAS kxui_gizmo)
+    kxui_configure_target(kxui_gizmo)
+    target_link_libraries(kxui_gizmo PUBLIC kxui::core)
+endif()
+
 # Installs a library with the public headers that belong to it.
 function(kxui_install target)
     install(TARGETS ${target} ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
@@ -181,7 +193,7 @@ function(kxui_install target)
 endfunction()
 
 kxui_install(kxui_core)
-install(DIRECTORY include/kxui DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}" PATTERN backends EXCLUDE)
+install(DIRECTORY include/kxui DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}" PATTERN backends EXCLUDE PATTERN gizmo EXCLUDE)
 if(KXUI_BUILD_GLFW)
     kxui_install(kxui_glfw GlfwPlatform.h)
 endif()
@@ -204,6 +216,11 @@ if(KXUI_BUILD_D3D11)
 endif()
 if(KXUI_BUILD_D3D12)
     kxui_install(kxui_d3d12 D3d12Renderer.h)
+endif()
+
+if(KXUI_BUILD_GIZMO)
+    kxui_install(kxui_gizmo)
+    install(DIRECTORY include/kxui/gizmo DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/kxui")
 endif()
 
 if(KXUI_BUILD_EXAMPLES)

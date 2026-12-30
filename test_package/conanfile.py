@@ -20,6 +20,8 @@ class KxuiTest(ConanFile):
         backends = [name for name in ("glfw", "vulkan", "opengl", "d3d11", "d3d12") if options.get_safe(name)]
         if options.sdl != "none":
             backends.append(f"sdl{options.sdl}")
+        if options.gizmo:
+            backends.append("gizmo")
 
         tc = CMakeToolchain(self)
         tc.cache_variables["KXUI_TEST_BACKENDS"] = ";".join(backends)

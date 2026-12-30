@@ -22,6 +22,7 @@ class Kxui(ConanFile):
         "sdl": ["none", "2", "3"],
         "vulkan": [True, False],
         "opengl": [True, False],
+        "gizmo": [True, False],
         # Removed on other systems than Windows.
         "d3d11": [True, False],
         "d3d12": [True, False],
@@ -32,6 +33,7 @@ class Kxui(ConanFile):
         "sdl": "none",
         "vulkan": True,
         "opengl": True,
+        "gizmo": True,
         "d3d11": True,
         "d3d12": True,
         "freetype/*:with_png": False,
@@ -84,6 +86,7 @@ class Kxui(ConanFile):
         tc.cache_variables["KXUI_BUILD_OPENGL"] = bool(self.options.opengl)
         tc.cache_variables["KXUI_BUILD_D3D11"] = bool(self.options.get_safe("d3d11"))
         tc.cache_variables["KXUI_BUILD_D3D12"] = bool(self.options.get_safe("d3d12"))
+        tc.cache_variables["KXUI_BUILD_GIZMO"] = bool(self.options.gizmo)
         tc.generate()
 
     def build(self):
@@ -129,6 +132,8 @@ class Kxui(ConanFile):
             components["vulkan"] = ["core"]
         if self.options.opengl:
             components["opengl"] = ["core"]
+        if self.options.gizmo:
+            components["gizmo"] = ["core"]
         for name in ("d3d11", "d3d12"):
             if self.options.get_safe(name):
                 components[name] = ["core"]

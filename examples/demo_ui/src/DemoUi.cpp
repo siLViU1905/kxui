@@ -138,6 +138,9 @@ namespace demo
             }},
             {"Behavior", {
                 {"Drag and drop", &DemoUi::BuildDragDropPage},
+#ifdef KXUI_DEMO_GIZMO
+                {"Gizmos", &DemoUi::BuildGizmoPage},
+#endif
                 {"Dynamic widgets", &DemoUi::BuildDynamicPage},
                 {"Animation", &DemoUi::BuildAnimationPage},
                 {"Theme", &DemoUi::BuildThemePage},
