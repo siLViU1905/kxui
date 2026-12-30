@@ -1,0 +1,158 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', LICENSE]
+  pull_request:
+    paths-ignore: ['**.md', LICENSE]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push makes the older run of the same branch pointless.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CONAN_VERSION: 2.36.0
+  VULKAN_SDK_VERSION: 1.4.370.0
+  VULKAN_SDK_SHA256: 05b984f7279c82b5e4cee9db326ade1f759230fa07a37f5f1f486f158f3a4102
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      # Ubuntu 24.04 is too old: its GCC 13 has no <print>, and the Vulkan examples do not build with its Vulkan 1.3.275.
+      # SDL2 and SDL3 are the same Conan package, so they need separate jobs.
+      # On Linux, SDL is built without sound and Wayland, which would pull in many more packages.
+      matrix:
+        include:
+          - name: linux-core
+            os: ubuntu-26.04
+            build_type: Release
+            options: ''
+          - name: linux-sdl3
+            os: ubuntu-26.04
+            build_type: Debug
+            vulkan: true
+            options: >-
+              -o glfw=True -o sdl=3 -o vulkan=True -o opengl=True
+              -o nodes=True -o gizmo=True -o charts=True
+              -o sdl/*:alsa=False -o sdl/*:pulseaudio=False -o sdl/*:sndio=False
+              -o sdl/*:wayland=False -o sdl/*:dbus=False -o sdl/*:libudev=False
+          - name: linux-sdl2
+            os: ubuntu-26.04
+            build_type: Debug
+            vulkan: true
+            options: >-
+              -o sdl=2 -o vulkan=True -o opengl=True
+              -o sdl/*:alsa=False -o sdl/*:pulse=False
+              -o sdl/*:wayland=False -o sdl/*:libunwind=False -o sdl/*:iconv=False
+          - name: windows-sdl3
+            os: windows-2025
+            build_type: Debug
+            vulkan: true
+            options: >-
+              -o glfw=True -o sdl=3 -o win32=True
+              -o vulkan=True -o opengl=True -o d3d11=True -o d3d12=True
+              -o nodes=True -o gizmo=True -o charts=True
+          - name: windows-sdl2
+            os: windows-2025
+            build_type: Debug
+            options: -o sdl=2 -o opengl=True -o d3d11=True -o d3d12=True
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Vulkan (Linux)
+        if: runner.os == 'Linux' && matrix.vulkan
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libvulkan-dev glslc
+
+      # Only the parts that the build needs. The whole SDK is several times larger.
+      - name: Restore Vulkan SDK (Windows)
+        id: vulkan-cache
+        if: runner.os == 'Windows' && matrix.vulkan
+        uses: actions/cache@v6
+        with:
+          path: |
+            C:/VulkanSDK/Include
+            C:/VulkanSDK/Lib/vulkan-1.lib
+            C:/VulkanSDK/Bin/glslc.exe
+          key: vulkan-sdk-${{ env.VULKAN_SDK_VERSION }}
+
+      - name: Install Vulkan SDK (Windows)
+        if: runner.os == 'Windows' && matrix.vulkan && steps.vulkan-cache.outputs.cache-hit != 'true'
+        run: |
+          installer="vulkansdk-windows-X64-$VULKAN_SDK_VERSION.exe"
+          cd "$RUNNER_TEMP"
+          curl -fsSLO --retry 3 "https://sdk.lunarg.com/sdk/download/$VULKAN_SDK_VERSION/windows/$installer"
+          echo "$VULKAN_SDK_SHA256 *$installer" | sha256sum -c -
+          "./$installer" --root C:/VulkanSDK --accept-licenses --default-answer --confirm-command install copy_only=1
+
+      - name: Select Vulkan SDK (Windows)
+        if: runner.os == 'Windows' && matrix.vulkan
+        run: echo "VULKAN_SDK=C:/VulkanSDK" >> "$GITHUB_ENV"
+
+      - name: Install Conan
+        run: |
+          pipx install "conan==$CONAN_VERSION"
+          conan profile detect
+          if [ "$RUNNER_OS" = Linux ]; then
+            {
+              echo "tools.cmake.cmaketoolchain:generator=Ninja Multi-Config"
+              echo "tools.system.package_manager:mode=install"
+              echo "tools.system.package_manager:sudo=True"
+            } >> "$(conan config home)/global.conf"
+          fi
+
+      - name: Restore Conan packages
+        id: conan-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.conan2/p
+          key: conan-${{ matrix.name }}-${{ hashFiles('conanfile.py', '.github/workflows/ci.yml') }}
+          restore-keys: conan-${{ matrix.name }}-
+
+      - name: Install dependencies
+        run: >-
+          conan install . -s build_type=${{ matrix.build_type }} -s compiler.cppstd=23
+          ${{ matrix.options }} --build=missing
+
+      - name: Clean Conan packages
+        if: steps.conan-cache.outputs.cache-hit != 'true'
+        run: conan cache clean "*" --source --build --download --temp
+
+      # Saved before the build, so that a build error does not throw the packages away.
+      - name: Save Conan packages
+        if: steps.conan-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.conan2/p
+          key: ${{ steps.conan-cache.outputs.cache-primary-key }}
+
+      # Builds the core, runs its tests and then builds test_package against the package.
+      - name: Create the default package
+        if: matrix.name == 'linux-core'
+        run: conan create . -s build_type=${{ matrix.build_type }} -s compiler.cppstd=23 --build=missing
+
+      - name: Build
+        if: matrix.name != 'linux-core'
+        run: |
+          cmake --preset conan-default
+          cmake --build --preset conan-debug --parallel
+
+      - name: Test
+        if: matrix.name != 'linux-core'
+        run: ctest --preset conan-debug --output-on-failure
