@@ -210,6 +210,27 @@ namespace demo
             theme.text = {255, 255, 255};
         }
 
+        bool contains_ignoring_case(std::string_view text, std::string_view search)
+        {
+            const auto lower{[](char character)
+            {
+                return character >= 'A' && character <= 'Z' ? static_cast<char>(character - 'A' + 'a') : character;
+            }};
+            return !std::ranges::search(text, search, {}, lower, lower).empty() || search.empty();
+        }
+
+        // Keeps the pages whose name contains the search, and the groups around them.
+        std::vector<kxui::TreeNode> filter_pages(std::vector<kxui::TreeNode> groups, std::string_view search)
+        {
+            for (auto& group : groups)
+                std::erase_if(group.children, [search](const kxui::TreeNode& page)
+                {
+                    return !contains_ignoring_case(page.text, search);
+                });
+            std::erase_if(groups, [](const kxui::TreeNode& group) { return group.children.empty(); });
+            return groups;
+        }
+
         // Steps through a fixed range and starts over after the maximum.
         float cycle(float value, float step, float min, float max)
         {
@@ -227,6 +248,11 @@ namespace demo
         static_cast<void>(mContext.SetShortcut("Ctrl+Shift+I", [this]
         {
             mContext.SetInspectorVisible(!mContext.IsInspectorVisible());
+        }));
+        static_cast<void>(mContext.SetShortcut("Ctrl+F", [this]
+        {
+            if (mContext.Focus(*mSearch))
+                mSearch->SelectAll();
         }));
     }
 
@@ -293,6 +319,32 @@ namespace demo
             nodes.push_back(std::move(node));
         }
 
+        const auto showPage{[this, pages](uint64_t id)
+        {
+            if (id < pages.size())
+                ShowPage(std::string{pages[id].first}, pages[id].second);
+        }};
+
+        kxui::TreeView* tree{};
+        auto            treeView{kxui::tree_view(nodes).Bind(tree).Selected(0).OnSelect(showPage)};
+        auto            search{kxui::text_input().Bind(mSearch).Placeholder("Search (Ctrl+F)").Width(214.f)};
+        search
+            .OnChange([tree, nodes](const std::string& text)
+            {
+                // The page stays open while the search hides its node.
+                const auto selected{tree->GetSelected()};
+                tree->SetNodes(details::filter_pages(nodes, text));
+                tree->SetSelected(selected);
+            })
+            .OnSubmit([tree, showPage](const std::string&)
+            {
+                if (tree->GetNodes().empty())
+                    return;
+                const auto id{tree->GetNodes().front().children.front().id};
+                tree->SetSelected(id);
+                showPage(id);
+            });
+
         auto sidebar{
             kxui::column()
             .Bind(mSidebar)
@@ -300,11 +352,8 @@ namespace demo
             .Spacing(8.f)
             .AlignItems(kxui::Align::Stretch)
             .Child(kxui::label("kxui demo").FontSize(22.f))
-            .Child(kxui::scroll_view(kxui::tree_view(std::move(nodes)).Selected(0).OnSelect([this, pages](uint64_t id)
-            {
-                if (id < pages.size())
-                    ShowPage(std::string{pages[id].first}, pages[id].second);
-            })).Height(0.f).Grow())
+            .Child(std::move(search))
+            .Child(kxui::scroll_view(std::move(treeView)).Height(0.f).Grow())
         };
 
         mContext.SetRoot(kxui::row()

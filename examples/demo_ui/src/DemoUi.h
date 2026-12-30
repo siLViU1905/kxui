@@ -91,6 +91,7 @@ namespace demo
 
         kxui::Row*        mShell{};
         kxui::Column*     mSidebar{};
+        kxui::TextInput*  mSearch{};
         kxui::Column*     mPage{};
         kxui::Label*      mPageTitle{};
         kxui::ScrollView* mPageContent{};

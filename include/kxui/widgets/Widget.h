@@ -38,6 +38,9 @@ namespace kxui
         virtual bool                                     IsInteractive() const;
         // Interactive widgets can opt out of keyboard focus.
         virtual bool                                     IsFocusable() const;
+        // The widget that Context::Focus chooses, which is this one or the first inside of it that can have the focus. Null
+        // when there is none.
+        virtual Widget*                                  FindFocusTarget();
         // True for widgets that use typed text while they have the focus.
         virtual bool                                     AcceptsText() const;
         // Blocks the mouse from reaching whatever the host draws underneath.

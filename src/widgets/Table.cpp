@@ -36,6 +36,12 @@ namespace kxui
 
     Table::~Table() = default;
 
+    Widget* Table::FindFocusTarget()
+    {
+        auto* rows{mView->FindFocusTarget()};
+        return rows ? rows : Widget::FindFocusTarget();
+    }
+
     bool Table::IsOpaque() const
     {
         return true;

@@ -353,3 +353,12 @@ TEST_F(TableTest, FollowsTheNumberOfRows)
     Press(kxui::Key::Down);
     EXPECT_TRUE(mTable->GetSelectedRows().empty());
 }
+
+TEST_F(TableTest, FocusFromCodeGoesToTheRows)
+{
+    Show(MakeTable().Build());
+    ASSERT_TRUE(mContext->Focus(*mTable));
+    Press(kxui::Key::Down);
+    EXPECT_EQ(mReports, 1);
+    EXPECT_EQ(mSelected.size(), 1u);
+}

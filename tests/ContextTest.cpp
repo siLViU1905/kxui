@@ -512,3 +512,99 @@ TEST_F(ContextTest, ScaledContentReceivesInput)
     mContext->Update();
     EXPECT_FLOAT_EQ(dropdown->ToWindow(dropdown->GetBounds()).x, shown.x + 30.f);
 }
+
+TEST_F(ContextTest, FocusMovesToTheFirstWidgetThatCanHaveIt)
+{
+    int               clicks{};
+    kxui::Button*     button{};
+    kxui::Label*      label{};
+    kxui::Column*     form{};
+    kxui::TextInput*  input{};
+    kxui::ScrollView* view{};
+    const auto        unused{kxui::text_input().Build()};
+    mContext->SetRoot(kxui::scroll_view(kxui::column()
+            .Child(kxui::button("Go").Bind(button).OnClick([&] { ++clicks; }))
+            .Child(kxui::label("Far below").Bind(label))
+            .Child(kxui::column().Padding({0.f, 1000.f, 0.f, 0.f}).Bind(form)
+                .Child(kxui::label("Name"))
+                .Child(kxui::text_input().Bind(input))))
+        .Bind(view)
+        .Height(100.f)
+        .Build());
+
+    EXPECT_FALSE(mContext->Focus(*unused));
+    EXPECT_FALSE(mContext->Focus(*label));
+    EXPECT_FALSE(mContext->WantsKeyboard());
+
+    // Before the first layout, so the position is not known yet.
+    EXPECT_TRUE(mContext->Focus(*form));
+    EXPECT_TRUE(mContext->WantsText());
+    mContext->PushText("Ana");
+    mContext->Update();
+    mContext->AdvanceTime(10.f);
+    mContext->Update();
+    EXPECT_EQ(input->GetText(), "Ana");
+    EXPECT_GT(view->GetScroll(), 700.f);
+
+    EXPECT_TRUE(mContext->Focus(*button));
+    mContext->PushEvent(kxui::KeyPressed{kxui::Key::Enter});
+    mContext->Update();
+    mContext->AdvanceTime(10.f);
+    mContext->Update();
+    EXPECT_EQ(clicks, 1);
+    EXPECT_LT(view->GetScroll(), 10.f);
+
+    form->SetEnabled(false);
+    EXPECT_FALSE(mContext->Focus(*input));
+    form->SetEnabled(true);
+    form->SetVisible(false);
+    EXPECT_FALSE(mContext->Focus(*input));
+    form->SetVisible(true);
+    EXPECT_FALSE(mContext->WantsText());
+
+    mContext->ClearFocus();
+    EXPECT_FALSE(mContext->WantsKeyboard());
+}
+
+TEST_F(ContextTest, FocusStaysInsideTheOpenPopup)
+{
+    kxui::TextInput* below{};
+    kxui::TextInput* inside{};
+    mContext->SetRoot(kxui::column().Child(kxui::text_input().Bind(below)).Build());
+    mContext->OpenDialog(kxui::column().Child(kxui::text_input().Bind(inside)).Build());
+
+    EXPECT_FALSE(mContext->Focus(*below));
+    EXPECT_TRUE(mContext->Focus(*inside));
+    mContext->ClosePopup();
+    EXPECT_TRUE(mContext->Focus(*below));
+}
+
+TEST_F(ContextTest, KeysThatMoveTheFocusAreNotTyped)
+{
+    kxui::Button*    button{};
+    kxui::TextInput* input{};
+    const auto       focusInput{[&] { mContext->Focus(*input); }};
+    mContext->SetRoot(kxui::column()
+        .Child(kxui::button("Search").Bind(button).OnClick(focusInput))
+        .Child(kxui::text_input().Bind(input))
+        .Build());
+    ASSERT_TRUE(mContext->SetShortcut("/", focusInput));
+
+    mContext->PushEvent(kxui::KeyPressed{kxui::Key::Slash});
+    mContext->PushText("/");
+    mContext->PushText("a");
+    mContext->Update();
+    EXPECT_EQ(input->GetText(), "a");
+
+    mContext->Focus(*button);
+    mContext->PushEvent(kxui::KeyPressed{kxui::Key::Space});
+    mContext->PushText(" ");
+    mContext->Update();
+    EXPECT_TRUE(mContext->WantsText());
+    EXPECT_EQ(input->GetText(), "a");
+
+    // Typed without a key that kxui knows.
+    mContext->PushText("ă/");
+    mContext->Update();
+    EXPECT_EQ(input->GetText(), "aă/");
+}

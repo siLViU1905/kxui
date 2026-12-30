@@ -73,6 +73,8 @@ namespace kxui
                                                                            mClickCount(0),
                                                                            mDeltaTime(0.f),
                                                                            mFocusVisible(false),
+                                                                           mRevealPending(false),
+                                                                           mSkipText(false),
                                                                            mWasAnimating(false),
                                                                            mTooltipPending(false),
                                                                            mLayoutDirty(true),
@@ -401,6 +403,7 @@ namespace kxui
                 Layout();
             Dispatch(event);
         }
+        mSkipText = false;
 
         if (mLayoutDirty)
             Layout();
@@ -614,10 +617,15 @@ namespace kxui
                        },
                        [this](const MouseReleased& released) { HandleMouseReleased(released.button); },
                        [this](const MouseScrolled& scrolled) { HandleMouseScrolled(scrolled.lines); },
-                       [this](const KeyPressed& pressed) { HandleKeyPressed(pressed); },
+                       [this](const KeyPressed& pressed)
+                       {
+                           const auto* previous{mFocused};
+                           HandleKeyPressed(pressed);
+                           mSkipText = mFocused != previous && details::types_text(pressed);
+                       },
                        [this](const TextEntered& entered)
                        {
-                           if (mFocused)
+                           if (!std::exchange(mSkipText, false) && mFocused)
                                mFocused->HandleText(entered.codepoint);
                        },
                        [this](const FilesDropped& dropped) { HandleFilesDropped(dropped); },
@@ -1099,6 +1107,35 @@ namespace kxui
         }
     }
 
+    bool Context::Focus(Widget& widget)
+    {
+        const Widget* root{};
+        for (const auto* ancestor{&widget}; ancestor; ancestor = ancestor->GetParent())
+        {
+            if (!ancestor->IsReachable())
+                return false;
+            root = ancestor;
+        }
+        if (root != (mPopups.empty() ? mRoot.get() : mPopups.back().widget.get()) || !widget.IsEnabled())
+            return false;
+
+        auto* target{widget.FindFocusTarget()};
+        if (!target)
+            return false;
+
+        SetFocus(target, true);
+        if (mLayoutDirty)
+            mRevealPending = true;
+        else
+            RevealFocus({});
+        return true;
+    }
+
+    void Context::ClearFocus()
+    {
+        SetFocus(nullptr, false);
+    }
+
     void Context::MoveFocus(bool backwards)
     {
         std::vector<Widget*> candidates;
@@ -1200,6 +1237,8 @@ namespace kxui
         }
         for (auto* widget : std::exchange(mAwaitingLayout, {}))
             widget->HandleLayoutFinished();
+        if (std::exchange(mRevealPending, false))
+            RevealFocus({});
         RefreshHover();
     }
 

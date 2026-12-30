@@ -90,6 +90,13 @@ namespace kxui
         // nothing is called while a popup is open.
         Result<void> SetShortcut(std::string_view keys, std::function<void()> onPress);
 
+        // Gives the keyboard focus to widget, or to the first widget inside of it that can have it, and scrolls it into view.
+        // Changes nothing and returns false when there is none, such as in a hidden or disabled widget, outside of the open
+        // popup, or before the widget is part of the tree.
+        bool Focus(Widget& widget);
+        // Afterwards no widget has the keyboard focus.
+        void ClearFocus();
+
         const Theme& GetTheme() const;
         void         SetTheme(const Theme& theme);
 
@@ -290,6 +297,10 @@ namespace kxui
         int                                  mClickCount;
         float                                mDeltaTime;
         bool                                 mFocusVisible;
+        // The focus moved to a widget whose position is only known after the next layout.
+        bool                                 mRevealPending;
+        // The last key moved the focus, so the character that it types belongs to neither widget.
+        bool                                 mSkipText;
         bool                                 mWasAnimating;
         bool                                 mTooltipPending;
         bool                                 mLayoutDirty;

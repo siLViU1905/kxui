@@ -66,6 +66,8 @@ namespace kxui
         Table(std::vector<TableColumn> columns, size_t rowCount, BuildCell buildCell);
         ~Table() override;
 
+        // Prefers the rows to the titles.
+        Widget*                                  FindFocusTarget() override;
         bool                                     IsOpaque() const override;
         std::span<const std::unique_ptr<Widget>> GetChildren() const override;
 

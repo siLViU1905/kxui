@@ -96,6 +96,18 @@ namespace kxui
         return IsInteractive();
     }
 
+    Widget* Widget::FindFocusTarget()
+    {
+        if (!IsReachable() || !mEnabled)
+            return nullptr;
+        if (IsFocusable())
+            return this;
+        for (const auto& child : GetChildren())
+            if (auto* target{child->FindFocusTarget()})
+                return target;
+        return nullptr;
+    }
+
     bool Widget::AcceptsText() const
     {
         return false;

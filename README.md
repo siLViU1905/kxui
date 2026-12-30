@@ -178,6 +178,22 @@ text field keeps the keys it uses itself.
 
 `Context::GetPressModifiers` tells whether Ctrl, Shift or Alt was held during a click, also inside of `OnClick`.
 
+### Keyboard focus
+
+`Context::Focus` moves the keyboard focus from code and scrolls the widget into view, for example to a search field:
+
+```cpp
+(*context)->SetShortcut("Ctrl+F", [context = context->get(), search]
+{
+    if (context->Focus(*search))
+        search->SelectAll();
+});
+```
+
+A widget that cannot have the focus itself, such as a `TextArea` or a whole form, passes it to the first one inside of it
+that can. `Focus` returns false and changes nothing when there is none, when the widget is hidden or disabled, or when a
+popup or dialog above it is open. `ClearFocus` takes the focus away from every widget.
+
 ### Logging
 
 A Debug build of kxui writes to stderr what it does, such as clicks, popups, drags, viewport windows, loaded fonts and
