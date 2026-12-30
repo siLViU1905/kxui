@@ -430,6 +430,11 @@ namespace kxui
         return mDragPayload ? &*mDragPayload : nullptr;
     }
 
+    const Modifiers& Context::GetPressModifiers() const
+    {
+        return mPressModifiers;
+    }
+
     bool Context::WantsMouse() const
     {
         return mHovered || mPressed || !mPopups.empty() || mDragPayload;
@@ -509,7 +514,11 @@ namespace kxui
                            mMousePosition.reset();
                            RefreshHover();
                        },
-                       [this](const MousePressed& pressed) { HandleMousePressed(pressed.button); },
+                       [this](const MousePressed& pressed)
+                       {
+                           mPressModifiers = pressed.modifiers;
+                           HandleMousePressed(pressed.button);
+                       },
                        [this](const MouseReleased& released) { HandleMouseReleased(released.button); },
                        [this](const MouseScrolled& scrolled) { HandleMouseScrolled(scrolled.lines); },
                        [this](const KeyPressed& pressed) { HandleKeyPressed(pressed); },
@@ -772,7 +781,10 @@ namespace kxui
         else if (!mPopups.empty() && event.key == Key::Escape)
             ClosePopup();
         else if (mFocused && (event.key == Key::Enter || event.key == Key::Space))
+        {
+            mPressModifiers = {event.shift, event.shortcut, event.alt};
             mFocused->Activate();
+        }
     }
 
     bool Context::RunShortcut(const KeyPressed& event)

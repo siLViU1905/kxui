@@ -151,6 +151,8 @@ The text combines `Ctrl`, `Shift` and `Alt` with a letter, a digit, `F1` to `F12
 `Delete`, or a character such as `,`. `Ctrl` means Command on macOS. Shortcuts wait while a popup is open, and a focused
 text field keeps the keys it uses itself.
 
+`Context::GetPressModifiers` tells whether Ctrl, Shift or Alt was held during a click, also inside of `OnClick`.
+
 ### Styles
 
 `Style` changes the theme for one widget and everything inside of it. The rest keeps following the theme of the context.

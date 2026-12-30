@@ -292,6 +292,22 @@ TEST_F(ContextTest, MenuBarsRunTheirShortcuts)
     EXPECT_EQ(saved, 1);
 }
 
+TEST_F(ContextTest, RemembersTheModifiersOfAClick)
+{
+    kxui::Modifiers seen;
+    mContext->SetRoot(kxui::button("Select").OnClick([&] { seen = mContext->GetPressModifiers(); }).Build());
+    mContext->PushEvent(kxui::MouseMoved{{5.f, 5.f}});
+    mContext->PushEvent(kxui::MousePressed{kxui::MouseButton::Left, {.shortcut = true}});
+    mContext->PushEvent(kxui::MouseReleased{});
+    mContext->Update();
+    EXPECT_EQ(seen, kxui::Modifiers{.shortcut = true});
+
+    mContext->PushEvent(kxui::MousePressed{});
+    mContext->PushEvent(kxui::MouseReleased{});
+    mContext->Update();
+    EXPECT_EQ(seen, kxui::Modifiers{});
+}
+
 TEST_F(ContextTest, ShortcutsLeaveTypingToTextFields)
 {
     int              plain{};

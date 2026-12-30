@@ -38,7 +38,7 @@ namespace kxui
 
         void HandleCursorPosition(double x, double y);
         void HandleCursorEnter(bool entered);
-        void HandleMouseButton(int button, int action);
+        void HandleMouseButton(int button, int action, int mods);
         void HandleScroll(double x, double y);
         void HandleKey(int key, int scancode, int action, int mods);
         void HandleCharacter(unsigned int codepoint);

@@ -124,6 +124,10 @@ namespace kxui
         // The payload that is being dragged at the moment, or null.
         const DragPayload* GetDragPayload() const;
 
+        // The modifiers held when a mouse button last went down, or when Enter or Space activated a widget. They stay the
+        // same until the next press, so they also apply to HandleDrag, HandleRelease and Activate.
+        const Modifiers& GetPressModifiers() const;
+
         // True while the pointer is over the UI, so the host should ignore mouse input.
         bool WantsMouse() const;
         // True while a widget holds keyboard focus.
@@ -245,6 +249,7 @@ namespace kxui
         const Widget*                        mTooltipOwner;
         const Widget*                        mClickedWidget;
         Vec2                                 mClickPosition;
+        Modifiers                            mPressModifiers;
         double                               mTime;
         double                               mTooltipTime;
         double                               mClickTime;

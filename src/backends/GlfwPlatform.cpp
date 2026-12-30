@@ -38,6 +38,16 @@ namespace kxui
             }
         }
 
+        Modifiers to_modifiers(int mods)
+        {
+#ifdef __APPLE__
+            constexpr int kShortcut{GLFW_MOD_SUPER};
+#else
+            constexpr int kShortcut{GLFW_MOD_CONTROL};
+#endif
+            return {(mods & GLFW_MOD_SHIFT) != 0, (mods & kShortcut) != 0, (mods & GLFW_MOD_ALT) != 0};
+        }
+
         // Characters depend on the keyboard layout, unlike GLFW key codes.
         Key to_character_key(int key, int scancode)
         {
@@ -429,14 +439,14 @@ namespace kxui
         HandleCursorPosition(x, y);
     }
 
-    void GlfwPlatform::HandleMouseButton(int button, int action)
+    void GlfwPlatform::HandleMouseButton(int button, int action, int mods)
     {
         const auto mapped{details::glfw::to_mouse_button(button)};
         if (!mapped)
             return;
 
         if (action == GLFW_PRESS)
-            mContext.PushEvent(MousePressed{*mapped});
+            mContext.PushEvent(MousePressed{*mapped, details::glfw::to_modifiers(mods)});
         else
             mContext.PushEvent(MouseReleased{*mapped});
     }
@@ -459,15 +469,13 @@ namespace kxui
 
     void GlfwPlatform::HandleKey(int key, int scancode, int action, int mods)
     {
-#ifdef __APPLE__
-        const bool shortcut{(mods & GLFW_MOD_SUPER) != 0};
-#else
-        const bool shortcut{(mods & GLFW_MOD_CONTROL) != 0};
-#endif
         const auto mapped{details::glfw::to_key(key, scancode)};
         const bool repeatable{mapped != Key::Enter && mapped != Key::Space};
         if (action == GLFW_PRESS || (action == GLFW_REPEAT && repeatable))
-            mContext.PushEvent(KeyPressed{mapped, (mods & GLFW_MOD_SHIFT) != 0, shortcut, (mods & GLFW_MOD_ALT) != 0});
+        {
+            const auto [shift, shortcut, alt]{details::glfw::to_modifiers(mods)};
+            mContext.PushEvent(KeyPressed{mapped, shift, shortcut, alt});
+        }
     }
 
     void GlfwPlatform::HandleCharacter(unsigned int codepoint)
@@ -570,7 +578,7 @@ namespace kxui
             return;
         if (window == self->mWindow && self->mPreviousCallbacks->mouseButton)
             self->mPreviousCallbacks->mouseButton(window, button, action, mods);
-        self->HandleMouseButton(button, action);
+        self->HandleMouseButton(button, action, mods);
     }
 
     void GlfwPlatform::glfw_scroll_callback(GLFWwindow* window, double x, double y)

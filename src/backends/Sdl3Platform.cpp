@@ -31,6 +31,18 @@ namespace kxui
             }
         }
 
+        Modifiers to_modifiers(int mods)
+        {
+#ifdef __APPLE__
+            constexpr int kShortcut{SDL_KMOD_GUI};
+#else
+            constexpr int kShortcut{SDL_KMOD_CTRL};
+#endif
+            // Some layouts report AltGr as a modifier of its own.
+            const bool altGr{(mods & SDL_KMOD_MODE) != 0};
+            return {(mods & SDL_KMOD_SHIFT) != 0, altGr || (mods & kShortcut) != 0, altGr || (mods & SDL_KMOD_ALT) != 0};
+        }
+
         // Characters depend on the keyboard layout, unlike scancodes.
         Key to_character_key(SDL_Keycode key, SDL_Scancode scancode)
         {
@@ -264,7 +276,7 @@ namespace kxui
                     // The pointer can reach a window without a motion event, for example when the window opens below it.
                     PushMousePosition(window, event.button.x, event.button.y);
                     if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN)
-                        mContext.PushEvent(MousePressed{*button});
+                        mContext.PushEvent(MousePressed{*button, details::sdl3::to_modifiers(SDL_GetModState())});
                     else
                         mContext.PushEvent(MouseReleased{*button});
                 }
@@ -281,21 +293,13 @@ namespace kxui
             }
             case SDL_EVENT_KEY_DOWN:
             {
-#ifdef __APPLE__
-                constexpr auto kShortcut{SDL_KMOD_GUI};
-#else
-                constexpr auto kShortcut{SDL_KMOD_CTRL};
-#endif
                 const auto key{details::sdl3::to_key(event.key.key, event.key.scancode)};
-                const auto modifiers{event.key.mod};
-                // Some layouts report AltGr as a modifier of its own.
-                const bool altGr{(modifiers & SDL_KMOD_MODE) != 0};
                 const bool repeatable{key != Key::Enter && key != Key::Space};
                 if (!event.key.repeat || repeatable)
-                    mContext.PushEvent(KeyPressed{
-                        key, (modifiers & SDL_KMOD_SHIFT) != 0, altGr || (modifiers & kShortcut) != 0,
-                        altGr || (modifiers & SDL_KMOD_ALT) != 0
-                    });
+                {
+                    const auto [shift, shortcut, alt]{details::sdl3::to_modifiers(event.key.mod)};
+                    mContext.PushEvent(KeyPressed{key, shift, shortcut, alt});
+                }
                 break;
             }
             case SDL_EVENT_TEXT_INPUT:

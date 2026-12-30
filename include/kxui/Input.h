@@ -120,9 +120,21 @@ namespace kxui
         ViewportId viewport{ViewportId::Main};
     };
 
+    // Keys held while a mouse button goes down.
+    struct Modifiers
+    {
+        bool shift{};
+        // Ctrl, or Command on macOS.
+        bool shortcut{};
+        bool alt{};
+
+        bool operator==(const Modifiers&) const = default;
+    };
+
     struct MousePressed
     {
         MouseButton button{};
+        Modifiers   modifiers;
     };
 
     struct MouseReleased
