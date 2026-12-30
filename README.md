@@ -31,7 +31,7 @@ its window, graphics device and main loop.
 
 | Feature | X11 | Wayland | Windows | macOS |
 |---|:---:|:---:|:---:|:---:|
-| [Windows outside of the main window](#windows-outside-of-the-main-window) | ✅ | ❌ | 🟡 | 🟡 |
+| [Windows outside of the main window](#windows-outside-of-the-main-window) | ✅ | ❌ | ✅ | 🟡 |
 
 An application that uses X11 also runs in a Wayland session, through XWayland. The GLFW package of Conan has Wayland
 turned off by default, so this is what happens there. OpenGL ES and Metal have no renderer either.
