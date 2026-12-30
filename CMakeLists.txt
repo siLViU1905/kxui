@@ -205,10 +205,13 @@ if(KXUI_BUILD_EXAMPLES)
         find_package(OpenGL REQUIRED)
     endif()
 
+    if(KXUI_BUILD_D3D11)
+        add_subdirectory(examples/d3d11_support)
+    endif()
 
     # One example for every combination of the enabled backends.
     foreach(platform GLFW SDL2 SDL3)
-        foreach(renderer VULKAN OPENGL)
+        foreach(renderer VULKAN OPENGL D3D11)
             if(KXUI_BUILD_${platform} AND KXUI_BUILD_${renderer})
                 string(TOLOWER "${platform}_${renderer}" example)
                 add_subdirectory(examples/${example})
