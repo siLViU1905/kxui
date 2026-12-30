@@ -31,7 +31,7 @@ namespace kxui
         RefreshRows();
         SetOnContextMenu([this](Vec2 position)
         {
-            const auto row{GetRowAt(position.y)};
+            const auto row{GetRowAt(FromWindow(position).y)};
             if (!row || !mOnNodeMenu)
                 return;
 

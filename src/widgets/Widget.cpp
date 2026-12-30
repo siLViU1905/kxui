@@ -120,8 +120,9 @@ namespace kxui
         if (!IsReachable() || !mBounds.Contains(position))
             return nullptr;
 
+        const Vec2 inner{GetContentTransform().ToInner(position)};
         for (const auto& child : GetChildren() | std::views::reverse)
-            if (auto* hit{child->HitTest(position)})
+            if (auto* hit{child->HitTest(inner)})
                 return mEnabled ? hit : this;
 
         const bool reacts{!mTooltip.empty() || mOnContextMenu || mDragSource || !mDropTargets.empty()};
@@ -138,9 +139,27 @@ namespace kxui
         return std::nullopt;
     }
 
+    ContentTransform Widget::GetContentTransform() const
+    {
+        return {};
+    }
+
     const Rect& Widget::GetBounds() const
     {
         return mBounds;
+    }
+
+    Rect Widget::ToWindow(const Rect& area) const
+    {
+        Rect result{area};
+        for (const auto* ancestor{mParent}; ancestor; ancestor = ancestor->mParent)
+            result = ancestor->GetContentTransform().ToOuter(result);
+        return result;
+    }
+
+    Vec2 Widget::FromWindow(Vec2 position) const
+    {
+        return mParent ? mParent->GetContentTransform().ToInner(mParent->FromWindow(position)) : position;
     }
 
     Vec2 Widget::GetDesiredSize() const
@@ -181,8 +200,12 @@ namespace kxui
 
     void Widget::RevealInAncestors(const Rect& area, const Transition& transition)
     {
+        Rect outer{area};
         for (auto* ancestor{mParent}; ancestor; ancestor = ancestor->mParent)
-            ancestor->Reveal(area, transition);
+        {
+            outer = ancestor->GetContentTransform().ToOuter(outer);
+            ancestor->Reveal(outer, transition);
+        }
     }
 
     bool Widget::IsEnabled() const
@@ -323,6 +346,15 @@ namespace kxui
     }
 
     void Widget::HandleRelease(Vec2 position)
+    {
+    }
+
+    bool Widget::HandlesPanning() const
+    {
+        return false;
+    }
+
+    void Widget::HandlePan(Vec2 delta)
     {
     }
 

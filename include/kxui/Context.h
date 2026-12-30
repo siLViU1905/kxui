@@ -128,6 +128,9 @@ namespace kxui
         // same until the next press, so they also apply to HandleDrag, HandleRelease and Activate.
         const Modifiers& GetPressModifiers() const;
 
+        // Relative to the main window, or empty while the pointer is outside.
+        std::optional<Vec2> GetMousePosition() const;
+
         // True while the pointer is over the UI, so the host should ignore mouse input.
         bool WantsMouse() const;
         // True while a widget holds keyboard focus.
@@ -179,6 +182,7 @@ namespace kxui
         // Offers the keys to widget and everything inside of it.
         static bool run_widget_shortcut(Widget& widget, const KeyPressed& event);
         void HandleFilesDropped(const FilesDropped& dropped);
+        void StartPanning();
         void RefreshHover();
         void SetFocus(Widget* widget, bool visible);
         void MoveFocus(bool backwards);
@@ -232,6 +236,8 @@ namespace kxui
         // Set between the press and the start of the drag.
         Widget*                              mDragCandidate;
         Vec2                                 mDragStart;
+        // Moves its content while the middle button is held.
+        Widget*                              mPanned;
         Widget*                              mDropTarget;
         Rect                                 mDropArea;
         std::vector<Viewport>                mViewports;

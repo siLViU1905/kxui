@@ -52,7 +52,15 @@ namespace kxui
         // Which viewport shows a direct child, if it is not the one of this widget.
         virtual std::optional<ViewportId> GetChildViewport(const Widget& child) const;
 
+        // Where the coordinates of the children are, for widgets that move or zoom their content while painting. Such a
+        // widget has to paint its children in a layer with the same offset and scale.
+        virtual ContentTransform GetContentTransform() const;
+
         const Rect& GetBounds() const;
+        // Converts between the coordinates of the bounds and the ones of the window, which only differ inside of a widget
+        // with a content transform.
+        Rect        ToWindow(const Rect& area) const;
+        Vec2        FromWindow(Vec2 position) const;
         Vec2        GetDesiredSize() const;
         Widget*     GetParent() const;
         // Null while the widget is not in a tree.
@@ -83,7 +91,7 @@ namespace kxui
         // Shown when the pointer rests on the widget.
         const std::string& GetTooltip() const;
         void               SetTooltip(std::string tooltip);
-        // Called with the pointer position on a right click, unless a child handles it.
+        // Called with the pointer position in the window on a right click, unless a child handles it.
         void               SetOnContextMenu(std::function<void(Vec2)> onContextMenu);
 
         // Makes the widget draggable. The function is called when a drag starts and can refuse it with an empty result.
@@ -126,6 +134,10 @@ namespace kxui
         // Follows every press, unless the window lost the focus meanwhile. Activate comes after it when the
         // pointer is still on the widget.
         virtual void HandleRelease(Vec2 position);
+        // Dragging with the middle button moves the content of the closest widget that returns true here, wherever on it
+        // or its children the drag starts.
+        virtual bool HandlesPanning() const;
+        virtual void HandlePan(Vec2 delta);
         // True for widgets where dragging already has a meaning, like a slider. No payload is dragged from them.
         virtual bool HandlesDragging() const;
 

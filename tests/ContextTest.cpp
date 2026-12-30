@@ -1,5 +1,8 @@
 #include <memory>
+#include <span>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -414,4 +417,98 @@ TEST_F(ContextTest, HiddenAndLeavingWidgets)
     }
     EXPECT_EQ(column->GetChildren().size(), 1);
     EXPECT_FALSE(mContext->IsAnimating());
+}
+
+namespace
+{
+    // Shows its child twice as large and moved by the pan.
+    class ZoomView : public kxui::Widget
+    {
+    public:
+        explicit ZoomView(std::unique_ptr<kxui::Widget> child)
+        {
+            Adopt(*child);
+            mChildren.push_back(std::move(child));
+        }
+
+        bool IsOpaque() const override { return true; }
+
+        std::span<const std::unique_ptr<kxui::Widget>> GetChildren() const override { return mChildren; }
+        kxui::ContentTransform GetContentTransform() const override { return {GetBounds().Position() + mPan, 2.f}; }
+
+    protected:
+        kxui::Vec2 MeasureContent(const kxui::LayoutContext& layout, float maxWidth) override
+        {
+            mChildren.front()->Measure(layout, maxWidth);
+            return {300.f, 200.f};
+        }
+
+        void ArrangeContent(const kxui::Rect& bounds) override
+        {
+            const auto size{mChildren.front()->GetDesiredSize()};
+            mChildren.front()->Arrange({0.f, 0.f, size.x, size.y});
+        }
+
+        void PaintContent(kxui::Painter& painter) const override
+        {
+            const auto transform{GetContentTransform()};
+            painter.PushLayer(transform.offset, 1.f, transform.scale);
+            mChildren.front()->Paint(painter);
+            painter.PopLayer();
+        }
+
+        bool HandlesPanning() const override { return true; }
+
+        void HandlePan(kxui::Vec2 delta) override
+        {
+            mPan = mPan + delta;
+            InvalidatePaint();
+        }
+
+    private:
+        std::vector<std::unique_ptr<kxui::Widget>> mChildren;
+        kxui::Vec2                                 mPan;
+    };
+}
+
+TEST_F(ContextTest, ScaledContentReceivesInput)
+{
+    kxui::Slider*   slider{};
+    kxui::Dropdown* dropdown{};
+    auto            content{
+        kxui::column()
+        .Child(kxui::slider(0.f, 100.f).Width(100.f).Bind(slider))
+        .Child(kxui::dropdown({"One", "Two"}).Bind(dropdown))
+        .Build()
+    };
+    mContext->SetRoot(kxui::column().Padding(20.f).Child(std::make_unique<ZoomView>(std::move(content))).Build());
+    mContext->Update();
+
+    // The slider is shown from 20 to 220.
+    mContext->PushEvent(kxui::MouseMoved{{120.f, 25.f}});
+    mContext->PushEvent(kxui::MousePressed{});
+    mContext->PushEvent(kxui::MouseReleased{});
+    mContext->Update();
+    EXPECT_NEAR(slider->GetValue(), 50.f, 1.f);
+
+    // Popups open at their normal size next to where the anchor is shown.
+    const auto shown{dropdown->ToWindow(dropdown->GetBounds())};
+    EXPECT_FLOAT_EQ(shown.width, 2.f * dropdown->GetBounds().width);
+    const auto center{shown.Position() + shown.Size() * 0.5f};
+    EXPECT_EQ(dropdown->FromWindow(shown.Position()), dropdown->GetBounds().Position());
+    mContext->PushEvent(kxui::MouseMoved{center});
+    mContext->PushEvent(kxui::MousePressed{});
+    mContext->PushEvent(kxui::MouseReleased{});
+    mContext->Update();
+    EXPECT_TRUE(mContext->HasPopupFrom(*dropdown));
+    mContext->ClosePopups();
+
+    // The middle button moves the view, also when the drag starts on a child.
+    mContext->PushEvent(kxui::MouseMoved{center});
+    mContext->PushEvent(kxui::MousePressed{kxui::MouseButton::Middle});
+    mContext->PushEvent(kxui::MouseMoved{center + kxui::Vec2{30.f, 10.f}});
+    mContext->PushEvent(kxui::MouseReleased{kxui::MouseButton::Middle});
+    mContext->PushEvent(kxui::MouseMoved{center});
+    mContext->Update();
+    EXPECT_FLOAT_EQ(dropdown->ToWindow(dropdown->GetBounds()).x, shown.x + 30.f);
 }

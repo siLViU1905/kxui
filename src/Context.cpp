@@ -43,6 +43,7 @@ namespace kxui
     Context::Context(std::unique_ptr<FontAtlas> font, const Theme& theme) : mFont(std::move(font)),
                                                                            mTheme(theme),
                                                                            mDragCandidate(nullptr),
+                                                                           mPanned(nullptr),
                                                                            mDropTarget(nullptr),
                                                                            mHovered(nullptr),
                                                                            mPressed(nullptr),
@@ -435,9 +436,14 @@ namespace kxui
         return mPressModifiers;
     }
 
+    std::optional<Vec2> Context::GetMousePosition() const
+    {
+        return mMousePosition;
+    }
+
     bool Context::WantsMouse() const
     {
-        return mHovered || mPressed || !mPopups.empty() || mDragPayload;
+        return mHovered || mPressed || mPanned || !mPopups.empty() || mDragPayload;
     }
 
     bool Context::WantsKeyboard() const
@@ -493,23 +499,25 @@ namespace kxui
         std::visit(details::VisitOverloads{
                        [this](const MouseMoved& moved)
                        {
-                           mMousePosition = moved.position;
+                           const auto previous{std::exchange(mMousePosition, moved.position)};
                            mMouseViewport = moved.viewport;
                            if (mDragCandidate || mDragPayload)
                                UpdateDrag();
                            if (mDragPayload)
                                return;
 
+                           if (mPanned && previous)
+                               mPanned->HandlePan(mPanned->FromWindow(moved.position) - mPanned->FromWindow(*previous));
                            RefreshHover();
                            if (mPressed)
-                               mPressed->HandleDrag(moved.position);
+                               mPressed->HandleDrag(mPressed->FromWindow(moved.position));
                            else if (mHovered)
-                               mHovered->HandleHover(moved.position);
+                               mHovered->HandleHover(mHovered->FromWindow(moved.position));
                        },
                        [this](const MouseLeftWindow& left)
                        {
                            // Entering the next window can be reported first, and a drag continues outside.
-                           if (left.viewport != mMouseViewport || mPressed || mDragPayload)
+                           if (left.viewport != mMouseViewport || mPressed || mPanned || mDragPayload)
                                return;
                            mMousePosition.reset();
                            RefreshHover();
@@ -531,6 +539,7 @@ namespace kxui
                        [this](const WindowFocusLost&)
                        {
                            FinishDrag(false);
+                           mPanned = nullptr;
                            SetInteraction(mPressed, nullptr);
                        }
                    }, event);
@@ -566,6 +575,8 @@ namespace kxui
                     break;
                 }
         }
+        if (button == MouseButton::Middle)
+            StartPanning();
         if (button != MouseButton::Left)
             return;
 
@@ -575,7 +586,14 @@ namespace kxui
         if (!mPressed || mPressed->IsFocusable())
             SetFocus(mPressed, false);
         if (mPressed && mMousePosition)
-            mPressed->HandlePress(*mMousePosition, mClickCount);
+            mPressed->HandlePress(mPressed->FromWindow(*mMousePosition), mClickCount);
+    }
+
+    void Context::StartPanning()
+    {
+        mPanned = mHovered;
+        while (mPanned && !(mPanned->HandlesPanning() && mPanned->IsEnabled()))
+            mPanned = mPanned->GetParent();
     }
 
     void Context::PrepareDrag()
@@ -598,7 +616,7 @@ namespace kxui
             auto* source{std::exchange(mDragCandidate, nullptr)};
             for (; source && !mDragPayload; source = source->GetParent())
                 if (source->IsEnabled())
-                    mDragPayload = source->StartDrag(mDragStart);
+                    mDragPayload = source->StartDrag(source->FromWindow(mDragStart));
             if (!mDragPayload)
                 return;
 
@@ -627,15 +645,18 @@ namespace kxui
         mMouseViewport = FindViewportAt(*mMousePosition);
         auto* const hovered{FindHovered()};
         for (auto* widget{hovered}; widget; widget = widget->GetParent())
-            if (widget->IsEnabled() && widget->HandleDragOver(*mMousePosition))
+            if (widget->IsEnabled() && widget->HandleDragOver(widget->FromWindow(*mMousePosition)))
                 break;
         for (auto* widget{hovered}; widget; widget = widget->GetParent())
-            if (const auto area{widget->GetDropArea(*mDragPayload, *mMousePosition)}; area && widget->IsEnabled())
+        {
+            const auto area{widget->GetDropArea(*mDragPayload, widget->FromWindow(*mMousePosition))};
+            if (area && widget->IsEnabled())
             {
                 mDropTarget = widget;
-                mDropArea = *area;
+                mDropArea = widget->ToWindow(*area);
                 return;
             }
+        }
     }
 
     void Context::FinishDrag(bool drop)
@@ -651,7 +672,7 @@ namespace kxui
         Retire(std::move(mDragLabel.widget));
         mPaintDirty = true;
         if (drop && target && mMousePosition)
-            target->HandleDrop(payload, *mMousePosition);
+            target->HandleDrop(payload, target->FromWindow(*mMousePosition));
         RefreshHover();
     }
 
@@ -685,7 +706,7 @@ namespace kxui
             // Keeps the highlight inside of scroll views.
             size_t clips{};
             for (const auto* ancestor{mDropTarget->GetParent()}; ancestor; ancestor = ancestor->GetParent(), ++clips)
-                painter.PushClip(ancestor->GetBounds());
+                painter.PushClip(ancestor->ToWindow(ancestor->GetBounds()));
 
             const auto& area{mDropArea};
             auto        fill{mTheme.accent};
@@ -730,6 +751,8 @@ namespace kxui
 
     void Context::HandleMouseReleased(MouseButton button)
     {
+        if (button == MouseButton::Middle)
+            mPanned = nullptr;
         if (button != MouseButton::Left)
             return;
 
@@ -740,7 +763,7 @@ namespace kxui
 
         auto* pressed{mPressed};
         if (mMousePosition)
-            pressed->HandleRelease(*mMousePosition);
+            pressed->HandleRelease(pressed->FromWindow(*mMousePosition));
         // Releasing can remove the widget, for example when a dragged tab is dropped.
         if (mPressed != pressed)
             return;
@@ -829,9 +852,9 @@ namespace kxui
         const Vec2        position{*mMousePosition};
         const DragPayload payload{kFilesType, dropped.files, {}};
         for (auto* widget{FindHovered()}; widget; widget = widget->GetParent())
-            if (widget->IsEnabled() && widget->GetDropArea(payload, position))
+            if (widget->IsEnabled() && widget->GetDropArea(payload, widget->FromWindow(position)))
             {
-                widget->HandleDrop(payload, position);
+                widget->HandleDrop(payload, widget->FromWindow(position));
                 break;
             }
         RefreshHover();
@@ -976,6 +999,8 @@ namespace kxui
         std::erase(mAnimated, &widget);
         std::erase(mAwaitingLayout, &widget);
 
+        if (mPanned == &widget)
+            mPanned = nullptr;
         if (mDragCandidate == &widget)
             mDragCandidate = nullptr;
         if (mDropTarget == &widget)
@@ -1035,9 +1060,10 @@ namespace kxui
     {
         const auto parent{popup.modal ? ViewportId::Main : FindViewport(popup.anchor)};
         const bool atPosition{popup.options.placement == PopupPlacement::Position};
-        const Rect area{
-            GetPopupArea(parent, atPosition || popup.modal ? popup.options.position : popup.anchor->GetBounds().Position())
+        const Vec2 position{
+            atPosition || popup.modal ? popup.options.position : popup.anchor->ToWindow(popup.anchor->GetBounds()).Position()
         };
+        const Rect area{GetPopupArea(parent, position)};
 
         const float maxWidth{std::max(0.f, area.width - 2.f * details::kPopupMargin)};
         AssignViewport(popup, parent, PlacePopup(popup, popup.widget->Measure(GetLayoutContext(), maxWidth), area));
@@ -1082,7 +1108,7 @@ namespace kxui
         if (popup.options.placement == PopupPlacement::Position)
             return clampInside(popup.options.position);
 
-        const Rect anchor{popup.anchor->GetBounds()};
+        const Rect anchor{popup.anchor->ToWindow(popup.anchor->GetBounds())};
         if (popup.options.placement == PopupPlacement::Beside)
         {
             const float beside{anchor.x + anchor.width + kGap};
