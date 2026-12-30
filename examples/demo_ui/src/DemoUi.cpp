@@ -133,6 +133,7 @@ namespace demo
                 {"Scrolling", &DemoUi::BuildScrollingPage},
                 {"Sections", &DemoUi::BuildSectionsPage},
                 {"Trees and lists", &DemoUi::BuildListsPage},
+                {"Table", &DemoUi::BuildTablePage},
                 {"Menus and dialogs", &DemoUi::BuildMenusPage},
                 {"Docking", &DemoUi::BuildDockingPage}
             }},

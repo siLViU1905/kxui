@@ -90,6 +90,10 @@ add_library(kxui_core STATIC
         src/widgets/SplitHandle.cpp
         src/widgets/Splitter.cpp
         src/widgets/TabTitle.cpp
+        src/widgets/Table.cpp
+        src/widgets/TableBody.cpp
+        src/widgets/TableHeader.cpp
+        src/widgets/TableModel.cpp
         src/widgets/Tabs.cpp
         src/widgets/TextArea.cpp
         src/widgets/TextAreaContent.cpp

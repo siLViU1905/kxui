@@ -31,6 +31,7 @@
 #include "kxui/widgets/ScrollView.h"
 #include "kxui/widgets/Slider.h"
 #include "kxui/widgets/Splitter.h"
+#include "kxui/widgets/Table.h"
 #include "kxui/widgets/Tabs.h"
 #include "kxui/widgets/TextArea.h"
 #include "kxui/widgets/TextInput.h"
@@ -825,6 +826,90 @@ namespace kxui
         return ListViewBuilder{std::in_place, count, rowHeight, [buildRow = std::move(buildRow)](size_t index)
         {
             return std::unique_ptr<Widget>{buildRow(index).Build()};
+        }};
+    }
+
+    class TableBuilder : public WidgetBuilder<Table>
+    {
+    public:
+        using WidgetBuilder::WidgetBuilder;
+
+        template<typename Self>
+        Self&& Height(this Self&& self, float height)
+        {
+            self.mWidget->SetHeight(height);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& RowHeight(this Self&& self, float height)
+        {
+            self.mWidget->SetRowHeight(height);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& Sort(this Self&& self, const TableSort& sort)
+        {
+            self.mWidget->SetSort(sort);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& Selection(this Self&& self, RowSelection mode)
+        {
+            self.mWidget->SetSelectionMode(mode);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& SelectedRows(this Self&& self, const std::vector<size_t>& rows)
+        {
+            self.mWidget->SetSelectedRows(rows);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& OnSort(this Self&& self, Table::OnSort onSort)
+        {
+            self.mWidget->SetOnSort(std::move(onSort));
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& OnSelect(this Self&& self, Table::OnSelect onSelect)
+        {
+            self.mWidget->SetOnSelect(std::move(onSelect));
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& OnOpen(this Self&& self, Table::OnOpen onOpen)
+        {
+            self.mWidget->SetOnOpen(std::move(onOpen));
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& OnRowMenu(this Self&& self, Table::OnRowMenu onRowMenu)
+        {
+            self.mWidget->SetOnRowMenu(std::move(onRowMenu));
+            return std::forward<Self>(self);
+        }
+    };
+
+    // Calls buildCell with the row and the column of each cell that becomes visible. It returns a builder or a text.
+    template<typename BuildCell>
+        requires BuildsWidget<std::invoke_result_t<BuildCell, size_t, size_t>> ||
+                 std::constructible_from<std::string, std::invoke_result_t<BuildCell, size_t, size_t>>
+    TableBuilder table(std::vector<TableColumn> columns, size_t rowCount, BuildCell buildCell)
+    {
+        return TableBuilder{std::in_place, std::move(columns), rowCount, [buildCell = std::move(buildCell)](size_t row, size_t column)
+        {
+            if constexpr (BuildsWidget<std::invoke_result_t<BuildCell, size_t, size_t>>)
+                return std::unique_ptr<Widget>{buildCell(row, column).Build()};
+            else
+                return std::unique_ptr<Widget>{LabelBuilder{std::in_place, std::string{buildCell(row, column)}}.Wrap(false).Build()};
         }};
     }
 
