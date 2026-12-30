@@ -5,6 +5,7 @@
 #include <format>
 #include <fstream>
 #include <iterator>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -115,6 +116,26 @@ namespace demo
         {
             std::ifstream file{path};
             return {std::istreambuf_iterator<char>{file}, {}};
+        }
+
+        struct Asset
+        {
+            std::string      name;
+            std::string_view type;
+            size_t           kilobytes{};
+            bool             loaded{};
+        };
+
+        std::vector<Asset> make_assets(size_t count)
+        {
+            constexpr std::string_view names[]{"Castle", "Forest", "River", "Bridge", "Tower", "Cave", "Village"};
+            constexpr std::string_view types[]{"Texture", "Mesh", "Sound", "Material"};
+
+            std::vector<Asset> assets;
+            for (size_t i{}; i < count; ++i)
+                assets.push_back({std::format("{} {}", names[i * 5 % std::size(names)], i + 1), types[i * 7 % std::size(types)],
+                                  i * 7919 % 4096 + 1, i % 3 == 0});
+            return assets;
         }
 
         auto make_transform_row(std::string_view name, float value)
@@ -254,6 +275,75 @@ namespace demo
                 .Child(kxui::button("First").OnClick([list] { list->ScrollToRow(0); }))
                 .Child(kxui::button("Middle").OnClick([list] { list->ScrollToRow(kRowCount / 2); }))
                 .Child(kxui::button("Last").OnClick([list] { list->ScrollToRow(kRowCount); })))
+            .Build();
+    }
+
+    std::unique_ptr<kxui::Widget> DemoUi::BuildTablePage()
+    {
+        constexpr size_t kAssetCount{10'000};
+
+        enum Column : size_t
+        {
+            Loaded,
+            Name,
+            Type,
+            Size
+        };
+
+        // Shared by the functions of the table, which live as long as the page.
+        const auto   assets{std::make_shared<std::vector<details::Asset>>(details::make_assets(kAssetCount))};
+        const auto   by{[assets](auto member)
+        {
+            return [assets, member](size_t first, size_t second) { return (*assets)[first].*member < (*assets)[second].*member; };
+        }};
+        kxui::Label* status{};
+        kxui::Table* table{};
+        auto         statusLabel{kxui::label("Nothing selected").Bind(status)};
+        auto         tableBuilder{
+            kxui::table({
+                {.title = "Loaded", .width = 86.f, .align = kxui::Align::Center, .less = by(&details::Asset::loaded)},
+                {.title = "Name", .width = 160.f, .grow = 1.f, .less = by(&details::Asset::name)},
+                {.title = "Type", .width = 110.f, .less = by(&details::Asset::type)},
+                {.title = "Size", .width = 110.f, .align = kxui::Align::End, .less = by(&details::Asset::kilobytes)}
+            }, kAssetCount, [assets](size_t row, size_t column)
+            {
+                auto& asset{(*assets)[row]};
+                auto  cell{kxui::row()};
+                if (column == Loaded)
+                    cell.Child(kxui::checkbox("").Checked(asset.loaded).OnChange([&asset](bool loaded) { asset.loaded = loaded; }));
+                else
+                    cell.Child(kxui::label(column == Name ? asset.name : column == Type ? std::string{asset.type}
+                                                                       : std::format("{} KB", asset.kilobytes)).Wrap(false));
+                return cell;
+            })
+            .Bind(table)
+            .Height(380.f)
+            .RowHeight(30.f)
+        };
+        tableBuilder
+            .OnSelect([status](const std::vector<size_t>& rows) { status->SetText(std::format("Selected rows: {}", rows.size())); })
+            .OnOpen([status, assets](size_t row) { status->SetText(std::format("Opened {}", (*assets)[row].name)); })
+            .OnRowMenu([this, status, table](size_t, kxui::Vec2 position)
+            {
+                kxui::open_menu(mContext, *status, {
+                    {.text = "Count", .onSelect = [status, table]
+                    {
+                        status->SetText(std::format("The menu belongs to {} rows", table->GetSelectedRows().size()));
+                    }},
+                    {.text = "Select nothing", .onSelect = [table] { table->SetSelectedRows({}); }}
+                }, {.placement = kxui::PopupPlacement::Position, .position = position});
+            });
+
+        return kxui::column()
+            .Spacing(12.f)
+            .AlignItems(kxui::Align::Stretch)
+            .Child(details::note("Click a title to sort and drag its edge to resize. Ctrl and Shift select more rows."))
+            .Child(std::move(tableBuilder))
+            .Child(std::move(statusLabel))
+            .Child(kxui::row()
+                .Spacing(8.f)
+                .Child(kxui::button("Show the first asset").OnClick([table] { table->ScrollToRow(0); }))
+                .Child(kxui::button("Show the last asset").OnClick([table] { table->ScrollToRow(kAssetCount - 1); })))
             .Build();
     }
 

@@ -9,9 +9,10 @@ namespace kxui::details
 {
     VirtualRows::VirtualRows(size_t count, float rowHeight, ListView::BuildRow buildRow) : mFirst(0),
                                                                                            mCount(count),
-                                                                                           mRowHeight(std::max(1.f, rowHeight)),
+                                                                                           mRowHeight(0.f),
                                                                                            mBuildRow(std::move(buildRow))
     {
+        SetRowHeight(rowHeight);
     }
 
     std::span<const std::unique_ptr<Widget>> VirtualRows::GetChildren() const
@@ -33,6 +34,16 @@ namespace kxui::details
     float VirtualRows::GetRowHeight() const
     {
         return mRowHeight;
+    }
+
+    void VirtualRows::SetRowHeight(float height)
+    {
+        mRowHeight = std::max(1.f, height);
+    }
+
+    size_t VirtualRows::GetFirst() const
+    {
+        return mFirst;
     }
 
     void VirtualRows::Refresh()

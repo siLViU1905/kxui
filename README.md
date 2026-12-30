@@ -44,7 +44,8 @@ turned off by default, so this is what happens there. OpenGL ES and Metal have n
 - **Content:** `Label`, `Image`, `Icon`, `ProgressBar`
 - **Input:** `Button`, `Checkbox`, `RadioGroup`, `Dropdown`, `TextInput`, `TextArea`, `NumberInput`, `Slider`,
   `ColorPicker`, `ColorEdit`
-- **Structure:** `Row`, `Column`, `Grid`, `ScrollView`, `Splitter`, `Tabs`, `Collapsible`, `TreeView`, `ListView`, `DockArea`
+- **Structure:** `Row`, `Column`, `Grid`, `ScrollView`, `Splitter`, `Tabs`, `Collapsible`, `TreeView`, `ListView`,
+  `Table`, `DockArea`
 - **Popups:** `MenuBar`, `open_menu`, `open_message`, tooltips and custom popups through `Context`
 
 Nothing throws. Functions that can fail return `kxui::Result<T>`, an alias for `std::expected<T, kxui::Error>`.
@@ -207,6 +208,37 @@ kxui::grid({0.f, 1.f}).Spacing(8.f).Child(kxui::label("Name")).Child(kxui::text_
 // As many equal columns as fit, each at least 120 wide.
 kxui::tile_grid(120.f).Spacing(8.f);
 ```
+
+### Tables
+
+A `Table` only creates the visible cells, so it can hold very many rows. The titles stay in place while the rows scroll,
+and the user resizes a column at the edge of its title. A cell is a text or any widget.
+
+```cpp
+kxui::Table* table{};
+auto files{kxui::table({
+        {.title = "Name", .grow = 1.f, .less = [&](size_t a, size_t b) { return assets[a].name < assets[b].name; }},
+        {.title = "Size", .width = 90.f, .align = kxui::Align::End,
+         .less = [&](size_t a, size_t b) { return assets[a].size < assets[b].size; }}
+    }, assets.size(), [&](size_t row, size_t column) { return column == 0 ? assets[row].name : std::to_string(assets[row].size); })
+    .Bind(table)
+    .OnSelect([&](const std::vector<size_t>& rows) { show(rows); })
+    .OnOpen([&](size_t row) { open(assets[row]); })};
+
+// After the data changed.
+table->SetRowCount(assets.size());
+```
+
+| Input | Effect |
+|---|---|
+| Click on a title | Sorts up, then down, then not at all. Only for columns with `less`. |
+| Ctrl and a click, Shift and a click | Adds or removes a row, selects everything up to a row |
+| Arrow keys, Page Up, Page Down, Home, End | Moves the selection, or extends it together with Shift |
+| Ctrl+A, Enter or a double click | Selects all rows, opens a row |
+
+Sorting does not touch the data: every function receives the index that the row has in the data, whatever the order on the
+screen. `Selection(kxui::RowSelection::Single)` limits the selection to one row. With `Draggable`, the selected rows can be
+dragged together.
 
 ### Node editor
 
