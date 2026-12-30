@@ -1,4 +1,7 @@
 sources:
+  "1.2":
+    url: "https://github.com/siLViU1905/kxui/archive/refs/tags/v1.2.tar.gz"
+    sha256: "4ebe626197b374ef374108ddcfbd47eb18327c53121bc28cc90a37e66bdfff31"
   "1.1":
     url: "https://github.com/siLViU1905/kxui/archive/refs/tags/v1.1.tar.gz"
     sha256: "314655ee714b215b59430a97f0a5dbf96a3727d3cea8fb257229b40d12687a8b"

@@ -106,6 +106,14 @@ A project then requires a version from `recipes/kxui/config.yml` as below, and
 not run. Vulkan and `glslc` come from Conan Center here, so the Vulkan SDK is not needed. The compiler must be GCC 14,
 Clang 19, Apple Clang 17, Visual Studio 2022 or newer.
 
+Visual Studio 2026 needs CMake 4.2 or newer, but the `vulkan-loader` package asks for an older one. With `vulkan=True`, add
+this to the Conan profile:
+
+```ini
+[replace_tool_requires]
+cmake/*: cmake/[>=4.2]
+```
+
 After a new tag, add its version to `recipes/kxui/config.yml` and its archive to `recipes/kxui/all/conandata.yml`. This
 prints the checksum:
 

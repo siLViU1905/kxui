@@ -108,7 +108,7 @@ class KxuiConan(ConanFile):
             )
 
     def build_requirements(self):
-        self.tool_requires("cmake/[>=3.25 <4]")
+        self.tool_requires("cmake/[>=3.25]")
         if self.options.vulkan:
             # For glslc, which compiles the shaders.
             self.tool_requires("shaderc/2026.4")
