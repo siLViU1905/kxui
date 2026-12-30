@@ -75,6 +75,19 @@ cmake --build --preset conan-debug
 build\examples\glfw_d3d11\Debug\kxui_glfw_d3d11.exe
 ```
 
+### Continuous integration
+
+GitHub Actions builds and tests every pull request and every push to `main`, except for changes to the documentation only.
+`.github/workflows/ci.yml` lists the combinations of options:
+
+| Job | Contents |
+|---|---|
+| `linux-core` | The default package with `test_package`, in Release |
+| `linux-sdl3`, `windows-sdl3` | GLFW, SDL3, every renderer of the system, all other libraries and the examples. Win32 too on Windows. |
+| `linux-sdl2`, `windows-sdl2` | SDL2 with its examples. Without Vulkan on Windows. |
+
+The tests need no window or GPU, so the backends and the examples are only compiled there.
+
 ## Conan package
 
 Create the package in the local Conan cache, with the options that the project needs. This also runs the tests and the
