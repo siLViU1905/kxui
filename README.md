@@ -86,7 +86,7 @@ Every library is a component. A project turns on the ones it uses and links them
 
 ```python
 def requirements(self):
-    self.requires("kxui/0.1.0", options={"glfw": True, "vulkan": True})
+    self.requires("kxui/0.2.0", options={"glfw": True, "vulkan": True})
 ```
 
 ```cmake

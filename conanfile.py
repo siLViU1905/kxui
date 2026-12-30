@@ -8,7 +8,7 @@ from conan.tools.files import copy
 
 class Kxui(ConanFile):
     name = "kxui"
-    version = "0.1.0"
+    version = "0.2.0"
     license = "MIT"
     description = "Retained-mode GUI library in C++23 with GLFW, SDL, Vulkan, OpenGL and Direct3D backends"
     topics = ("gui", "ui", "vulkan", "opengl", "direct3d", "glfw", "sdl")
