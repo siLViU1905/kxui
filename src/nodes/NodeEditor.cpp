@@ -1,0 +1,1010 @@
+#include "kxui/nodes/NodeEditor.h"
+
+#include <algorithm>
+#include <cmath>
+#include <iterator>
+#include <limits>
+#include <ranges>
+
+#include "NodeFrame.h"
+#include "kxui/Context.h"
+
+namespace kxui
+{
+    namespace details
+    {
+        constexpr float  kEditorHeight{400.f};
+        constexpr float  kEditorWidth{600.f};
+        constexpr float  kZoomStep{1.1f};
+        constexpr float  kPanStep{40.f};
+        constexpr float  kPinReach{12.f};
+        constexpr float  kLinkReach{6.f};
+        constexpr float  kLinkWidth{2.5f};
+        constexpr float  kDragDistance{3.f};
+        constexpr float  kViewMargin{32.f};
+        constexpr size_t kCurveSamples{32};
+
+        NodeFrame& to_node_frame(const std::unique_ptr<Widget>& widget)
+        {
+            return static_cast<NodeFrame&>(*widget);
+        }
+
+        Rect make_area(Vec2 a, Vec2 b)
+        {
+            return {std::min(a.x, b.x), std::min(a.y, b.y), std::abs(a.x - b.x), std::abs(a.y - b.y)};
+        }
+
+        bool overlaps(const Rect& a, const Rect& b)
+        {
+            return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+        }
+
+        float get_link_distance(Vec2 point, Vec2 from, Vec2 to)
+        {
+            const Vec2  delta{to - from};
+            const Vec2  offset{point - from};
+            const float squared{delta.x * delta.x + delta.y * delta.y};
+            const float progress{squared > 0.f ? std::clamp((offset.x * delta.x + offset.y * delta.y) / squared, 0.f, 1.f) : 0.f};
+            const Vec2  rest{offset - delta * progress};
+            return std::hypot(rest.x, rest.y);
+        }
+
+        void toggle_id(std::set<uint64_t>& ids, uint64_t id)
+        {
+            if (!ids.erase(id))
+                ids.insert(id);
+        }
+
+        // Copies the handler first, because it may replace itself.
+        template<typename Handler, typename... Args>
+        void call_handler(const Handler& handler, const Args&... args)
+        {
+            if (const auto copy{handler})
+                copy(args...);
+        }
+    }
+
+    NodeEditor::NodeEditor() : mZoom(1.f),
+                               mHeight(details::kEditorHeight),
+                               mFramePending(false),
+                               mGesture(Gesture::None),
+                               mGestureMoved(false),
+                               mLinkPin(0)
+    {
+        SetOnContextMenu([this](Vec2 position) { OpenMenu(position); });
+    }
+
+    std::span<const std::unique_ptr<Widget>> NodeEditor::GetChildren() const
+    {
+        return mFrames;
+    }
+
+    ContentTransform NodeEditor::GetContentTransform() const
+    {
+        return {GetBounds().Position() + mPan, mZoom};
+    }
+
+    CursorShape NodeEditor::GetCursorShape() const
+    {
+        return mHoveredPin || mGesture == Gesture::DragLink ? CursorShape::Hand : CursorShape::Arrow;
+    }
+
+    Widget* NodeEditor::HitTest(Vec2 position)
+    {
+        auto* const hit{Control::HitTest(position)};
+        if (!hit || hit == this)
+            return hit;
+
+        // Nodes and pins hide the content of the nodes behind them.
+        const Vec2 canvas{GetContentTransform().ToInner(position)};
+        const auto* frame{FindFrameAt(canvas)};
+        for (const Widget* widget{hit}; widget; widget = widget->GetParent())
+            if (widget == frame)
+                return FindPinAt(canvas) ? this : hit;
+        return this;
+    }
+
+    bool NodeEditor::AddNode(GraphNode node, std::unique_ptr<Widget> content)
+    {
+        std::set<uint64_t> pins;
+        for (const auto* group : {&node.inputs, &node.outputs})
+            for (const auto& pin : *group)
+                if (mPins.contains(pin.id) || !pins.insert(pin.id).second)
+                    return false;
+        if (FindFrame(node.id))
+            return false;
+
+        auto frame{
+            std::make_unique<details::NodeFrame>(std::move(node), std::move(content), [this](uint64_t pin) { return GetPinState(pin); })
+        };
+        for (const auto pin : pins)
+            mPins[pin] = frame.get();
+        Adopt(*frame);
+        mFrames.push_back(std::move(frame));
+        return true;
+    }
+
+    void NodeEditor::RemoveNode(uint64_t id)
+    {
+        const auto found{
+            std::ranges::find(mFrames, id, [](const auto& frame) { return details::to_node_frame(frame).GetNode().id; })
+        };
+        if (found == mFrames.end())
+            return;
+
+        const auto* frame{&details::to_node_frame(*found)};
+        std::vector<uint64_t> links;
+        for (const auto& link : mLinks)
+            if (mPins.at(link.from) == frame || mPins.at(link.to) == frame)
+                links.push_back(link.id);
+        for (const auto link : links)
+            RemoveLink(link);
+
+        if (mGesture == Gesture::DragLink && mPins.at(mLinkPin) == frame)
+            mGesture = Gesture::None;
+        if (mHoveredPin && mPins.at(*mHoveredPin) == frame)
+            mHoveredPin.reset();
+        std::erase_if(mPins, [frame](const auto& pin) { return pin.second == frame; });
+        mSelection.nodes.erase(id);
+
+        auto removed{std::move(*found)};
+        mFrames.erase(found);
+        Retire(std::move(removed));
+        InvalidateLayout();
+    }
+
+    const GraphNode* NodeEditor::FindNode(uint64_t id) const
+    {
+        const auto* frame{FindFrame(id)};
+        return frame ? &frame->GetNode() : nullptr;
+    }
+
+    std::vector<GraphNode> NodeEditor::GetNodes() const
+    {
+        std::vector<GraphNode> nodes;
+        nodes.reserve(mFrames.size());
+        for (const auto& frame : mFrames)
+            nodes.push_back(details::to_node_frame(frame).GetNode());
+        return nodes;
+    }
+
+    void NodeEditor::SetNodePosition(uint64_t id, Vec2 position)
+    {
+        if (auto* frame{FindFrame(id)})
+            frame->SetPosition(position);
+    }
+
+    std::optional<uint64_t> NodeEditor::AddLink(GraphLink link)
+    {
+        if (!CanLink(link.from, link.to))
+            return std::nullopt;
+        if (!IsOutput(link.from))
+            std::swap(link.from, link.to);
+        if (link.id != 0 && std::ranges::contains(mLinks, link.id, &GraphLink::id))
+            return std::nullopt;
+
+        Insert(link);
+        return link.id;
+    }
+
+    std::vector<GraphLink> NodeEditor::Insert(GraphLink& link)
+    {
+        std::vector<GraphLink> replaced;
+        const auto existing{
+            std::ranges::find_if(mLinks, [&link](const GraphLink& other) { return other.from == link.from && other.to == link.to; })
+        };
+        if (existing != mLinks.end())
+        {
+            link = *existing;
+            return replaced;
+        }
+
+        for (const auto pin : {link.from, link.to})
+            while (IsFull(pin))
+            {
+                const auto oldest{*std::ranges::find_if(mLinks, [pin](const GraphLink& other) { return other.from == pin || other.to == pin; })};
+                replaced.push_back(oldest);
+                RemoveLink(oldest.id);
+            }
+
+        if (link.id == 0)
+        {
+            // The replaced ids are not used again right away, so that the handlers can tell both apart.
+            for (const auto* links : {&mLinks, &replaced})
+                for (const auto& other : *links)
+                    link.id = std::max(link.id, other.id);
+            ++link.id;
+        }
+        mLinks.push_back(link);
+        InvalidatePaint();
+        return replaced;
+    }
+
+    void NodeEditor::RemoveLink(uint64_t id)
+    {
+        std::erase_if(mLinks, [id](const GraphLink& link) { return link.id == id; });
+        mSelection.links.erase(id);
+        if (mHoveredLink == id)
+            mHoveredLink.reset();
+        if (mTakenLink == id)
+            mTakenLink.reset();
+        InvalidatePaint();
+    }
+
+    std::span<const GraphLink> NodeEditor::GetLinks() const
+    {
+        return mLinks;
+    }
+
+    bool NodeEditor::CanLink(uint64_t first, uint64_t second) const
+    {
+        const auto* output{FindPin(first)};
+        const auto* input{FindPin(second)};
+        if (!output || !input || IsOutput(first) == IsOutput(second) || mPins.at(first) == mPins.at(second))
+            return false;
+        if (!IsOutput(first))
+            std::swap(output, input);
+
+        const bool fits{output->type == input->type || output->type.empty() || input->type.empty()};
+        return fits && (!mLinkRule || mLinkRule(*output, *input));
+    }
+
+    void NodeEditor::SetLinkRule(std::function<bool(const GraphPin& output, const GraphPin& input)> rule)
+    {
+        mLinkRule = std::move(rule);
+    }
+
+    void NodeEditor::Clear()
+    {
+        mGesture = Gesture::None;
+        mTakenLink.reset();
+        mHoveredPin.reset();
+        mHoveredLink.reset();
+        mSelection = {};
+        mLinks.clear();
+        mPins.clear();
+        for (auto& frame : std::exchange(mFrames, {}))
+            Retire(std::move(frame));
+        InvalidateLayout();
+    }
+
+    const GraphSelection& NodeEditor::GetSelection() const
+    {
+        return mSelection;
+    }
+
+    void NodeEditor::SetSelection(GraphSelection selection)
+    {
+        std::erase_if(selection.nodes, [this](uint64_t id) { return !FindFrame(id); });
+        std::erase_if(selection.links, [this](uint64_t id) { return !std::ranges::contains(mLinks, id, &GraphLink::id); });
+        mSelection = std::move(selection);
+        for (const auto& child : mFrames)
+        {
+            auto& frame{details::to_node_frame(child)};
+            frame.SetSelected(mSelection.nodes.contains(frame.GetNode().id));
+        }
+        InvalidatePaint();
+    }
+
+    void NodeEditor::Select(GraphSelection selection)
+    {
+        const auto previous{mSelection};
+        SetSelection(std::move(selection));
+        if (mSelection != previous)
+            details::call_handler(mOnSelectionChange);
+    }
+
+    void NodeEditor::SelectAll()
+    {
+        GraphSelection selection;
+        for (const auto& frame : mFrames)
+            selection.nodes.insert(details::to_node_frame(frame).GetNode().id);
+        Select(std::move(selection));
+    }
+
+    void NodeEditor::DeleteSelection()
+    {
+        CancelGesture();
+        const auto selection{mSelection};
+        if (selection == GraphSelection{})
+            return;
+
+        std::vector<GraphLink> links;
+        for (const auto& link : mLinks)
+            if (selection.links.contains(link.id) || selection.nodes.contains(mPins.at(link.from)->GetNode().id) ||
+                selection.nodes.contains(mPins.at(link.to)->GetNode().id))
+                links.push_back(link);
+
+        for (const auto& link : links)
+            RemoveLink(link.id);
+        for (const auto id : selection.nodes)
+            RemoveNode(id);
+
+        // After everything is gone, because the handlers can change the graph as well.
+        for (const auto& link : links)
+            details::call_handler(mOnUnlink, link);
+        for (const auto id : selection.nodes)
+            details::call_handler(mOnNodeRemoved, id);
+        details::call_handler(mOnSelectionChange);
+    }
+
+    float NodeEditor::GetZoom() const
+    {
+        return mZoom;
+    }
+
+    void NodeEditor::SetZoom(float zoom)
+    {
+        ZoomAt(GetBounds().Position() + GetBounds().Size() * 0.5f, zoom);
+    }
+
+    void NodeEditor::ZoomAt(Vec2 position, float zoom)
+    {
+        const Vec2 canvas{GetContentTransform().ToInner(position)};
+        mZoom = std::clamp(zoom, kMinZoom, kMaxZoom);
+        mPan = position - GetBounds().Position() - canvas * mZoom;
+        InvalidatePaint();
+    }
+
+    void NodeEditor::CenterOn(Vec2 position)
+    {
+        mPan = GetBounds().Size() * 0.5f - position * mZoom;
+        InvalidatePaint();
+    }
+
+    void NodeEditor::FrameNodes()
+    {
+        mFramePending = true;
+        InvalidateLayout();
+    }
+
+    void NodeEditor::ShowAllNodes()
+    {
+        const Vec2 view{GetBounds().Size()};
+        if (mFrames.empty() || view.x <= 0.f || view.y <= 0.f)
+            return;
+
+        mFramePending = false;
+        constexpr float kLimit{std::numeric_limits<float>::max()};
+        Vec2            min{kLimit, kLimit};
+        Vec2            max{-kLimit, -kLimit};
+        for (const auto& frame : mFrames)
+        {
+            const auto& bounds{frame->GetBounds()};
+            min = {std::min(min.x, bounds.x), std::min(min.y, bounds.y)};
+            max = {std::max(max.x, bounds.x + bounds.width), std::max(max.y, bounds.y + bounds.height)};
+        }
+
+        const Vec2  size{max - min};
+        const float fitting{
+            std::min((view.x - 2.f * details::kViewMargin) / size.x, (view.y - 2.f * details::kViewMargin) / size.y)
+        };
+        mZoom = std::clamp(fitting, kMinZoom, 1.f);
+        CenterOn(min + size * 0.5f);
+    }
+
+    Vec2 NodeEditor::ToCanvas(Vec2 windowPosition) const
+    {
+        return GetContentTransform().ToInner(FromWindow(windowPosition));
+    }
+
+    void NodeEditor::SetHeight(float height)
+    {
+        mHeight = height;
+        InvalidateLayout();
+    }
+
+    void NodeEditor::SetOnLink(OnLink onLink)
+    {
+        mOnLink = std::move(onLink);
+    }
+
+    void NodeEditor::SetOnUnlink(OnLink onUnlink)
+    {
+        mOnUnlink = std::move(onUnlink);
+    }
+
+    void NodeEditor::SetOnNodeRemoved(OnNode onNodeRemoved)
+    {
+        mOnNodeRemoved = std::move(onNodeRemoved);
+    }
+
+    void NodeEditor::SetOnNodeMoved(OnNode onNodeMoved)
+    {
+        mOnNodeMoved = std::move(onNodeMoved);
+    }
+
+    void NodeEditor::SetOnSelectionChange(std::function<void()> onSelectionChange)
+    {
+        mOnSelectionChange = std::move(onSelectionChange);
+    }
+
+    void NodeEditor::SetOnNodeMenu(OnNodeMenu onNodeMenu)
+    {
+        mOnNodeMenu = std::move(onNodeMenu);
+    }
+
+    void NodeEditor::SetOnCanvasMenu(OnCanvasMenu onCanvasMenu)
+    {
+        mOnCanvasMenu = std::move(onCanvasMenu);
+    }
+
+    void NodeEditor::SetOnLinkDropped(OnNodeMenu onLinkDropped)
+    {
+        mOnLinkDropped = std::move(onLinkDropped);
+    }
+
+    Vec2 NodeEditor::MeasureContent(const LayoutContext& layout, float maxWidth)
+    {
+        for (const auto& frame : mFrames)
+            frame->Measure(layout, std::numeric_limits<float>::max());
+        return {std::min(maxWidth, details::kEditorWidth), mHeight};
+    }
+
+    void NodeEditor::ArrangeContent(const Rect& bounds)
+    {
+        for (const auto& child : mFrames)
+        {
+            const Vec2 position{details::to_node_frame(child).GetNode().position};
+            const Vec2 size{child->GetDesiredSize()};
+            child->Arrange({position.x, position.y, size.x, size.y});
+        }
+        if (mFramePending)
+            ShowAllNodes();
+    }
+
+    Rect NodeEditor::GetVisibleArea() const
+    {
+        const auto& bounds{GetBounds()};
+        const auto  transform{GetContentTransform()};
+        const Vec2  position{transform.ToInner(bounds.Position())};
+        return {position.x, position.y, bounds.width / mZoom, bounds.height / mZoom};
+    }
+
+    void NodeEditor::PaintContent(Painter& painter) const
+    {
+        const auto& theme{painter.GetTheme()};
+        const auto  transform{GetContentTransform()};
+        const Rect  visible{GetVisibleArea()};
+
+        PaintFocusRing(painter, GetBounds(), 0.f);
+        painter.PushClip(GetBounds());
+        painter.FillRect(GetBounds(), theme.field);
+        PaintGrid(painter);
+
+        painter.PushLayer(transform.offset, 1.f, transform.scale);
+        PaintLinks(painter);
+        for (const auto& frame : mFrames)
+            // The pins reach over the edges.
+            if (details::overlaps(frame->GetBounds().Inset(Edges::all(-details::kPinReach)), visible))
+                frame->Paint(painter);
+
+        if (mGesture == Gesture::DragLink && FindPin(mLinkPin))
+        {
+            const auto* pin{FindPin(mLinkPin)};
+            const bool  output{IsOutput(mLinkPin)};
+            const Vec2  start{GetPinPosition(mLinkPin)};
+            const Vec2  end{mHoveredPin && CanLink(mLinkPin, *mHoveredPin) ? GetPinPosition(*mHoveredPin) : mPointer};
+            const auto  curve{output ? get_curve(start, end) : get_curve(end, start)};
+            painter.DrawBezier(curve[0], curve[1], curve[2], curve[3], details::kLinkWidth, pin->color.value_or(theme.accent));
+        }
+        painter.PopLayer();
+
+        if (mGesture == Gesture::SelectArea && mGestureMoved)
+        {
+            const Rect area{details::make_area(transform.ToOuter(mGestureStart), transform.ToOuter(mPointer))};
+            auto       fill{theme.accent};
+            fill.a = 40;
+            painter.FillRect(area, fill);
+            const std::array<Vec2, 4> outline{{
+                area.Position(), {area.x + area.width, area.y}, area.Position() + area.Size(), {area.x, area.y + area.height}
+            }};
+            painter.DrawPolyline(outline, 1.f, theme.accent, true);
+        }
+        painter.PopClip();
+    }
+
+    void NodeEditor::PaintGrid(Painter& painter) const
+    {
+        constexpr float kSpacing{24.f};
+        constexpr float kMinSpacing{14.f};
+        constexpr int   kMajor{4};
+
+        const auto& bounds{GetBounds()};
+        const auto  transform{GetContentTransform()};
+        const Rect  visible{GetVisibleArea()};
+        float       spacing{kSpacing};
+        while (spacing * mZoom < kMinSpacing)
+            spacing *= static_cast<float>(kMajor);
+
+        const auto getColor{[&painter](int line)
+        {
+            auto color{painter.GetTheme().fieldBorder};
+            color.a = line % kMajor == 0 ? 110 : 45;
+            return color;
+        }};
+        // Calls paint with the position on the screen and the color of every line that starts in a range of the canvas.
+        const auto forEachLine{[&](float start, float length, float offset, const auto& paint)
+        {
+            for (int line{static_cast<int>(std::ceil(start / spacing))}; static_cast<float>(line) * spacing < start + length; ++line)
+                paint(offset + static_cast<float>(line) * spacing * mZoom, getColor(line));
+        }};
+        forEachLine(visible.x, visible.width, transform.offset.x, [&](float x, Color color)
+        {
+            painter.FillRect({x, bounds.y, 1.f, bounds.height}, color);
+        });
+        forEachLine(visible.y, visible.height, transform.offset.y, [&](float y, Color color)
+        {
+            painter.FillRect({bounds.x, y, bounds.width, 1.f}, color);
+        });
+    }
+
+    void NodeEditor::PaintLinks(Painter& painter) const
+    {
+        constexpr float kOutline{2.f};
+
+        const auto& theme{painter.GetTheme()};
+        for (const auto& link : mLinks)
+        {
+            if (mGesture == Gesture::DragLink && mTakenLink == link.id)
+                continue;
+
+            const auto  curve{get_curve(GetPinPosition(link.from), GetPinPosition(link.to))};
+            const Color color{FindPin(link.from)->color.value_or(theme.accent)};
+            const bool  selected{mSelection.links.contains(link.id)};
+            if (selected || mHoveredLink == link.id)
+            {
+                auto outline{selected ? theme.text : color};
+                outline.a = selected ? 255 : 90;
+                painter.DrawBezier(curve[0], curve[1], curve[2], curve[3], details::kLinkWidth + 2.f * kOutline, outline);
+            }
+            painter.DrawBezier(curve[0], curve[1], curve[2], curve[3], details::kLinkWidth, color);
+        }
+    }
+
+    std::array<Vec2, 4> NodeEditor::get_curve(Vec2 from, Vec2 to)
+    {
+        constexpr float kMinReach{30.f};
+        constexpr float kMaxReach{160.f};
+
+        // Leaves the output to the right and arrives at the input from the left, even when the input is further left.
+        const float distance{std::hypot(to.x - from.x, to.y - from.y)};
+        const float reach{std::clamp(distance / 2.f, std::min(kMinReach, distance / 2.f), kMaxReach)};
+        return {from, from + Vec2{reach, 0.f}, to - Vec2{reach, 0.f}, to};
+    }
+
+    details::NodeFrame* NodeEditor::FindFrame(uint64_t id) const
+    {
+        const auto found{
+            std::ranges::find(mFrames, id, [](const auto& frame) { return details::to_node_frame(frame).GetNode().id; })
+        };
+        return found != mFrames.end() ? &details::to_node_frame(*found) : nullptr;
+    }
+
+    details::NodeFrame* NodeEditor::FindFrameAt(Vec2 position) const
+    {
+        for (const auto& frame : mFrames | std::views::reverse)
+            if (frame->GetBounds().Contains(position))
+                return &details::to_node_frame(frame);
+        return nullptr;
+    }
+
+    std::optional<uint64_t> NodeEditor::FindPinAt(Vec2 position) const
+    {
+        // Pins stay easy to hit when they are small on the screen, but do not cover the text when they are large.
+        const float reach{details::kPinReach / std::min(1.f, mZoom)};
+        for (const auto& child : mFrames | std::views::reverse)
+        {
+            const auto& frame{details::to_node_frame(child)};
+            if (const auto pin{frame.FindPinAt(position, reach)})
+                return pin;
+            if (frame.GetBounds().Contains(position))
+                return std::nullopt;
+        }
+        return std::nullopt;
+    }
+
+    std::optional<uint64_t> NodeEditor::FindLinkAt(Vec2 position) const
+    {
+        const float reach{details::kLinkReach / mZoom};
+        for (const auto& link : mLinks | std::views::reverse)
+        {
+            const auto curve{get_curve(GetPinPosition(link.from), GetPinPosition(link.to))};
+            Vec2       previous{curve[0]};
+            for (size_t i{1}; i <= details::kCurveSamples; ++i)
+            {
+                const float progress{static_cast<float>(i) / static_cast<float>(details::kCurveSamples)};
+                const Vec2  next{bezier_point(curve[0], curve[1], curve[2], curve[3], progress)};
+                if (details::get_link_distance(position, previous, next) <= reach)
+                    return link.id;
+                previous = next;
+            }
+        }
+        return std::nullopt;
+    }
+
+    const GraphPin* NodeEditor::FindPin(uint64_t id) const
+    {
+        const auto found{mPins.find(id)};
+        return found != mPins.end() ? found->second->FindPin(id) : nullptr;
+    }
+
+    bool NodeEditor::IsOutput(uint64_t pin) const
+    {
+        return mPins.at(pin)->IsOutput(pin);
+    }
+
+    Vec2 NodeEditor::GetPinPosition(uint64_t pin) const
+    {
+        return mPins.at(pin)->GetPinPosition(pin);
+    }
+
+    size_t NodeEditor::CountLinks(uint64_t pin) const
+    {
+        return static_cast<size_t>(std::ranges::count_if(mLinks, [pin](const GraphLink& link) { return link.from == pin || link.to == pin; }));
+    }
+
+    bool NodeEditor::IsFull(uint64_t pin) const
+    {
+        const size_t limit{FindPin(pin)->maxLinks};
+        if (limit == 0 && IsOutput(pin))
+            return false;
+        return CountLinks(pin) >= std::max<size_t>(1, limit);
+    }
+
+    details::PinState NodeEditor::GetPinState(uint64_t pin) const
+    {
+        details::PinState state;
+        state.linked = std::ranges::any_of(mLinks, [this, pin](const GraphLink& link)
+        {
+            const bool taken{mGesture == Gesture::DragLink && mTakenLink == link.id};
+            return !taken && (link.from == pin || link.to == pin);
+        });
+        if (mGesture == Gesture::DragLink)
+        {
+            state.dimmed = pin != mLinkPin && !CanLink(mLinkPin, pin);
+            state.highlighted = pin == mLinkPin || (mHoveredPin == pin && !state.dimmed);
+        }
+        else
+            state.highlighted = mHoveredPin == pin;
+        return state;
+    }
+
+    void NodeEditor::BringToFront(const Widget& frame)
+    {
+        const auto found{std::ranges::find(mFrames, &frame, &std::unique_ptr<Widget>::get)};
+        std::rotate(found, found + 1, mFrames.end());
+        InvalidatePaint();
+    }
+
+    void NodeEditor::HandleInteractionChanged()
+    {
+        Control::HandleInteractionChanged();
+        if (mGesture != Gesture::None && !IsPressed())
+            CancelGesture();
+        if (!IsHovered() && mGesture == Gesture::None)
+        {
+            mHoveredPin.reset();
+            mHoveredLink.reset();
+        }
+    }
+
+    void NodeEditor::HandlePress(Vec2 position, int clickCount)
+    {
+        const auto modifiers{GetContext()->GetPressModifiers()};
+        const bool extend{modifiers.shift || modifiers.shortcut};
+        const Vec2 canvas{GetContentTransform().ToInner(position)};
+        mPointer = canvas;
+        mGestureStart = canvas;
+        mGestureMoved = false;
+        mPressedNode.reset();
+        mStartSelection = mSelection;
+
+        if (const auto pin{FindPinAt(canvas)})
+        {
+            StartLink(*pin);
+            return;
+        }
+
+        auto selection{extend ? mSelection : GraphSelection{}};
+        if (auto* frame{FindFrameAt(canvas)})
+        {
+            const auto id{frame->GetNode().id};
+            BringToFront(*frame);
+            if (extend)
+                details::toggle_id(selection.nodes, id);
+            else if (mSelection.nodes.contains(id))
+            {
+                // Keeps the others selected, because they may be about to move together.
+                selection = mSelection;
+                mPressedNode = id;
+            }
+            else
+                selection.nodes.insert(id);
+            if (selection.nodes.contains(id))
+                StartMoving(canvas);
+            Select(std::move(selection));
+        }
+        else if (const auto link{FindLinkAt(canvas)})
+        {
+            if (extend)
+                details::toggle_id(selection.links, *link);
+            else
+                selection.links.insert(*link);
+            Select(std::move(selection));
+        }
+        else
+        {
+            mGesture = Gesture::SelectArea;
+            SetSelection(std::move(selection));
+        }
+    }
+
+    void NodeEditor::StartMoving(Vec2 position)
+    {
+        mGesture = Gesture::MoveNodes;
+        mGestureStart = position;
+    }
+
+    void NodeEditor::StartLink(uint64_t pin)
+    {
+        mGesture = Gesture::DragLink;
+        mLinkPin = pin;
+        mTakenLink.reset();
+        mHoveredLink.reset();
+        if (!IsOutput(pin) && IsFull(pin))
+        {
+            const auto newest{std::ranges::find_last(mLinks, pin, &GraphLink::to).begin()};
+            mTakenLink = newest->id;
+            mLinkPin = newest->from;
+        }
+        InvalidatePaint();
+    }
+
+    void NodeEditor::HandleDrag(Vec2 position)
+    {
+        if (mGesture == Gesture::None)
+            return;
+
+        mPointer = GetContentTransform().ToInner(position);
+        const Vec2 moved{mPointer - mGestureStart};
+        if (!mGestureMoved)
+        {
+            if (std::hypot(moved.x, moved.y) * mZoom < details::kDragDistance)
+                return;
+            mGestureMoved = true;
+            mStartPositions.clear();
+            if (mGesture == Gesture::MoveNodes)
+                for (const auto id : mSelection.nodes)
+                    mStartPositions.emplace_back(id, FindNode(id)->position);
+        }
+
+        switch (mGesture)
+        {
+            case Gesture::MoveNodes:
+                for (const auto& [id, start] : mStartPositions)
+                    SetNodePosition(id, {std::round(start.x + moved.x), std::round(start.y + moved.y)});
+                break;
+            case Gesture::DragLink:
+                mHoveredPin = FindPinAt(mPointer);
+                break;
+            case Gesture::SelectArea:
+                UpdateArea();
+                break;
+            case Gesture::None:
+                break;
+        }
+        InvalidatePaint();
+    }
+
+    void NodeEditor::UpdateArea()
+    {
+        const auto modifiers{GetContext()->GetPressModifiers()};
+        const Rect area{details::make_area(mGestureStart, mPointer)};
+        auto       selection{modifiers.shift || modifiers.shortcut ? mStartSelection : GraphSelection{}};
+        for (const auto& child : mFrames)
+            if (details::overlaps(child->GetBounds(), area))
+                selection.nodes.insert(details::to_node_frame(child).GetNode().id);
+        SetSelection(std::move(selection));
+    }
+
+    void NodeEditor::HandleRelease(Vec2 position)
+    {
+        HandleDrag(position);
+        InvalidatePaint();
+        // The handlers can open a popup, which must not cancel what is already done.
+        switch (std::exchange(mGesture, Gesture::None))
+        {
+            case Gesture::MoveNodes:
+                if (mGestureMoved)
+                    for (const auto& [id, start] : std::exchange(mStartPositions, {}))
+                        details::call_handler(mOnNodeMoved, id);
+                else if (mPressedNode)
+                    Select({.nodes = {*mPressedNode}});
+                break;
+            case Gesture::DragLink:
+                FinishLink(GetContext()->GetMousePosition().value_or(Vec2{}));
+                break;
+            case Gesture::SelectArea:
+                if (mSelection != mStartSelection)
+                    details::call_handler(mOnSelectionChange);
+                break;
+            case Gesture::None:
+                break;
+        }
+    }
+
+    void NodeEditor::FinishLink(Vec2 windowPosition)
+    {
+        const auto taken{std::ranges::find(mLinks, std::exchange(mTakenLink, {}).value_or(0), &GraphLink::id)};
+        const auto removed{taken != mLinks.end() ? std::optional{*taken} : std::nullopt};
+        const auto pin{mLinkPin};
+        if (!mGestureMoved)
+            return;
+
+        if (mHoveredPin && CanLink(pin, *mHoveredPin))
+        {
+            GraphLink link{.from = pin, .to = *mHoveredPin};
+            if (!IsOutput(pin))
+                std::swap(link.from, link.to);
+            // Back where it came from.
+            if (removed && removed->to == link.to)
+                return;
+
+            if (removed)
+                RemoveLink(removed->id);
+            const auto count{mLinks.size()};
+            const auto replaced{Insert(link)};
+            const bool added{!replaced.empty() || mLinks.size() > count};
+            if (removed)
+                details::call_handler(mOnUnlink, *removed);
+            for (const auto& other : replaced)
+                details::call_handler(mOnUnlink, other);
+            if (added)
+                details::call_handler(mOnLink, link);
+            return;
+        }
+
+        if (removed)
+        {
+            RemoveLink(removed->id);
+            details::call_handler(mOnUnlink, *removed);
+        }
+        else if (!mHoveredPin && !FindFrameAt(mPointer) && GetBounds().Contains(FromWindow(windowPosition)))
+            details::call_handler(mOnLinkDropped, pin, windowPosition);
+    }
+
+    void NodeEditor::CancelGesture()
+    {
+        switch (std::exchange(mGesture, Gesture::None))
+        {
+            case Gesture::MoveNodes:
+                for (const auto& [id, start] : std::exchange(mStartPositions, {}))
+                    SetNodePosition(id, start);
+                break;
+            case Gesture::SelectArea:
+                SetSelection(mStartSelection);
+                break;
+            case Gesture::DragLink:
+                mTakenLink.reset();
+                break;
+            case Gesture::None:
+                break;
+        }
+        InvalidatePaint();
+    }
+
+    bool NodeEditor::HandlesDragging() const
+    {
+        return true;
+    }
+
+    bool NodeEditor::HandlesPanning() const
+    {
+        return true;
+    }
+
+    void NodeEditor::HandlePan(Vec2 delta)
+    {
+        mPan = mPan + delta;
+        InvalidatePaint();
+    }
+
+    void NodeEditor::HandleDescendantPress(const Widget& target)
+    {
+        const auto* frame{&target};
+        while (frame->GetParent() != this)
+            frame = frame->GetParent();
+
+        BringToFront(*frame);
+        const auto id{static_cast<const details::NodeFrame*>(frame)->GetNode().id};
+        if (!mSelection.nodes.contains(id))
+            Select({.nodes = {id}});
+    }
+
+    void NodeEditor::OpenMenu(Vec2 windowPosition)
+    {
+        const auto* frame{FindFrameAt(ToCanvas(windowPosition))};
+        if (!frame)
+        {
+            details::call_handler(mOnCanvasMenu, windowPosition);
+            return;
+        }
+
+        const auto id{frame->GetNode().id};
+        BringToFront(*frame);
+        if (!mSelection.nodes.contains(id))
+            Select({.nodes = {id}});
+        details::call_handler(mOnNodeMenu, id, windowPosition);
+    }
+
+    void NodeEditor::HandleHover(Vec2 position)
+    {
+        const Vec2 canvas{GetContentTransform().ToInner(position)};
+        const auto pin{FindPinAt(canvas)};
+        const auto link{pin || FindFrameAt(canvas) ? std::nullopt : FindLinkAt(canvas)};
+        if (pin == mHoveredPin && link == mHoveredLink)
+            return;
+
+        mHoveredPin = pin;
+        mHoveredLink = link;
+        InvalidatePaint();
+    }
+
+    bool NodeEditor::HandleKey(const KeyPressed& event)
+    {
+        switch (event.key)
+        {
+            case Key::Escape:
+                if (mGesture == Gesture::None)
+                    return false;
+                CancelGesture();
+                return true;
+            case Key::Delete:
+            case Key::Backspace:
+                DeleteSelection();
+                return true;
+            case Key::A:
+                if (!event.shortcut)
+                    return false;
+                SelectAll();
+                return true;
+            case Key::Home:
+                FrameNodes();
+                return true;
+            case Key::Left: HandlePan({details::kPanStep, 0.f}); return true;
+            case Key::Right: HandlePan({-details::kPanStep, 0.f}); return true;
+            case Key::Up: HandlePan({0.f, details::kPanStep}); return true;
+            case Key::Down: HandlePan({0.f, -details::kPanStep}); return true;
+            default:
+                return false;
+        }
+    }
+
+    bool NodeEditor::HandleScroll(Vec2 lines)
+    {
+        const auto pointer{GetContext()->GetMousePosition()};
+        if (lines.y != 0.f && pointer)
+            ZoomAt(FromWindow(*pointer), mZoom * std::pow(details::kZoomStep, lines.y));
+        if (lines.x != 0.f)
+            HandlePan({lines.x * details::kPanStep, 0.f});
+        return true;
+    }
+
+    void NodeEditor::Reveal(const Rect& area, const Transition& transition)
+    {
+        const auto shift{[](float start, float length, float viewStart, float viewLength)
+        {
+            constexpr float kMargin{details::kViewMargin};
+            if (start < viewStart + kMargin)
+                return viewStart + kMargin - start;
+            return std::min(0.f, std::max(viewStart + kMargin - start, viewStart + viewLength - kMargin - start - length));
+        }};
+        const auto& bounds{GetBounds()};
+        const Vec2  delta{
+            shift(area.x, area.width, bounds.x, bounds.width), shift(area.y, area.height, bounds.y, bounds.height)
+        };
+        if (delta != Vec2{})
+            HandlePan(delta);
+    }
+}

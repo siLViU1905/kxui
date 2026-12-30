@@ -12,6 +12,12 @@ if(KXUI_BUILD_GIZMO)
     target_compile_definitions(kxui_demo_ui PRIVATE KXUI_DEMO_GIZMO)
 endif()
 
+if(KXUI_BUILD_NODES)
+    target_sources(kxui_demo_ui PRIVATE src/DemoNodesPage.cpp)
+    target_link_libraries(kxui_demo_ui PRIVATE kxui::nodes)
+    target_compile_definitions(kxui_demo_ui PRIVATE KXUI_DEMO_NODES)
+endif()
+
 function(kxui_copy_demo_assets target)
     add_custom_command(TARGET ${target} POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_directory

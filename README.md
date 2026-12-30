@@ -6,6 +6,7 @@ its window, graphics device and main loop.
 | Target | Contents |
 |---|---|
 | `kxui::core` | Widgets, layout, animations, input, font atlas. No window or graphics library. |
+| `kxui::nodes` | `NodeEditor`, a canvas with nodes that the user links, moves and edits |
 | `kxui::glfw` | `GlfwPlatform` |
 | `kxui::sdl2`, `kxui::sdl3` | `Sdl2Platform` for SDL 2.26 or newer, `Sdl3Platform` |
 | `kxui::vulkan` | `VulkanRenderer`, for a render pass or dynamic rendering |
@@ -93,6 +94,7 @@ target_link_libraries(app PRIVATE kxui::core kxui::glfw kxui::vulkan)
 |---|---|---|
 | `glfw`, `vulkan`, `opengl`, `gizmo` | `True`, `False` | `True` |
 | `sdl` | `none`, `2`, `3` | `none` |
+| `nodes` | `True`, `False` | `True` |
 | `d3d11`, `d3d12`, only on Windows | `True`, `False` | `True` |
 
 Vulkan comes from the system and is not part of the package. The profile of the project needs `compiler.cppstd=23`.
@@ -171,6 +173,40 @@ kxui::grid({0.f, 1.f}).Spacing(8.f).Child(kxui::label("Name")).Child(kxui::text_
 // As many equal columns as fit, each at least 120 wide.
 kxui::tile_grid(120.f).Spacing(8.f);
 ```
+
+### Node editor
+
+`kxui::nodes` is a library of its own, so link it next to `kxui::core`. Nodes have pins on both sides and can hold any
+widgets below them. The application chooses the ids.
+
+```cpp
+#include <kxui/nodes/NodeEditorBuilder.h>
+
+kxui::NodeEditor* editor{};
+auto canvas{kxui::node_editor()
+    .Bind(editor)
+    .Grow()
+    .Node({.id = 1, .title = "Value", .outputs = {{.id = 10, .text = "Out", .type = "float"}}}, kxui::slider(0.f, 1.f))
+    .Node({.id = 2, .title = "Result", .position = {260.f, 0.f}, .inputs = {{.id = 20, .text = "In", .type = "float"}}})
+    .Link(10, 20)
+    .OnLink([&](const kxui::GraphLink& link) { graph.Connect(link.from, link.to); })
+    .OnUnlink([&](const kxui::GraphLink& link) { graph.Disconnect(link.from, link.to); })};
+```
+
+| Input | Effect |
+|---|---|
+| Drag from a pin | Makes a link, or takes it away from an input that already has one |
+| Drag a node, drag on the canvas | Moves the selected nodes, selects an area |
+| Shift or Ctrl and a click | Adds to the selection |
+| Wheel, middle button | Zooms, moves the canvas |
+| Delete, Ctrl+A, Home, arrow keys | Deletes, selects all nodes, shows all nodes, moves the canvas |
+
+- Only pins of the same type can be linked. An input takes one link and an output any number, unless `GraphPin::maxLinks`
+  says otherwise. `LinkRule` can refuse more, such as cycles.
+- The handlers only report what the user did, not calls such as `AddLink`. `GetNodes` and `GetLinks` return the graph for
+  saving.
+- `OnCanvasMenu`, `OnNodeMenu` and `OnLinkDropped` receive a position for `open_menu`. `ToCanvas` converts it into the
+  position of a new node.
 
 ### Drag and drop
 

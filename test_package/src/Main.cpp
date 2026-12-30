@@ -13,6 +13,9 @@
 #ifdef KXUI_TEST_SDL3
 #include <kxui/backends/Sdl3Platform.h>
 #endif
+#ifdef KXUI_TEST_NODES
+#include <kxui/nodes/NodeEditorBuilder.h>
+#endif
 #ifdef KXUI_TEST_VULKAN
 #include <kxui/backends/VulkanRenderer.h>
 #endif
@@ -68,6 +71,9 @@ int main()
 #endif
 #ifdef KXUI_TEST_SDL3
     passed &= expect_linked("sdl3", &kxui::Sdl3Platform::create);
+#endif
+#ifdef KXUI_TEST_NODES
+    passed &= kxui::node_editor().Node({.id = 1}).Build()->GetNodes().size() == 1;
 #endif
 #ifdef KXUI_TEST_VULKAN
     passed &= expect_error("vulkan", kxui::VulkanRenderer::create({}), kInvalid);

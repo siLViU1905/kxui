@@ -137,6 +137,9 @@ namespace demo
                 {"Docking", &DemoUi::BuildDockingPage}
             }},
             {"Behavior", {
+#ifdef KXUI_DEMO_NODES
+                {"Node editor", &DemoUi::BuildNodesPage},
+#endif
                 {"Drag and drop", &DemoUi::BuildDragDropPage},
 #ifdef KXUI_DEMO_GIZMO
                 {"Gizmos", &DemoUi::BuildGizmoPage},

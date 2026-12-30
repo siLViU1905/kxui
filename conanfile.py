@@ -20,6 +20,7 @@ class Kxui(ConanFile):
         "glfw": [True, False],
         # Conan cannot install both versions together, because they are the same package.
         "sdl": ["none", "2", "3"],
+        "nodes": [True, False],
         "vulkan": [True, False],
         "opengl": [True, False],
         "gizmo": [True, False],
@@ -31,6 +32,7 @@ class Kxui(ConanFile):
         "fPIC": True,
         "glfw": True,
         "sdl": "none",
+        "nodes": True,
         "vulkan": True,
         "opengl": True,
         "gizmo": True,
@@ -82,6 +84,7 @@ class Kxui(ConanFile):
         tc.cache_variables["KXUI_BUILD_GLFW"] = bool(self.options.glfw)
         tc.cache_variables["KXUI_BUILD_SDL2"] = self.options.sdl == "2"
         tc.cache_variables["KXUI_BUILD_SDL3"] = self.options.sdl == "3"
+        tc.cache_variables["KXUI_BUILD_NODES"] = bool(self.options.nodes)
         tc.cache_variables["KXUI_BUILD_VULKAN"] = bool(self.options.vulkan)
         tc.cache_variables["KXUI_BUILD_OPENGL"] = bool(self.options.opengl)
         tc.cache_variables["KXUI_BUILD_D3D11"] = bool(self.options.get_safe("d3d11"))
@@ -128,6 +131,8 @@ class Kxui(ConanFile):
             components["sdl2"] = ["core", "sdl::libsdl2"]
         elif self.options.sdl == "3":
             components["sdl3"] = ["core", "sdl::sdl3"]
+        if self.options.nodes:
+            components["nodes"] = ["core"]
         if self.options.vulkan:
             components["vulkan"] = ["core"]
         if self.options.opengl:

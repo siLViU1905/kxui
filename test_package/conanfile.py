@@ -17,7 +17,7 @@ class KxuiTest(ConanFile):
 
     def generate(self):
         options = self.dependencies["kxui"].options
-        backends = [name for name in ("glfw", "vulkan", "opengl", "d3d11", "d3d12") if options.get_safe(name)]
+        backends = [name for name in ("glfw", "nodes", "vulkan", "opengl", "d3d11", "d3d12") if options.get_safe(name)]
         if options.sdl != "none":
             backends.append(f"sdl{options.sdl}")
         if options.gizmo:

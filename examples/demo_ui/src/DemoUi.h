@@ -54,6 +54,9 @@ namespace demo
         std::unique_ptr<kxui::Widget> BuildThemePage();
         std::unique_ptr<kxui::Widget> BuildStatsPage();
 
+        // Defined in DemoNodesPage.cpp, which is only built together with the node editor library.
+        std::unique_ptr<kxui::Widget> BuildNodesPage();
+
         // Defined in DemoEditorPages.cpp.
         std::unique_ptr<kxui::Widget> BuildMenusPage();
         std::unique_ptr<kxui::Widget> BuildSectionsPage();

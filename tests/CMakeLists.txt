@@ -13,5 +13,10 @@ if(KXUI_BUILD_GIZMO)
     target_link_libraries(kxui_tests PRIVATE kxui::gizmo)
 endif()
 
+if(KXUI_BUILD_NODES)
+    target_sources(kxui_tests PRIVATE NodeEditorTest.cpp)
+    target_link_libraries(kxui_tests PRIVATE kxui::nodes)
+endif()
+
 include(GoogleTest)
 gtest_discover_tests(kxui_tests)
