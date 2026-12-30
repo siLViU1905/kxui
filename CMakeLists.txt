@@ -29,6 +29,8 @@ include(GNUInstallDirs)
 
 function(kxui_configure_target target)
     target_compile_features(${target} PUBLIC cxx_std_23)
+    # Private, because an application gets the logging of the library it links, not of its own configuration.
+    target_compile_definitions(${target} PRIVATE $<$<CONFIG:Debug>:KXUI_LOG_ENABLED>)
     if(MSVC)
         target_compile_options(${target} PRIVATE /W4 /wd4100 /permissive- /utf-8 /bigobj /EHs-c-)
         target_compile_definitions(${target} PRIVATE NOMINMAX _HAS_EXCEPTIONS=0)
@@ -52,6 +54,7 @@ add_library(kxui_core STATIC
         src/Hsv.cpp
         src/Input.cpp
         src/LayoutContext.cpp
+        src/Log.cpp
         src/Menu.cpp
         src/Painter.cpp
         src/TextEditor.cpp

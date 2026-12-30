@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <ranges>
 
+#include "../Log.h"
 #include "kxui/Context.h"
 
 namespace kxui
@@ -188,6 +189,7 @@ namespace kxui
             return;
 
         mVisible = visible;
+        KXUI_LOG(Debug, "widget", "{} is {}", details::describe_widget(this), visible ? "visible" : "hidden");
         if (!visible && mContext)
             mContext->ReleaseInteraction(*this);
         InvalidateLayout();
@@ -222,6 +224,7 @@ namespace kxui
             return;
 
         mEnabled = enabled;
+        KXUI_LOG(Debug, "widget", "{} is {}", details::describe_widget(this), enabled ? "enabled" : "disabled");
         if (!enabled && mContext)
             mContext->ReleaseInteraction(*this);
         InvalidatePaint();

@@ -12,6 +12,7 @@
 #include <SDL3/SDL.h>
 
 #include "../InputKeys.h"
+#include "../Log.h"
 #include "FilePath.h"
 #include "ViewportWindows.h"
 
@@ -254,6 +255,7 @@ namespace kxui
             return std::unexpected(Error{ErrorCode::InvalidArgument, "The SDL window is null"});
 
         std::unique_ptr<Sdl3Platform> platform{new Sdl3Platform(context, window, options)};
+        KXUI_LOG(Info, "platform", "SDL3, {} viewport windows", platform->mWindows ? "with" : "without");
         platform->NewFrame();
         return platform;
     }

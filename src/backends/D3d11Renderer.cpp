@@ -5,6 +5,7 @@
 #include <cstring>
 #include <unordered_map>
 
+#include "../Log.h"
 #include "Direct3d.h"
 
 #include <d3d11_1.h>
@@ -477,6 +478,7 @@ namespace kxui
         auto impl{std::make_unique<Impl>(info)};
         if (auto result{impl->Initialize()}; !result)
             return std::unexpected(std::move(result.error()));
+        KXUI_LOG(Info, "renderer", "Direct3D 11 is ready");
         return std::unique_ptr<D3d11Renderer>{new D3d11Renderer(std::move(impl))};
     }
 

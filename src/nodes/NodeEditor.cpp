@@ -6,6 +6,7 @@
 #include <limits>
 #include <ranges>
 
+#include "../Log.h"
 #include "NodeFrame.h"
 #include "kxui/Context.h"
 
@@ -110,9 +111,15 @@ namespace kxui
         for (const auto* group : {&node.inputs, &node.outputs})
             for (const auto& pin : *group)
                 if (mPins.contains(pin.id) || !pins.insert(pin.id).second)
+                {
+                    KXUI_LOG(Warning, "nodes", "Node {} was not added, because pin {} already exists", node.id, pin.id);
                     return false;
+                }
         if (FindFrame(node.id))
+        {
+            KXUI_LOG(Warning, "nodes", "Node {} was not added, because it already exists", node.id);
             return false;
+        }
 
         auto frame{
             std::make_unique<details::NodeFrame>(std::move(node), std::move(content), [this](uint64_t pin) { return GetPinState(pin); })
@@ -177,7 +184,10 @@ namespace kxui
     std::optional<uint64_t> NodeEditor::AddLink(GraphLink link)
     {
         if (!CanLink(link.from, link.to))
+        {
+            KXUI_LOG(Warning, "nodes", "Pins {} and {} cannot be linked", link.from, link.to);
             return std::nullopt;
+        }
         if (!IsOutput(link.from))
             std::swap(link.from, link.to);
         if (link.id != 0 && std::ranges::contains(mLinks, link.id, &GraphLink::id))

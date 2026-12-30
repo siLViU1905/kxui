@@ -4,6 +4,8 @@
 #include <cmath>
 #include <cstdlib>
 
+#include "../Log.h"
+
 namespace kxui::details
 {
     ViewportWindows::ViewportWindows(Context& context, WindowSystem& system) : mContext(context), mSystem(system)
@@ -21,7 +23,10 @@ namespace kxui::details
         std::erase_if(mEntries, [this](const Entry& entry)
         {
             if (entry.stale)
+            {
+                KXUI_LOG(Info, "platform", "Closed the window of viewport {}", static_cast<uint64_t>(entry.id));
                 mSystem.Close(entry.window);
+            }
             return entry.stale;
         });
 
@@ -39,7 +44,10 @@ namespace kxui::details
             if (const auto found{std::ranges::find(mEntries, viewport.id, &Entry::id)}; found != mEntries.end())
                 Place(*found, rect);
             else if (auto* window{mSystem.Open(viewport.kind, rect)})
+            {
+                KXUI_LOG(Info, "platform", "Opened a window for viewport {}", static_cast<uint64_t>(viewport.id));
                 mEntries.push_back({viewport.id, window, rect, mSystem.GetTime()});
+            }
         }
 
         for (auto& entry : mEntries)

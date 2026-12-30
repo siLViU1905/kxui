@@ -11,6 +11,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "../Log.h"
 #include "VulkanHandle.h"
 #include "VulkanResult.h"
 #include "VulkanSwapchain.h"
@@ -803,6 +804,7 @@ namespace kxui
         if (auto result{impl->Initialize()}; !result)
             return std::unexpected(std::move(result.error()));
 
+        KXUI_LOG(Info, "renderer", "Vulkan is ready");
         return std::unique_ptr<VulkanRenderer>{new VulkanRenderer(std::move(impl))};
     }
 

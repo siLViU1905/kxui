@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "InputKeys.h"
+#include "Log.h"
 #include "Utf8.h"
 #include "kxui/Builders.h"
 
@@ -71,6 +72,7 @@ namespace kxui
         if (!font)
             return std::unexpected(std::move(font.error()));
 
+        KXUI_LOG(Info, "context", "Created");
         return std::unique_ptr<Context>{new Context(std::move(*font), options.theme)};
     }
 
@@ -92,6 +94,7 @@ namespace kxui
         mRoot = std::move(root);
         if (mRoot)
             mRoot->SetContext(this);
+        KXUI_LOG(Info, "context", "Root is {}", details::describe_widget(mRoot.get()));
         mLayoutDirty = true;
     }
 
@@ -122,6 +125,8 @@ namespace kxui
 
     void Context::PushPopup(Popup popup)
     {
+        KXUI_LOG(Info, "context", "{} {} opened from {}", popup.modal ? "Dialog" : "Popup",
+                 details::describe_widget(popup.widget.get()), details::describe_widget(popup.anchor));
         popup.widget->SetContext(this);
         mLayoutDirty = true;
         HideTooltip();
@@ -162,6 +167,8 @@ namespace kxui
         {
             auto popup{std::move(mPopups.back())};
             mPopups.pop_back();
+            KXUI_LOG(Info, "context", "{} {} closed", popup.modal ? "Dialog" : "Popup",
+                     details::describe_widget(popup.widget.get()));
 
             const bool hadFocus{!mFocused || details::contains(*popup.widget, mFocused)};
             Retire(std::move(popup.widget));
@@ -231,6 +238,7 @@ namespace kxui
 
         mDrawData.displaySize = logicalSize;
         mDrawData.scale = scale;
+        KXUI_LOG(Debug, "context", "Display is {}x{} at scale {}", logicalSize.x, logicalSize.y, scale);
         mLayoutDirty = true;
     }
 
@@ -386,6 +394,8 @@ namespace kxui
             Paint();
 
         mRetired.clear();
+        if (mWasAnimating != IsAnimating())
+            KXUI_LOG(Debug, "context", "{}", IsAnimating() ? "Animating" : "Idle");
         mWasAnimating = IsAnimating();
         return changed;
     }
@@ -424,6 +434,15 @@ namespace kxui
         for (auto** reference : {&mHovered, &mPressed, &mFocused})
             if (*reference && details::contains(widget, *reference))
                 SetInteraction(*reference, nullptr);
+    }
+
+    void Context::LogWidgets() const
+    {
+        if (mRoot)
+            KXUI_LOG(Info, "context", "Root:{}", details::describe_tree(*mRoot, mFocused, mHovered));
+        for (const auto& popup : mPopups)
+            KXUI_LOG(Info, "context", "{}:{}", popup.modal ? "Dialog" : "Popup",
+                     details::describe_tree(*popup.widget, mFocused, mHovered));
     }
 
     const DragPayload* Context::GetDragPayload() const
@@ -487,6 +506,8 @@ namespace kxui
         if (previous == next)
             return;
 
+        KXUI_LOG(Debug, "widget", "{} {}", &current == &mHovered ? "Hovered" : &current == &mPressed ? "Pressed" : "Focused",
+                 details::describe_widget(next));
         mPaintDirty = true;
         for (auto* widget : {previous, next})
             // The first handler may have removed the second widget.
@@ -620,6 +641,7 @@ namespace kxui
             if (!mDragPayload)
                 return;
 
+            KXUI_LOG(Info, "drag", "Started with type {}", mDragPayload->type);
             // The press now belongs to the drag, so releasing must not click anything.
             SetInteraction(mPressed, nullptr);
             SetInteraction(mHovered, nullptr);
@@ -671,6 +693,8 @@ namespace kxui
         mDragPayload.reset();
         Retire(std::move(mDragLabel.widget));
         mPaintDirty = true;
+        KXUI_LOG(Info, "drag", "{} {}", drop && target ? "Dropped on" : "Ended without a target over",
+                 details::describe_widget(target));
         if (drop && target && mMousePosition)
             target->HandleDrop(payload, target->FromWindow(*mMousePosition));
         RefreshHover();
@@ -770,7 +794,10 @@ namespace kxui
 
         SetInteraction(mPressed, nullptr);
         if (pressed == mHovered)
+        {
+            KXUI_LOG(Info, "widget", "Clicked {}", details::describe_widget(pressed));
             pressed->Activate();
+        }
     }
 
     void Context::HandleMouseScrolled(Vec2 lines)
@@ -806,6 +833,7 @@ namespace kxui
         else if (mFocused && (event.key == Key::Enter || event.key == Key::Space))
         {
             mPressModifiers = {event.shift, event.shortcut, event.alt};
+            KXUI_LOG(Info, "widget", "Activated {} with the keyboard", details::describe_widget(mFocused));
             mFocused->Activate();
         }
     }
@@ -854,6 +882,7 @@ namespace kxui
         for (auto* widget{FindHovered()}; widget; widget = widget->GetParent())
             if (widget->IsEnabled() && widget->GetDropArea(payload, widget->FromWindow(position)))
             {
+                KXUI_LOG(Info, "drag", "{} files dropped on {}", dropped.files.size(), details::describe_widget(widget));
                 widget->HandleDrop(payload, widget->FromWindow(position));
                 break;
             }
@@ -1034,6 +1063,7 @@ namespace kxui
 
     void Context::Layout()
     {
+        KXUI_LOG(Debug, "context", "Layout");
         mLayoutDirty = false;
         mPaintDirty = true;
         if (mRoot)

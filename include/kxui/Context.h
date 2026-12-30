@@ -152,6 +152,9 @@ namespace kxui
         // Drops hover, press and focus from the widget and its children.
         void ReleaseInteraction(const Widget& widget);
 
+        // Logs every widget of the root and of the open popups with its bounds and state. See Log.h.
+        void LogWidgets() const;
+
     private:
         friend class Widget;
 

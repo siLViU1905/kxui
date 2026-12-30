@@ -156,6 +156,23 @@ text field keeps the keys it uses itself.
 
 `Context::GetPressModifiers` tells whether Ctrl, Shift or Alt was held during a click, also inside of `OnClick`.
 
+### Logging
+
+A Debug build of kxui writes to stderr what it does, such as clicks, popups, drags, viewport windows, loaded fonts and
+characters that no font has. Other builds contain no logging code. The build type of kxui decides, not the one of the
+application, and the functions exist in every build, so calls to them need no `#ifdef`.
+
+```cpp
+// Also shows layouts, hover, focus and display changes.
+kxui::set_log_level(kxui::LogLevel::Debug);
+
+// Lists every widget with its position, size and state.
+(*context)->LogWidgets();
+
+// Replaces stderr, for example in a program without a console. Must not call kxui.
+kxui::set_log_handler([](const kxui::LogMessage& message) { log_file << message.source << ": " << message.text << '\n'; });
+```
+
 ### Styles
 
 `Style` changes the theme for one widget and everything inside of it. The rest keeps following the theme of the context.

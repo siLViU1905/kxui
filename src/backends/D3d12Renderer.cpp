@@ -6,6 +6,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "../Log.h"
 #include "Direct3d.h"
 
 #include <d3d12.h>
@@ -780,6 +781,7 @@ namespace kxui
         auto impl{std::make_unique<Impl>(info)};
         if (auto result{impl->Initialize()}; !result)
             return std::unexpected(std::move(result.error()));
+        KXUI_LOG(Info, "renderer", "Direct3D 12 is ready");
         return std::unique_ptr<D3d12Renderer>{new D3d12Renderer(std::move(impl))};
     }
 

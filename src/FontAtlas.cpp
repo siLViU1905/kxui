@@ -7,6 +7,7 @@
 #include <ft2build.h>
 #include FT_FREETYPE_H
 
+#include "Log.h"
 #include "Utf8.h"
 
 namespace kxui
@@ -114,6 +115,8 @@ namespace kxui
 
         if (!FT_IS_SCALABLE(face))
             return std::unexpected(Error{ErrorCode::FontLoadFailed, std::format("{} is not scalable", path.string())});
+        // Unlike string(), this works for every path on Windows.
+        KXUI_LOG(Info, "font", "Loaded {}", reinterpret_cast<const char*>(path.u8string().c_str()));
         return font;
     }
 
@@ -191,7 +194,12 @@ namespace kxui
                 return FT_Get_Char_Index(candidate.face.get(), codepoint) != 0;
             })
         };
-        return fallback != mFallbacks.end() ? *fallback : selected;
+        if (fallback == mFallbacks.end())
+        {
+            KXUI_LOG(Warning, "font", "No font has the character U+{:04X}", static_cast<uint32_t>(codepoint));
+            return selected;
+        }
+        return *fallback;
     }
 
     Glyph FontAtlas::Rasterize(char32_t codepoint, uint32_t pixelSize, FontId font)
@@ -211,7 +219,10 @@ namespace kxui
 
         const auto rect{Allocate(bitmap.width, bitmap.rows)};
         if (!rect)
+        {
+            KXUI_LOG(Warning, "font", "The atlas has no space for the character U+{:04X}", static_cast<uint32_t>(codepoint));
             return glyph;
+        }
 
         glyph.atlasRect = *rect;
         glyph.bearing = {static_cast<float>(slot.bitmap_left), static_cast<float>(-slot.bitmap_top)};
@@ -245,6 +256,7 @@ namespace kxui
                 return std::nullopt;
             mHeight *= 2;
             mPixels.resize(static_cast<size_t>(details::kAtlasWidth) * mHeight);
+            KXUI_LOG(Debug, "font", "The atlas grew to {}x{}", details::kAtlasWidth, mHeight);
         }
 
         const Rect rect{

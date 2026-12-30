@@ -9,6 +9,7 @@
 #include <string_view>
 #include <unordered_map>
 
+#include "../Log.h"
 #include "OpenGlFunctions.h"
 #include "OpenGlState.h"
 
@@ -409,6 +410,7 @@ void main()
         auto impl{std::make_unique<Impl>(info)};
         if (auto result{impl->Initialize()}; !result)
             return std::unexpected(std::move(result.error()));
+        KXUI_LOG(Info, "renderer", "OpenGL is ready");
         return std::unique_ptr<OpenGlRenderer>{new OpenGlRenderer(std::move(impl))};
     }
 

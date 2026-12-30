@@ -11,6 +11,7 @@
 #include <GLFW/glfw3.h>
 
 #include "../InputKeys.h"
+#include "../Log.h"
 #include "FilePath.h"
 #include "GlfwX11.h"
 #include "ViewportWindows.h"
@@ -296,6 +297,7 @@ namespace kxui
             platform->mWindows = std::make_unique<Windows>(*platform);
         if (options.installCallbacks)
             platform->InstallCallbacks();
+        KXUI_LOG(Info, "platform", "GLFW, {} viewport windows", platform->mWindows ? "with" : "without");
         platform->NewFrame();
         return platform;
     }
