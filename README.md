@@ -52,11 +52,12 @@ Nothing throws. Functions that can fail return `kxui::Result<T>`, an alias for `
 
 ## Build
 
-Requires Conan 2, CMake 3.25, Ninja and the Vulkan SDK (loader, headers and `glslc`). Backends can be left out, for
-example with `-o vulkan=False`, which also removes the need for the Vulkan SDK.
+Requires Conan 2, CMake 3.25 and Ninja. Only `kxui::core` is built by default. Every backend and every other library is
+turned on with [an option](#conan-package), and an example needs a window library and a renderer. The Vulkan renderer
+also needs the Vulkan SDK (loader, headers and `glslc`).
 
 ```sh
-conan install . -s build_type=Debug -s compiler.cppstd=23 -c tools.cmake.cmaketoolchain:generator=Ninja --build=missing
+conan install . -s build_type=Debug -s compiler.cppstd=23 -o glfw=True -o vulkan=True -c tools.cmake.cmaketoolchain:generator=Ninja --build=missing
 cmake --preset conan-debug
 cmake --build --preset conan-debug
 ctest --preset conan-debug
@@ -66,7 +67,7 @@ ctest --preset conan-debug
 On Windows, with Visual Studio 2022 or newer and without the Vulkan SDK:
 
 ```sh
-conan install . -s build_type=Debug -s compiler.cppstd=23 -o vulkan=False --build=missing
+conan install . -s build_type=Debug -s compiler.cppstd=23 -o glfw=True -o d3d11=True --build=missing
 cmake --preset conan-default
 cmake --build --preset conan-debug
 build\examples\glfw_d3d11\Debug\kxui_glfw_d3d11.exe
@@ -74,17 +75,18 @@ build\examples\glfw_d3d11\Debug\kxui_glfw_d3d11.exe
 
 ## Conan package
 
-Create the package in the local Conan cache. This also runs the tests and the program in `test_package`.
+Create the package in the local Conan cache, with the options that the project needs. This also runs the tests and the
+program in `test_package`.
 
 ```sh
-conan create . -s build_type=Debug -s compiler.cppstd=23 --build=missing
+conan create . -s build_type=Debug -s compiler.cppstd=23 -o glfw=True -o vulkan=True --build=missing
 ```
 
-Every backend is a component, so a project links only what it uses:
+Every library is a component. A project turns on the ones it uses and links them:
 
 ```python
 def requirements(self):
-    self.requires("kxui/0.1.0")
+    self.requires("kxui/0.1.0", options={"glfw": True, "vulkan": True})
 ```
 
 ```cmake
@@ -94,16 +96,17 @@ target_link_libraries(app PRIVATE kxui::core kxui::glfw kxui::vulkan)
 
 | Option | Values | Default |
 |---|---|---|
-| `glfw`, `vulkan`, `opengl`, `gizmo` | `True`, `False` | `True` |
+| `glfw` | `True`, `False` | `False` |
 | `sdl` | `none`, `2`, `3` | `none` |
-| `nodes` | `True`, `False` | `True` |
-| `charts` | `True`, `False` | `True` |
-| `d3d11`, `d3d12`, only on Windows | `True`, `False` | `True` |
+| `vulkan`, `opengl` | `True`, `False` | `False` |
+| `d3d11`, `d3d12`, only on Windows | `True`, `False` | `False` |
+| `nodes`, `gizmo`, `charts` | `True`, `False` | `False` |
 
 Vulkan comes from the system and is not part of the package. The profile of the project needs `compiler.cppstd=23`.
 
 To work on kxui and a project that uses it at the same time, run `conan editable add .` here. The project then uses this
-folder directly, and `conan build . -s build_type=Debug -s compiler.cppstd=23` rebuilds the library.
+folder directly, and `conan build . -s build_type=Debug -s compiler.cppstd=23` rebuilds the library. Pass the same options
+here as in the project.
 
 ## Usage
 
@@ -303,8 +306,8 @@ dragged together.
 
 ### Node editor
 
-`kxui::nodes` is a library of its own, so link it next to `kxui::core`. Nodes have pins on both sides and can hold any
-widgets below them. The application chooses the ids.
+`kxui::nodes` is a library of its own. Enable it with `-o nodes=True` and link it next to `kxui::core`. Nodes have pins
+on both sides and can hold any widgets below them. The application chooses the ids.
 
 ```cpp
 #include <kxui/nodes/NodeEditorBuilder.h>
@@ -337,7 +340,8 @@ auto canvas{kxui::node_editor()
 
 ### Charts
 
-`kxui::charts` is a library of its own, so link it next to `kxui::core`. A chart can mix lines and bars.
+`kxui::charts` is a library of its own. Enable it with `-o charts=True` and link it next to `kxui::core`. A chart can
+mix lines and bars.
 
 ```cpp
 #include <kxui/charts/ChartBuilder.h>
@@ -401,9 +405,9 @@ SDL2, call `SDL_free(event.drop.file)` after passing a `SDL_DROPFILE` or `SDL_DR
 
 ### Gizmos
 
-`kxui::gizmo` is a library of its own, so link it next to `kxui::core`. A `Gizmo` covers the part of the window that shows
-the 3D scene and draws its handles on top. It takes the mouse only while the pointer is over a handle, so the host can use
-the rest, for example to turn the camera.
+`kxui::gizmo` is a library of its own. Enable it with `-o gizmo=True` and link it next to `kxui::core`. A `Gizmo` covers
+the part of the window that shows the 3D scene and draws its handles on top. It takes the mouse only while the pointer
+is over a handle, so the host can use the rest, for example to turn the camera.
 
 ```cpp
 #include <kxui/gizmo/GizmoBuilder.h>
@@ -494,15 +498,15 @@ does not let applications position their windows. Everything then stays inside t
 
 ## Examples
 
-There is one for every combination of window library and renderer. The program has the name of its folder with `kxui_` in
-front.
+There is one for every combination of window library and renderer, built when the options of both are on. The program has
+the name of its folder with `kxui_` in front.
 
 | | Vulkan | OpenGL | Direct3D |
 |---|---|---|---|
-| GLFW | `examples/glfw_vulkan` | `examples/glfw_opengl` | `examples/glfw_d3d11`, `examples/glfw_d3d12` |
+| GLFW, with `-o glfw=True` | `examples/glfw_vulkan` | `examples/glfw_opengl` | `examples/glfw_d3d11`, `examples/glfw_d3d12` |
 | SDL2, with `-o sdl=2` | `examples/sdl2_vulkan` | `examples/sdl2_opengl` | `examples/sdl2_d3d11`, `examples/sdl2_d3d12` |
 | SDL3, with `-o sdl=3` | `examples/sdl3_vulkan` | `examples/sdl3_opengl` | `examples/sdl3_d3d11`, `examples/sdl3_d3d12` |
 
-They all show the same demo of every widget and layout feature, similar to the Dear ImGui demo window. Its code is in
-`examples/demo_ui`. The examples share their device and swapchain setup in `examples/vulkan_support`,
-`examples/d3d11_support` and `examples/d3d12_support`.
+They all show the same demo of every widget and layout feature, similar to the Dear ImGui demo window. The pages for
+nodes, gizmos and charts appear when those options are on. Its code is in `examples/demo_ui`. The examples share their
+device and swapchain setup in `examples/vulkan_support`, `examples/d3d11_support` and `examples/d3d12_support`.
