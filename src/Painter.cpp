@@ -4,6 +4,7 @@
 #include <cmath>
 #include <limits>
 #include <numbers>
+#include <ranges>
 #include <utility>
 
 #include "TextSize.h"
@@ -139,6 +140,66 @@ namespace kxui
         }
         for (uint32_t i{base}; i < base + 6; i += 2)
             GetTarget().indices.insert(GetTarget().indices.end(), {i, i + 1, i + 3, i, i + 3, i + 2});
+    }
+
+    void Painter::FillPolygon(std::span<const Vec2> points, Color color)
+    {
+        // Limits how far sharp corners reach.
+        constexpr float kMinMiter{0.25f};
+
+        color = Fade(color);
+        if (points.size() < 3 || color.a == 0)
+            return;
+
+        const auto [left, right]{std::ranges::minmax(points | std::views::transform(&Vec2::x))};
+        const auto [top, bottom]{std::ranges::minmax(points | std::views::transform(&Vec2::y))};
+        float      area{};
+        for (size_t i{}; i < points.size(); ++i)
+        {
+            const Vec2 from{points[i] - points[0]};
+            const Vec2 to{points[(i + 1) % points.size()] - points[0]};
+            area += from.x * to.y - from.y * to.x;
+        }
+        if (area == 0.f || IsClipped({left, top, right - left, bottom - top}))
+            return;
+
+        // Points outwards for either order of the points.
+        const float side{area > 0.f ? 1.f : -1.f};
+        const auto  getNormal{[points, side](size_t from, size_t to)
+        {
+            const Vec2  delta{points[to] - points[from]};
+            const float length{std::hypot(delta.x, delta.y)};
+            return length > 0.f ? Vec2{delta.y, -delta.x} * (side / length) : Vec2{};
+        }};
+
+        SelectTexture(TextureId::FontAtlas);
+        const Vec2  offset{mLayers.back().offset};
+        const Vec2  white{ToUv(mFont.GetWhitePixel())};
+        const float halfPixel{0.5f / GetTarget().scale};
+        const Color transparent{color.r, color.g, color.b, 0};
+        const auto  count{static_cast<uint32_t>(points.size())};
+        const auto  base{static_cast<uint32_t>(GetTarget().vertices.size())};
+
+        // Antialiased like the corners in FillRect, with an opaque inner and a transparent outer ring.
+        for (size_t i{}; i < points.size(); ++i)
+        {
+            const Vec2  before{getNormal((i + points.size() - 1) % points.size(), i)};
+            const Vec2  after{getNormal(i, (i + 1) % points.size())};
+            const float miter{std::max(kMinMiter, 1.f + before.x * after.x + before.y * after.y)};
+            const Vec2  outwards{(before + after) * (halfPixel / miter)};
+            GetTarget().vertices.push_back({points[i] + offset - outwards, white, color});
+            GetTarget().vertices.push_back({points[i] + offset + outwards, white, transparent});
+        }
+
+        auto& indices{GetTarget().indices};
+        for (uint32_t i{2}; i < count; ++i)
+            indices.insert(indices.end(), {base, base + (i - 1) * 2, base + i * 2});
+        for (uint32_t i{}; i < count; ++i)
+        {
+            const uint32_t inner{base + i * 2};
+            const uint32_t nextInner{base + (i + 1) % count * 2};
+            indices.insert(indices.end(), {inner, inner + 1, nextInner + 1, inner, nextInner + 1, nextInner});
+        }
     }
 
     void Painter::DrawString(Vec2 position, std::string_view text, float fontSize, Color color, FontId font)

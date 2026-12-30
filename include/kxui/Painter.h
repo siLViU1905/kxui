@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <span>
 #include <string_view>
 #include <vector>
 
@@ -23,6 +24,8 @@ namespace kxui
         void DrawImage(const Rect& rect, TextureId texture, Color tint = {255, 255, 255});
         // Extends past both ends by half the width, so that connected lines leave no gap.
         void DrawLine(Vec2 from, Vec2 to, float width, Color color);
+        // The polygon has to be convex, or at least visible as a whole from its first point, like a slice of a circle.
+        void FillPolygon(std::span<const Vec2> points, Color color);
         void DrawString(Vec2 position, std::string_view text, float fontSize, Color color,
                         FontId font = FontId::Default);
         void Finish();
