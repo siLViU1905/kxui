@@ -11,7 +11,24 @@ its window, graphics device and main loop.
 | `kxui::vulkan` | `VulkanRenderer`, for a render pass or dynamic rendering |
 | `kxui::opengl` | `OpenGlRenderer`, for OpenGL 3.3 core or newer. Loads its functions at runtime. |
 
-Widgets:
+## Supported backends
+
+✅ works, 🟡 written for it but not tested yet, ❌ not supported.
+
+| Window library | Vulkan | OpenGL 3.3+ | X11 | Wayland | Windows | macOS |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|
+| GLFW 3.4 | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 |
+| SDL 2.26+ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 |
+| SDL 3 | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 |
+
+| Feature | X11 | Wayland | Windows | macOS |
+|---|:---:|:---:|:---:|:---:|
+| [Windows outside of the main window](#windows-outside-of-the-main-window) | ✅ | ❌ | 🟡 | 🟡 |
+
+An application that uses X11 also runs in a Wayland session, through XWayland. The GLFW package of Conan only supports X11,
+so this is what happens there. OpenGL ES, Direct3D and Metal have no renderer.
+
+## Widgets
 
 - **Content:** `Label`, `Image`, `Icon`, `ProgressBar`
 - **Input:** `Button`, `Checkbox`, `RadioGroup`, `Dropdown`, `TextInput`, `TextArea`, `NumberInput`, `Slider`,
@@ -131,8 +148,8 @@ kxui::label("Drop here").OnDrop("asset", [](const kxui::DragPayload& payload) { 
 ```
 
 `TreeView` does the same for single nodes with `DraggableNodes` and `OnNodeDrop`. Set `ordered` to also allow drops
-between nodes. A `ScrollView` scrolls by itself when the pointer gets close to its edge. Payloads can also be dragged between the
-main window and floating ones.
+between nodes. A `ScrollView` scrolls by itself when the pointer gets close to its edge. Payloads can also be dragged
+between the main window and floating ones.
 
 ### SDL
 
