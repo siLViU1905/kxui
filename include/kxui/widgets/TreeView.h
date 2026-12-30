@@ -60,11 +60,16 @@ namespace kxui
 
         // Keeps the selection if the node still exists. Expansion comes from the new nodes.
         void                    SetNodes(std::vector<TreeNode> nodes);
+        // The nodes as they are shown, so with the changes of the user to what is expanded.
+        const std::vector<TreeNode>& GetNodes() const;
         std::optional<uint64_t> GetSelected() const;
         // Does not call OnSelect.
         void                    SetSelected(std::optional<uint64_t> id);
         bool                    IsExpanded(uint64_t id) const;
         void                    SetExpanded(uint64_t id, bool expanded);
+        // Expands everything around the node and scrolls the views that contain the tree to it. Only works while the tree
+        // is part of a context.
+        void                    ScrollToNode(uint64_t id);
         // Called when the user selects a node.
         void                    SetOnSelect(OnSelect onSelect);
         // Called on a double click or Enter.
@@ -77,6 +82,7 @@ namespace kxui
 
     protected:
         Vec2 MeasureContent(const LayoutContext& layout, float maxWidth) override;
+        void HandleLayoutFinished() override;
         void PaintContent(Painter& painter) const override;
         void HandlePress(Vec2 position, int clickCount) override;
         void HandleHover(Vec2 position) override;
@@ -107,7 +113,8 @@ namespace kxui
 
         std::optional<FoundDrop> FindDrop(const DragPayload& payload, float y) const;
         std::optional<size_t> GetRowAt(float y) const;
-        std::optional<size_t> GetSelectedRow() const;
+        std::optional<size_t> FindRow(std::optional<uint64_t> id) const;
+        void                  RevealRow(size_t row);
         float                 GetIndent(size_t depth) const;
         void                  Select(size_t row);
 
@@ -116,6 +123,8 @@ namespace kxui
         std::vector<RowInfo>    mRows;
         std::optional<uint64_t> mSelected;
         std::optional<size_t>   mHoveredRow;
+        // Revealed after the next layout.
+        std::optional<uint64_t> mScrollTarget;
         float                   mRowHeight;
         OnSelect                mOnSelect;
         OnSelect                mOnOpen;

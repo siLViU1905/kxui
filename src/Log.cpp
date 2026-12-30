@@ -85,27 +85,36 @@ namespace kxui
             return result;
         }
 
-        void append_tree(std::string& result, const Widget& widget, const Widget* focused, const Widget* hovered, size_t depth)
+        std::string describe_states(const Widget& widget, const WidgetInteraction& interaction)
         {
-            const auto& bounds{widget.GetBounds()};
-            result += std::format("\n{:{}}{} at {:.0f},{:.0f} size {:.0f}x{:.0f}", "", 2 * depth, describe_widget(&widget),
-                                  bounds.x, bounds.y, bounds.width, bounds.height);
+            std::string result;
             for (const auto& [applies, state] : {
-                     std::pair<bool, std::string_view>{&widget == focused, "focused"},
-                     {&widget == hovered, "hovered"},
+                     std::pair<bool, std::string_view>{&widget == interaction.focused, "focused"},
+                     {&widget == interaction.hovered, "hovered"},
+                     {&widget == interaction.pressed, "pressed"},
                      {!widget.IsVisible(), "hidden"},
                      {!widget.IsEnabled(), "disabled"}
                  })
                 if (applies)
-                    result += std::format(" [{}]", state);
-            for (const auto& child : widget.GetChildren())
-                append_tree(result, *child, focused, hovered, depth + 1);
+                    result += std::format("{}{}", result.empty() ? "" : ", ", state);
+            return result;
         }
 
-        std::string describe_tree(const Widget& widget, const Widget* focused, const Widget* hovered)
+        void append_tree(std::string& result, const Widget& widget, const WidgetInteraction& interaction, size_t depth)
+        {
+            const auto& bounds{widget.GetBounds()};
+            result += std::format("\n{:{}}{} at {:.0f},{:.0f} size {:.0f}x{:.0f}", "", 2 * depth, describe_widget(&widget),
+                                  bounds.x, bounds.y, bounds.width, bounds.height);
+            if (const auto states{describe_states(widget, interaction)}; !states.empty())
+                result += std::format(" [{}]", states);
+            for (const auto& child : widget.GetChildren())
+                append_tree(result, *child, interaction, depth + 1);
+        }
+
+        std::string describe_tree(const Widget& widget, const WidgetInteraction& interaction)
         {
             std::string result;
-            append_tree(result, widget, focused, hovered, 1);
+            append_tree(result, widget, interaction, 1);
             return result;
         }
     }

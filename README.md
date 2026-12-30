@@ -175,6 +175,21 @@ kxui::set_log_level(kxui::LogLevel::Debug);
 kxui::set_log_handler([](const kxui::LogMessage& message) { log_file << message.source << ": " << message.text << '\n'; });
 ```
 
+### Inspector
+
+In a Debug build of kxui, the inspector shows the tree of all widgets, including the open popups, with the position, size
+and state of the selected one, which is also marked in the application. "Pick a widget" selects the next one that is
+clicked, even if it ignores the mouse. The window can leave the main one, like those of a `DockArea`.
+
+```cpp
+(*context)->SetShortcut("Ctrl+Shift+I", [context = context->get()]
+{
+    context->SetInspectorVisible(!context->IsInspectorVisible());
+});
+```
+
+Using it neither moves the keyboard focus nor closes popups. In other builds `SetInspectorVisible` does nothing.
+
 ### Styles
 
 `Style` changes the theme for one widget and everything inside of it. The rest keeps following the theme of the context.

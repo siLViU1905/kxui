@@ -1,6 +1,6 @@
 find_package(GTest REQUIRED CONFIG)
 
-add_executable(kxui_tests AnimationTest.cpp ContextTest.cpp LogTest.cpp PainterTest.cpp Utf8Test.cpp WidgetsTest.cpp)
+add_executable(kxui_tests AnimationTest.cpp ContextTest.cpp InspectorTest.cpp LogTest.cpp PainterTest.cpp Utf8Test.cpp WidgetsTest.cpp)
 kxui_configure_target(kxui_tests)
 target_include_directories(kxui_tests PRIVATE "${PROJECT_SOURCE_DIR}/src")
 target_compile_definitions(kxui_tests PRIVATE

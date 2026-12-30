@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "InputKeys.h"
+#include "Inspector.h"
 #include "Log.h"
 #include "Utf8.h"
 #include "kxui/Builders.h"
@@ -34,6 +35,19 @@ namespace kxui
             return widget;
         }
 
+        // Unlike Widget::HitTest, this only depends on the bounds. The widget itself is in the viewport shown.
+        const Widget* find_by_bounds(const Widget& widget, Vec2 position, ViewportId shown, ViewportId searched)
+        {
+            if (!widget.IsReachable() || (shown == searched && !widget.GetBounds().Contains(position)))
+                return nullptr;
+
+            const Vec2 inner{widget.GetContentTransform().ToInner(position)};
+            for (const auto& child : widget.GetChildren() | std::views::reverse)
+                if (const auto* found{find_by_bounds(*child, inner, widget.GetChildViewport(*child).value_or(shown), searched)})
+                    return found;
+            return shown == searched ? &widget : nullptr;
+        }
+
         template<typename... Overloads>
         struct VisitOverloads : Overloads...
         {
@@ -43,6 +57,8 @@ namespace kxui
 
     Context::Context(std::unique_ptr<FontAtlas> font, const Theme& theme) : mFont(std::move(font)),
                                                                            mTheme(theme),
+                                                                           mInspected(nullptr),
+                                                                           mPicking(false),
                                                                            mDragCandidate(nullptr),
                                                                            mPanned(nullptr),
                                                                            mDropTarget(nullptr),
@@ -388,6 +404,13 @@ namespace kxui
 
         if (mLayoutDirty)
             Layout();
+        if constexpr (details::kLogEnabled)
+            if (mInspector && mPaintDirty)
+            {
+                details::refresh_inspector(*mInspector);
+                if (mLayoutDirty)
+                    Layout();
+            }
 
         const bool changed{mPaintDirty};
         if (changed)
@@ -439,10 +462,51 @@ namespace kxui
     void Context::LogWidgets() const
     {
         if (mRoot)
-            KXUI_LOG(Info, "context", "Root:{}", details::describe_tree(*mRoot, mFocused, mHovered));
+            KXUI_LOG(Info, "context", "Root:{}", details::describe_tree(*mRoot, {mFocused, mHovered, mPressed}));
         for (const auto& popup : mPopups)
             KXUI_LOG(Info, "context", "{}:{}", popup.modal ? "Dialog" : "Popup",
-                     details::describe_tree(*popup.widget, mFocused, mHovered));
+                     details::describe_tree(*popup.widget, {mFocused, mHovered, mPressed}));
+    }
+
+    void Context::SetInspectorVisible(bool visible)
+    {
+        if constexpr (details::kLogEnabled)
+        {
+            if (visible == IsInspectorVisible())
+                return;
+
+            mInspected = nullptr;
+            mPicking = false;
+            if (visible)
+            {
+                mInspector = details::make_inspector(*this);
+                mInspector->SetContext(this);
+            }
+            else
+                Retire(std::move(mInspector));
+            mLayoutDirty = true;
+        }
+    }
+
+    bool Context::IsInspectorVisible() const
+    {
+        return mInspector != nullptr;
+    }
+
+    bool Context::IsInInspector(const Widget* widget) const
+    {
+        return mInspector && details::contains(*mInspector, widget);
+    }
+
+    const Widget* Context::FindInspected() const
+    {
+        if (!mMousePosition)
+            return nullptr;
+
+        for (const auto& popup : mPopups | std::views::reverse)
+            if (const auto* found{details::find_by_bounds(*popup.widget, *mMousePosition, popup.viewport, mMouseViewport)})
+                return found;
+        return mRoot ? details::find_by_bounds(*mRoot, *mMousePosition, ViewportId::Main, mMouseViewport) : nullptr;
     }
 
     const DragPayload* Context::GetDragPayload() const
@@ -462,7 +526,7 @@ namespace kxui
 
     bool Context::WantsMouse() const
     {
-        return mHovered || mPressed || mPanned || !mPopups.empty() || mDragPayload;
+        return mHovered || mPressed || mPanned || !mPopups.empty() || mDragPayload || mPicking;
     }
 
     bool Context::WantsKeyboard() const
@@ -569,7 +633,16 @@ namespace kxui
     void Context::HandleMousePressed(MouseButton button)
     {
         HideTooltip();
-        if (!mPopups.empty())
+        const bool inInspector{IsInInspector(mHovered)};
+        if (mPicking && !inInspector)
+        {
+            // The widget under the pointer is already selected, and it must not notice the click.
+            if (button == MouseButton::Left)
+                mPicking = false;
+            mPaintDirty = true;
+            return;
+        }
+        if (!mPopups.empty() && !inInspector)
         {
             const auto index{FindPopup(mHovered)};
             if (index)
@@ -604,7 +677,8 @@ namespace kxui
         TrackClicks();
         SetInteraction(mPressed, mHovered && mHovered->IsInteractive() && mHovered->IsEnabled() ? mHovered : nullptr);
         PrepareDrag();
-        if (!mPressed || mPressed->IsFocusable())
+        // The focus is one of the things that the inspector shows, so using it must not change the focus.
+        if (!inInspector && (!mPressed || mPressed->IsFocusable()))
             SetFocus(mPressed, false);
         if (mPressed && mMousePosition)
             mPressed->HandlePress(mPressed->FromWindow(*mMousePosition), mClickCount);
@@ -723,29 +797,48 @@ namespace kxui
             return;
 
         if (mDropTarget)
-        {
-            constexpr float kLine{2.f};
-
-            painter.ResumeViewport(FindViewport(mDropTarget));
-            // Keeps the highlight inside of scroll views.
-            size_t clips{};
-            for (const auto* ancestor{mDropTarget->GetParent()}; ancestor; ancestor = ancestor->GetParent(), ++clips)
-                painter.PushClip(ancestor->ToWindow(ancestor->GetBounds()));
-
-            const auto& area{mDropArea};
-            auto        fill{mTheme.accent};
-            fill.a = 40;
-            painter.FillRect(area, fill);
-            painter.FillRect({area.x, area.y, area.width, kLine}, mTheme.accent);
-            painter.FillRect({area.x, area.y + area.height - kLine, area.width, kLine}, mTheme.accent);
-            painter.FillRect({area.x, area.y, kLine, area.height}, mTheme.accent);
-            painter.FillRect({area.x + area.width - kLine, area.y, kLine, area.height}, mTheme.accent);
-
-            for (; clips > 0; --clips)
-                painter.PopClip();
-            painter.PopViewport();
-        }
+            PaintHighlight(painter, *mDropTarget, mDropArea);
         PaintPopup(painter, mDragLabel, *mDragLabel.widget, ViewportKind::Overlay);
+    }
+
+    void Context::PaintHighlight(Painter& painter, const Widget& widget, const Rect& area) const
+    {
+        constexpr float kLine{2.f};
+
+        painter.ResumeViewport(FindViewport(&widget));
+        // Keeps the highlight inside of scroll views. What lies around a viewport of its own does not limit it.
+        size_t clips{};
+        for (const auto* child{&widget}; const auto* parent{child->GetParent()}; child = parent, ++clips)
+        {
+            if (parent->GetChildViewport(*child))
+                break;
+            painter.PushClip(parent->ToWindow(parent->GetBounds()));
+        }
+
+        auto fill{mTheme.accent};
+        fill.a = 40;
+        painter.FillRect(area, fill);
+        painter.FillRect({area.x, area.y, area.width, kLine}, mTheme.accent);
+        painter.FillRect({area.x, area.y + area.height - kLine, area.width, kLine}, mTheme.accent);
+        painter.FillRect({area.x, area.y, kLine, area.height}, mTheme.accent);
+        painter.FillRect({area.x + area.width - kLine, area.y, kLine, area.height}, mTheme.accent);
+
+        for (; clips > 0; --clips)
+            painter.PopClip();
+        painter.PopViewport();
+    }
+
+    void Context::PaintInspector(Painter& painter) const
+    {
+        if (!mInspector)
+            return;
+
+        const auto* hidden{mInspected};
+        while (hidden && hidden->IsVisible())
+            hidden = hidden->GetParent();
+        if (mInspected && !hidden)
+            PaintHighlight(painter, *mInspected, mInspected->ToWindow(mInspected->GetBounds()));
+        mInspector->Paint(painter);
     }
 
     ViewportId Context::FindViewportAt(Vec2 position) const
@@ -816,6 +909,12 @@ namespace kxui
         {
             if (event.key == Key::Escape)
                 FinishDrag(false);
+            return;
+        }
+        if (mPicking && event.key == Key::Escape)
+        {
+            mPicking = false;
+            mPaintDirty = true;
             return;
         }
         if (mFocused && mFocused->HandleKey(event))
@@ -898,6 +997,12 @@ namespace kxui
             return;
         }
         SetInteraction(mHovered, FindHovered());
+        if (mPicking && !mHovered)
+            if (const auto* inspected{FindInspected()}; inspected && inspected != mInspected)
+            {
+                mInspected = inspected;
+                mPaintDirty = true;
+            }
 
         const Widget* owner{mHovered};
         while (owner && owner->GetTooltip().empty())
@@ -914,6 +1019,13 @@ namespace kxui
     Widget* Context::FindHovered() const
     {
         if (!mMousePosition)
+            return nullptr;
+
+        if (mInspector)
+            if (auto* hit{mMouseViewport == ViewportId::Main ? mInspector->HitTest(*mMousePosition)
+                                                             : mInspector->HitTestViewport(mMouseViewport, *mMousePosition)})
+                return hit;
+        if (mPicking)
             return nullptr;
 
         for (size_t i{mPopups.size()}; i-- > 0;)
@@ -1030,6 +1142,8 @@ namespace kxui
 
         if (mPanned == &widget)
             mPanned = nullptr;
+        if (mInspected == &widget)
+            mInspected = nullptr;
         if (mDragCandidate == &widget)
             mDragCandidate = nullptr;
         if (mDropTarget == &widget)
@@ -1073,6 +1187,11 @@ namespace kxui
         }
         for (auto& popup : mPopups)
             LayoutPopup(popup);
+        if (mInspector)
+        {
+            mInspector->Measure(GetLayoutContext(), mDrawData.displaySize.x);
+            mInspector->Arrange({0.f, 0.f, mDrawData.displaySize.x, mDrawData.displaySize.y});
+        }
         if (mTooltip.widget)
         {
             constexpr float kMaxWidth{320.f};
@@ -1181,6 +1300,7 @@ namespace kxui
                 }
                 PaintPopup(painter, popup, *popup.widget, ViewportKind::Popup);
             }
+            PaintInspector(painter);
             if (mTooltip.widget)
                 PaintPopup(painter, mTooltip, *mTooltip.widget, ViewportKind::Overlay);
             PaintDrag(painter);

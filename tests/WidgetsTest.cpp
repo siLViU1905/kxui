@@ -562,6 +562,39 @@ TEST_F(WidgetsTest, ListViewOnlyBuildsVisibleRows)
     EXPECT_EQ(clicked, 1);
 }
 
+TEST_F(WidgetsTest, TreeScrollsToNodes)
+{
+    std::vector<kxui::TreeNode> groups;
+    for (uint64_t i{1}; i <= 30; ++i)
+        groups.push_back({.id = i, .text = "Group", .children = {{.id = 100 + i, .text = "Node"}}});
+
+    kxui::TreeView*   tree{};
+    kxui::ScrollView* view{};
+    Show(kxui::scroll_view(kxui::tree_view(std::move(groups)).Bind(tree)).Bind(view).Height(100.f).Build());
+
+    const auto scrollTo{[&](uint64_t id)
+    {
+        tree->ScrollToNode(id);
+        mContext->Update();
+        // Lets the animation finish.
+        mContext->AdvanceTime(1.f);
+        mContext->Update();
+    }};
+    scrollTo(120);
+    EXPECT_TRUE(tree->IsExpanded(20));
+    EXPECT_TRUE(tree->GetNodes()[19].expanded);
+    EXPECT_FALSE(tree->IsExpanded(19));
+
+    // The node is the 21st row, and rows have the same height.
+    const float row{tree->GetDesiredSize().y / 31.f};
+    EXPECT_LE(view->GetScroll(), 20.f * row);
+    EXPECT_GE(view->GetScroll() + 100.f, 21.f * row);
+
+    const float scroll{view->GetScroll()};
+    scrollTo(999);
+    EXPECT_EQ(view->GetScroll(), scroll);
+}
+
 class DockAreaTest : public WidgetsTest
 {
 protected:
