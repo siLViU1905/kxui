@@ -18,16 +18,16 @@ its window, graphics device and main loop.
 
 | Window library | X11 | Wayland | Windows | macOS |
 |---|:---:|:---:|:---:|:---:|
-| GLFW 3.4 | ✅ | 🟡 | 🟡 | 🟡 |
-| SDL 2.26+ | ✅ | 🟡 | 🟡 | 🟡 |
-| SDL 3 | ✅ | ✅ | 🟡 | 🟡 |
+| GLFW 3.4 | ✅ | 🟡 | ✅ | 🟡 |
+| SDL 2.26+ | ✅ | 🟡 | ✅ | 🟡 |
+| SDL 3 | ✅ | ✅ | ✅ | 🟡 |
 
 | Renderer | GLFW | SDL2 | SDL3 | Systems |
 |---|:---:|:---:|:---:|---|
 | Vulkan | ✅ | ✅ | ✅ | all |
 | OpenGL 3.3+ | ✅ | ✅ | ✅ | all |
-| Direct3D 11 | 🟡 | 🟡 | 🟡 | Windows only |
-| Direct3D 12 | 🟡 | 🟡 | 🟡 | Windows only |
+| Direct3D 11 | ✅ | ✅ | ✅ | Windows only |
+| Direct3D 12 | ✅ | ✅ | ✅ | Windows only |
 
 | Feature | X11 | Wayland | Windows | macOS |
 |---|:---:|:---:|:---:|:---:|
