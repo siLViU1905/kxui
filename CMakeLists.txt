@@ -6,6 +6,7 @@ option(KXUI_BUILD_SDL2 "Build the SDL2 platform backend" OFF)
 option(KXUI_BUILD_SDL3 "Build the SDL3 platform backend" OFF)
 option(KXUI_BUILD_VULKAN "Build the Vulkan renderer backend" ON)
 option(KXUI_BUILD_OPENGL "Build the OpenGL 3.3 renderer backend" ON)
+option(KXUI_BUILD_D3D11 "Build the Direct3D 11 renderer backend, only on Windows" ${WIN32})
 option(KXUI_BUILD_EXAMPLES "Build the examples" ${PROJECT_IS_TOP_LEVEL})
 option(KXUI_BUILD_TESTS "Build the tests" ${PROJECT_IS_TOP_LEVEL})
 
@@ -20,7 +21,7 @@ include(GNUInstallDirs)
 function(kxui_configure_target target)
     target_compile_features(${target} PUBLIC cxx_std_23)
     if(MSVC)
-        target_compile_options(${target} PRIVATE /W4 /wd4100 /permissive- /utf-8 /EHs-c-)
+        target_compile_options(${target} PRIVATE /W4 /wd4100 /permissive- /utf-8 /bigobj /EHs-c-)
         target_compile_definitions(${target} PRIVATE NOMINMAX _HAS_EXCEPTIONS=0)
     else()
         target_compile_options(${target} PRIVATE
@@ -150,6 +151,19 @@ if(KXUI_BUILD_OPENGL)
     target_link_libraries(kxui_opengl PUBLIC kxui::core)
 endif()
 
+foreach(version 11)
+    if(KXUI_BUILD_D3D${version})
+        if(NOT WIN32)
+            message(FATAL_ERROR "Direct3D ${version} is only available on Windows")
+        endif()
+
+        add_library(kxui_d3d${version} STATIC src/backends/D3d${version}Renderer.cpp)
+        add_library(kxui::d3d${version} ALIAS kxui_d3d${version})
+        kxui_configure_target(kxui_d3d${version})
+        target_link_libraries(kxui_d3d${version} PUBLIC kxui::core d3d${version} dxgi d3dcompiler)
+    endif()
+endforeach()
+
 # Installs a library with the public headers that belong to it.
 function(kxui_install target)
     install(TARGETS ${target} ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
@@ -177,6 +191,9 @@ endif()
 if(KXUI_BUILD_OPENGL)
     kxui_install(kxui_opengl OpenGlRenderer.h)
 endif()
+if(KXUI_BUILD_D3D11)
+    kxui_install(kxui_d3d11 D3d11Renderer.h)
+endif()
 
 if(KXUI_BUILD_EXAMPLES)
     add_subdirectory(examples/demo_ui)
@@ -187,6 +204,7 @@ if(KXUI_BUILD_EXAMPLES)
         # The examples call a few OpenGL functions themselves. The backend does not need the library.
         find_package(OpenGL REQUIRED)
     endif()
+
 
     # One example for every combination of the enabled backends.
     foreach(platform GLFW SDL2 SDL3)

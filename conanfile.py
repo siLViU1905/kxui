@@ -10,8 +10,8 @@ class Kxui(ConanFile):
     name = "kxui"
     version = "0.1.0"
     license = "MIT"
-    description = "Retained-mode GUI library in C++23 with GLFW, SDL, Vulkan and OpenGL backends"
-    topics = ("gui", "ui", "vulkan", "opengl", "glfw", "sdl")
+    description = "Retained-mode GUI library in C++23 with GLFW, SDL, Vulkan, OpenGL and Direct3D backends"
+    topics = ("gui", "ui", "vulkan", "opengl", "direct3d", "glfw", "sdl")
 
     package_type = "static-library"
     settings = "os", "compiler", "build_type", "arch"
@@ -22,6 +22,8 @@ class Kxui(ConanFile):
         "sdl": ["none", "2", "3"],
         "vulkan": [True, False],
         "opengl": [True, False],
+        # Removed on other systems than Windows.
+        "d3d11": [True, False],
     }
     default_options = {
         "fPIC": True,
@@ -29,6 +31,7 @@ class Kxui(ConanFile):
         "sdl": "none",
         "vulkan": True,
         "opengl": True,
+        "d3d11": True,
         "freetype/*:with_png": False,
         "freetype/*:with_zlib": False,
         "freetype/*:with_bzip2": False,
@@ -41,6 +44,8 @@ class Kxui(ConanFile):
     def config_options(self):
         if self.settings.os == "Windows":
             del self.options.fPIC
+        else:
+            del self.options.d3d11
 
     def validate(self):
         check_min_cppstd(self, 23)
@@ -74,6 +79,7 @@ class Kxui(ConanFile):
         tc.cache_variables["KXUI_BUILD_SDL3"] = self.options.sdl == "3"
         tc.cache_variables["KXUI_BUILD_VULKAN"] = bool(self.options.vulkan)
         tc.cache_variables["KXUI_BUILD_OPENGL"] = bool(self.options.opengl)
+        tc.cache_variables["KXUI_BUILD_D3D11"] = bool(self.options.get_safe("d3d11"))
         tc.generate()
 
     def build(self):
@@ -98,6 +104,9 @@ class Kxui(ConanFile):
 
         if self.options.glfw and self.settings.os in ("Linux", "FreeBSD"):
             self.cpp_info.components["glfw"].system_libs = ["dl"]
+        for name in ("d3d11",):
+            if self.options.get_safe(name):
+                self.cpp_info.components[name].system_libs = [name, "dxgi", "d3dcompiler"]
         if self.options.vulkan:
             module = os.path.join("cmake", "kxui-vulkan.cmake")
             # Conan ignores this property on components.
@@ -116,4 +125,7 @@ class Kxui(ConanFile):
             components["vulkan"] = ["core"]
         if self.options.opengl:
             components["opengl"] = ["core"]
+        for name in ("d3d11",):
+            if self.options.get_safe(name):
+                components[name] = ["core"]
         return components

@@ -19,6 +19,9 @@
 #ifdef KXUI_TEST_OPENGL
 #include <kxui/backends/OpenGlRenderer.h>
 #endif
+#ifdef KXUI_TEST_D3D11
+#include <kxui/backends/D3d11Renderer.h>
+#endif
 
 namespace test_package
 {
@@ -65,6 +68,9 @@ int main()
 #endif
 #ifdef KXUI_TEST_OPENGL
     passed &= expect_error("opengl", kxui::OpenGlRenderer::create({}), kInvalid);
+#endif
+#ifdef KXUI_TEST_D3D11
+    passed &= expect_error("d3d11", kxui::D3d11Renderer::create({}), kInvalid);
 #endif
     return passed ? 0 : 1;
 }
