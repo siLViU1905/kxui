@@ -26,8 +26,18 @@ namespace kxui::details
 
     // The type of the widget, with its text if it is a label or a button.
     std::string describe_widget(const Widget* widget);
+    // The widgets that the user is interacting with.
+    struct WidgetInteraction
+    {
+        const Widget* focused{};
+        const Widget* hovered{};
+        const Widget* pressed{};
+    };
+
+    // Such as "focused, disabled", or empty when nothing about the widget is special.
+    std::string describe_states(const Widget& widget, const WidgetInteraction& interaction);
     // One line for the widget and every one inside of it.
-    std::string describe_tree(const Widget& widget, const Widget* focused, const Widget* hovered);
+    std::string describe_tree(const Widget& widget, const WidgetInteraction& interaction);
 }
 
 // Takes a LogLevel without its scope, the source, and the arguments of std::format. They are only evaluated when the message

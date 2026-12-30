@@ -53,6 +53,7 @@ add_library(kxui_core STATIC
         src/FontAtlas.cpp
         src/Hsv.cpp
         src/Input.cpp
+        src/Inspector.cpp
         src/LayoutContext.cpp
         src/Log.cpp
         src/Menu.cpp

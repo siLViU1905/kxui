@@ -105,6 +105,11 @@ namespace demo
         BuildShell();
         ApplyPanelColors();
         ShowPage("Text", &DemoUi::BuildTextPage);
+        // Only a Debug build of kxui has the inspector.
+        static_cast<void>(mContext.SetShortcut("Ctrl+Shift+I", [this]
+        {
+            mContext.SetInspectorVisible(!mContext.IsInspectorVisible());
+        }));
     }
 
     void DemoUi::BuildShell()
@@ -934,6 +939,7 @@ namespace demo
             .Child(details::hint("Values of the last painted frame. Nothing is repainted while the UI is idle."))
             .Child(kxui::label("").Bind(mStats))
             .Child(kxui::button("Refresh").OnClick([this] { RefreshStats(); }))
+            .Child(details::hint("In a Debug build, Ctrl+Shift+I shows the inspector with the tree of all widgets."))
         };
         RefreshStats();
         return page.Build();

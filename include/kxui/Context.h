@@ -19,6 +19,11 @@
 
 namespace kxui
 {
+    namespace details
+    {
+        class Inspector;
+    }
+
     struct ContextOptions
     {
         std::filesystem::path fontPath;
@@ -155,8 +160,16 @@ namespace kxui
         // Logs every widget of the root and of the open popups with its bounds and state. See Log.h.
         void LogWidgets() const;
 
+        // Shows a window with the tree of all widgets, and the bounds and states of the selected one. The user can also pick
+        // a widget by clicking it. Like the logging, it only exists in a Debug build of kxui, and this does nothing in
+        // the other builds.
+        void SetInspectorVisible(bool visible);
+        // Also false after the user closed the window.
+        bool IsInspectorVisible() const;
+
     private:
         friend class Widget;
+        friend class details::Inspector;
 
         struct Popup
         {
@@ -202,6 +215,12 @@ namespace kxui
         void FinishDrag(bool drop);
         void LayoutDragLabel();
         void PaintDrag(Painter& painter) const;
+        // Marks an area of the widget, given in the coordinates of the window.
+        void PaintHighlight(Painter& painter, const Widget& widget, const Rect& area) const;
+        void PaintInspector(Painter& painter) const;
+        bool IsInInspector(const Widget* widget) const;
+        // The innermost widget under the pointer, even if it ignores the mouse.
+        const Widget* FindInspected() const;
         // The topmost viewport at a position. While a button is held, the window system only reports the first one.
         ViewportId FindViewportAt(Vec2 position) const;
         // Index of the popup containing widget, or nothing when it belongs to the root.
@@ -233,6 +252,12 @@ namespace kxui
         std::unique_ptr<Widget>              mRoot;
         std::vector<Popup>                   mPopups;
         std::vector<std::pair<KeyPressed, std::function<void()>>> mShortcuts;
+        // Above everything else, and not part of the widgets of the host. Null while it is hidden.
+        std::unique_ptr<Widget>              mInspector;
+        // Highlighted and described by the inspector.
+        const Widget*                        mInspected;
+        // The next click selects a widget for the inspector.
+        bool                                 mPicking;
         Popup                                mTooltip;
         Popup                                mDragLabel;
         std::optional<DragPayload>           mDragPayload;
