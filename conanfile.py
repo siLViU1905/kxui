@@ -16,30 +16,37 @@ class Kxui(ConanFile):
     package_type = "static-library"
     settings = "os", "compiler", "build_type", "arch"
     options = {
+        # Build
         "fPIC": [True, False],
+        # Window libraries. Conan cannot install both versions of SDL together, because they are the same package.
         "glfw": [True, False],
-        # Conan cannot install both versions together, because they are the same package.
         "sdl": ["none", "2", "3"],
-        "nodes": [True, False],
+        # Renderers. Direct3D is removed on other systems than Windows.
         "vulkan": [True, False],
         "opengl": [True, False],
-        "gizmo": [True, False],
-        "charts": [True, False],
-        # Removed on other systems than Windows.
         "d3d11": [True, False],
         "d3d12": [True, False],
+        # Modules
+        "nodes": [True, False],
+        "gizmo": [True, False],
+        "charts": [True, False],
     }
     default_options = {
+        # Build
         "fPIC": True,
+        # Window libraries
         "glfw": False,
         "sdl": "none",
-        "nodes": False,
+        # Renderers
         "vulkan": False,
         "opengl": False,
-        "gizmo": False,
-        "charts": False,
         "d3d11": False,
         "d3d12": False,
+        # Modules
+        "nodes": False,
+        "gizmo": False,
+        "charts": False,
+        # Dependencies
         "freetype/*:with_png": False,
         "freetype/*:with_zlib": False,
         "freetype/*:with_bzip2": False,
