@@ -68,8 +68,8 @@ namespace vulkan_support
         if (auto result{Record(frame, imageIndex, record)}; !result)
             return result;
 
-        if (const auto result{device.resetFences(*frame.finished)}; !result)
-            return make_error("resetFences", result.error());
+        if (auto result{check("resetFences", device.resetFences(*frame.finished))}; !result)
+            return result;
 
         const vk::SemaphoreSubmitInfo     waitInfo{
             *frame.imageAvailable, 0, vk::PipelineStageFlagBits2::eColorAttachmentOutput
@@ -79,8 +79,8 @@ namespace vulkan_support
         };
         const vk::CommandBufferSubmitInfo commandInfo{*frame.commands};
         const vk::SubmitInfo2             submitInfo{{}, waitInfo, commandInfo, signalInfo};
-        if (const auto result{mContext.GetQueue().submit2(submitInfo, *frame.finished)}; !result)
-            return make_error("submit2", result.error());
+        if (auto result{check("submit2", mContext.GetQueue().submit2(submitInfo, *frame.finished))}; !result)
+            return result;
 
         mFrameIndex = (mFrameIndex + 1) % kFramesInFlight;
 
@@ -98,24 +98,28 @@ namespace vulkan_support
         const auto& device{mContext.GetDevice()};
         for (auto& frame : mFrames)
         {
-            auto pool{device.createCommandPool({vk::CommandPoolCreateFlagBits::eTransient, mContext.GetQueueFamily()})};
+            const vk::CommandPoolCreateInfo poolInfo{
+                vk::CommandPoolCreateFlagBits::eTransient, mContext.GetQueueFamily()
+            };
+            auto pool{check("createCommandPool", device.createCommandPool(poolInfo))};
             if (!pool)
-                return make_error("createCommandPool", pool.error());
+                return std::unexpected(pool.error());
             frame.pool = std::move(*pool);
 
-            auto commands{device.allocateCommandBuffers({*frame.pool, vk::CommandBufferLevel::ePrimary, 1})};
+            const vk::CommandBufferAllocateInfo commandInfo{*frame.pool, vk::CommandBufferLevel::ePrimary, 1};
+            auto commands{check("allocateCommandBuffers", device.allocateCommandBuffers(commandInfo))};
             if (!commands)
-                return make_error("allocateCommandBuffers", commands.error());
+                return std::unexpected(commands.error());
             frame.commands = std::move(commands->front());
 
-            auto semaphore{device.createSemaphore({})};
+            auto semaphore{check("createSemaphore", device.createSemaphore({}))};
             if (!semaphore)
-                return make_error("createSemaphore", semaphore.error());
+                return std::unexpected(semaphore.error());
             frame.imageAvailable = std::move(*semaphore);
 
-            auto fence{device.createFence({vk::FenceCreateFlagBits::eSignaled})};
+            auto fence{check("createFence", device.createFence({vk::FenceCreateFlagBits::eSignaled}))};
             if (!fence)
-                return make_error("createFence", fence.error());
+                return std::unexpected(fence.error());
             frame.finished = std::move(*fence);
         }
         return {};
@@ -127,16 +131,16 @@ namespace vulkan_support
         const auto& physicalDevice{mContext.GetPhysicalDevice()};
         const auto& surface{mContext.GetSurface()};
 
-        if (const auto result{device.waitIdle()}; !result)
-            return make_error("waitIdle", result.error());
+        if (auto result{check("waitIdle", device.waitIdle())}; !result)
+            return result;
 
-        const auto capabilities{physicalDevice.getSurfaceCapabilitiesKHR(surface)};
+        const auto capabilities{check("getSurfaceCapabilitiesKHR", physicalDevice.getSurfaceCapabilitiesKHR(surface))};
         if (!capabilities)
-            return make_error("getSurfaceCapabilitiesKHR", capabilities.error());
+            return std::unexpected(capabilities.error());
 
-        const auto formats{physicalDevice.getSurfaceFormatsKHR(surface)};
+        const auto formats{check("getSurfaceFormatsKHR", physicalDevice.getSurfaceFormatsKHR(surface))};
         if (!formats)
-            return make_error("getSurfaceFormatsKHR", formats.error());
+            return std::unexpected(formats.error());
         mSurfaceFormat = choose_surface_format(*formats);
 
         mWindowExtent = GetFramebufferExtent();
@@ -164,33 +168,33 @@ namespace vulkan_support
         createInfo.clipped = vk::True;
         createInfo.oldSwapchain = *mSwapchain;
 
-        auto swapchain{device.createSwapchainKHR(createInfo)};
+        auto swapchain{check("createSwapchainKHR", device.createSwapchainKHR(createInfo))};
         if (!swapchain)
-            return make_error("createSwapchainKHR", swapchain.error());
+            return std::unexpected(swapchain.error());
 
         mImageViews.clear();
         mRenderFinished.clear();
         mSwapchain = std::move(*swapchain);
 
-        auto images{mSwapchain.getImages()};
+        auto images{check("getImages", mSwapchain.getImages())};
         if (!images)
-            return make_error("getImages", images.error());
+            return std::unexpected(images.error());
         mImages = std::move(*images);
 
         for (const auto image : mImages)
         {
             auto view{
-                device.createImageView({
+                check("createImageView", device.createImageView({
                     {}, image, vk::ImageViewType::e2D, mSurfaceFormat.format, {}, details::kColorRange
-                })
+                }))
             };
             if (!view)
-                return make_error("createImageView", view.error());
+                return std::unexpected(view.error());
             mImageViews.push_back(std::move(*view));
 
-            auto semaphore{device.createSemaphore({})};
+            auto semaphore{check("createSemaphore", device.createSemaphore({}))};
             if (!semaphore)
-                return make_error("createSemaphore", semaphore.error());
+                return std::unexpected(semaphore.error());
             mRenderFinished.push_back(std::move(*semaphore));
         }
 
@@ -200,10 +204,11 @@ namespace vulkan_support
 
     kxui::Result<void> Swapchain::Record(const Frame& frame, uint32_t imageIndex, const RecordFrame& record) const
     {
-        if (const auto result{frame.pool.reset()}; !result)
-            return make_error("resetCommandPool", result.error());
-        if (const auto result{frame.commands.begin({vk::CommandBufferUsageFlagBits::eOneTimeSubmit})}; !result)
-            return make_error("beginCommandBuffer", result.error());
+        if (auto result{check("resetCommandPool", frame.pool.reset())}; !result)
+            return result;
+        constexpr vk::CommandBufferBeginInfo beginInfo{vk::CommandBufferUsageFlagBits::eOneTimeSubmit};
+        if (auto result{check("beginCommandBuffer", frame.commands.begin(beginInfo))}; !result)
+            return result;
 
         const vk::ImageMemoryBarrier2 toAttachment{
             vk::PipelineStageFlagBits2::eColorAttachmentOutput, {},
@@ -232,8 +237,8 @@ namespace vulkan_support
         };
         frame.commands.pipelineBarrier2({{}, {}, {}, toPresent});
 
-        if (const auto result{frame.commands.end()}; !result)
-            return make_error("endCommandBuffer", result.error());
+        if (auto result{check("endCommandBuffer", frame.commands.end())}; !result)
+            return result;
         return {};
     }
 

@@ -1,8 +1,11 @@
 #pragma once
 
+#include <expected>
 #include <memory>
 #include <optional>
 #include <string_view>
+#include <type_traits>
+#include <utility>
 
 #include <vulkan/vulkan_raii.hpp>
 
@@ -13,6 +16,34 @@
 namespace vulkan_support
 {
     std::unexpected<kxui::Error> make_error(std::string_view operation, vk::Result result);
+
+    // Vulkan-Hpp returns std::expected since version 1.4.338, and vk::Result or vk::ResultValue before that.
+    // These overloads accept both, so that the examples build with older SDKs too.
+    inline kxui::Result<void> check(std::string_view operation, vk::Result result)
+    {
+        if (result != vk::Result::eSuccess)
+            return make_error(operation, result);
+        return {};
+    }
+
+    template<typename T>
+    kxui::Result<T> check(std::string_view operation, vk::ResultValue<T> result)
+    {
+        if (result.result != vk::Result::eSuccess)
+            return make_error(operation, result.result);
+        return std::move(result.value);
+    }
+
+    template<typename T>
+    kxui::Result<T> check(std::string_view operation, std::expected<T, vk::Result> result)
+    {
+        if (!result)
+            return make_error(operation, result.error());
+        if constexpr (std::is_void_v<T>)
+            return {};
+        else
+            return std::move(*result);
+    }
 
     class VulkanContext
     {

@@ -37,7 +37,8 @@ namespace vulkan_support
 
         std::vector<vk::ExtensionProperties> get_device_extensions(const vk::raii::PhysicalDevice& device)
         {
-            return device.enumerateDeviceExtensionProperties().value_or(std::vector<vk::ExtensionProperties>{});
+            return check("enumerateDeviceExtensionProperties", device.enumerateDeviceExtensionProperties())
+                .value_or(std::vector<vk::ExtensionProperties>{});
         }
     }
 
@@ -96,10 +97,12 @@ namespace vulkan_support
         vk::InstanceCreateFlags  flags;
 
         const auto availableLayers{
-            mContext.enumerateInstanceLayerProperties().value_or(std::vector<vk::LayerProperties>{})
+            check("enumerateInstanceLayerProperties", mContext.enumerateInstanceLayerProperties())
+                .value_or(std::vector<vk::LayerProperties>{})
         };
         const auto availableExtensions{
-            mContext.enumerateInstanceExtensionProperties().value_or(std::vector<vk::ExtensionProperties>{})
+            check("enumerateInstanceExtensionProperties", mContext.enumerateInstanceExtensionProperties())
+                .value_or(std::vector<vk::ExtensionProperties>{})
         };
 
         const bool hasValidation{
@@ -128,9 +131,9 @@ namespace vulkan_support
         }
 
         constexpr vk::ApplicationInfo appInfo{"kxui demo", 1, "kxui", 1, vk::ApiVersion13};
-        auto instance{mContext.createInstance({flags, &appInfo, layers, extensions})};
+        auto instance{check("createInstance", mContext.createInstance({flags, &appInfo, layers, extensions}))};
         if (!instance)
-            return make_error("createInstance", instance.error());
+            return std::unexpected(instance.error());
         mInstance = std::move(*instance);
 
         if (useDebugMessenger)
@@ -138,13 +141,13 @@ namespace vulkan_support
             using Severity = vk::DebugUtilsMessageSeverityFlagBitsEXT;
             using Type = vk::DebugUtilsMessageTypeFlagBitsEXT;
             auto messenger{
-                mInstance.createDebugUtilsMessengerEXT({
+                check("createDebugUtilsMessengerEXT", mInstance.createDebugUtilsMessengerEXT({
                     {}, Severity::eWarning | Severity::eError, Type::eGeneral | Type::ePerformance | Type::eValidation,
                     &details::debug_callback
-                })
+                }))
             };
             if (!messenger)
-                return make_error("createDebugUtilsMessengerEXT", messenger.error());
+                return std::unexpected(messenger.error());
             mDebugMessenger = std::move(*messenger);
         }
         return {};
@@ -160,9 +163,9 @@ namespace vulkan_support
 
     kxui::Result<void> VulkanContext::PickPhysicalDevice()
     {
-        auto devices{mInstance.enumeratePhysicalDevices()};
+        auto devices{check("enumeratePhysicalDevices", mInstance.enumeratePhysicalDevices())};
         if (!devices)
-            return make_error("enumeratePhysicalDevices", devices.error());
+            return std::unexpected(devices.error());
 
         std::erase_if(*devices, [this](const auto& device)
         {
@@ -190,9 +193,10 @@ namespace vulkan_support
 
         constexpr float                 queuePriority{1.f};
         const vk::DeviceQueueCreateInfo queueInfo{{}, mQueueFamily, 1, &queuePriority};
-        auto device{mPhysicalDevice.createDevice({{}, queueInfo, {}, extensions, nullptr, &features})};
+        const vk::DeviceCreateInfo      deviceInfo{{}, queueInfo, {}, extensions, nullptr, &features};
+        auto device{check("createDevice", mPhysicalDevice.createDevice(deviceInfo))};
         if (!device)
-            return make_error("createDevice", device.error());
+            return std::unexpected(device.error());
 
         mDevice = std::move(*device);
         mQueue = mDevice.getQueue(mQueueFamily, 0);
@@ -222,7 +226,7 @@ namespace vulkan_support
         const auto families{device.getQueueFamilyProperties()};
         for (uint32_t i{}; i < families.size(); ++i)
             if ((families[i].queueFlags & vk::QueueFlagBits::eGraphics) &&
-                device.getSurfaceSupportKHR(i, surface).value_or(vk::False))
+                check("getSurfaceSupportKHR", device.getSurfaceSupportKHR(i, surface)).value_or(vk::False))
                 return i;
         return std::nullopt;
     }
