@@ -15,18 +15,25 @@ its window, graphics device and main loop.
 
 ✅ works, 🟡 written for it but not tested yet, ❌ not supported.
 
-| Window library | Vulkan | OpenGL 3.3+ | X11 | Wayland | Windows | macOS |
-|---|:---:|:---:|:---:|:---:|:---:|:---:|
-| GLFW 3.4 | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 |
-| SDL 2.26+ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 |
-| SDL 3 | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 |
+| Window library | X11 | Wayland | Windows | macOS |
+|---|:---:|:---:|:---:|:---:|
+| GLFW 3.4 | ✅ | 🟡 | 🟡 | 🟡 |
+| SDL 2.26+ | ✅ | 🟡 | 🟡 | 🟡 |
+| SDL 3 | ✅ | ✅ | 🟡 | 🟡 |
+
+| Renderer | GLFW | SDL2 | SDL3 | Systems |
+|---|:---:|:---:|:---:|---|
+| Vulkan | ✅ | ✅ | ✅ | all |
+| OpenGL 3.3+ | ✅ | ✅ | ✅ | all |
+| Direct3D 11 | ❌ | ❌ | ❌ | Windows only |
+| Direct3D 12 | ❌ | ❌ | ❌ | Windows only |
 
 | Feature | X11 | Wayland | Windows | macOS |
 |---|:---:|:---:|:---:|:---:|
 | [Windows outside of the main window](#windows-outside-of-the-main-window) | ✅ | ❌ | 🟡 | 🟡 |
 
 An application that uses X11 also runs in a Wayland session, through XWayland. The GLFW package of Conan has Wayland
-turned off by default, so this is what happens there. OpenGL ES, Direct3D and Metal have no renderer.
+turned off by default, so this is what happens there. OpenGL ES and Metal have no renderer either.
 
 ## Widgets
 
