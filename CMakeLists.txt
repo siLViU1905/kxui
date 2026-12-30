@@ -17,6 +17,12 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+# CMake enables exceptions by default with MSVC. Every target turns them off in
+# kxui_configure_target, and the compiler warns (D9025) when it gets both flags.
+if(MSVC)
+    string(REPLACE "/EHsc" "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
+endif()
+
 include(GNUInstallDirs)
 
 function(kxui_configure_target target)
