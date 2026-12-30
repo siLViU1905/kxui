@@ -24,14 +24,23 @@ namespace kxui
         void DrawImage(const Rect& rect, TextureId texture, Color tint = {255, 255, 255});
         // Extends past both ends by half the width, so that connected lines leave no gap.
         void DrawLine(Vec2 from, Vec2 to, float width, Color color);
+        // Joins the points without overlaps, so that translucent colors stay even. A closed line returns to its start.
+        void DrawPolyline(std::span<const Vec2> points, float width, Color color, bool closed = false);
+        // A cubic curve that starts towards controlFrom and arrives from controlTo.
+        void DrawBezier(Vec2 from, Vec2 controlFrom, Vec2 controlTo, Vec2 to, float width, Color color);
+        // Unlike a rounded rectangle, circles do not snap to pixels.
+        void FillCircle(Vec2 center, float radius, Color color);
+        // The width extends equally to both sides of the radius.
+        void DrawCircle(Vec2 center, float radius, float width, Color color);
         // The polygon has to be convex, or at least visible as a whole from its first point, like a slice of a circle.
         void FillPolygon(std::span<const Vec2> points, Color color);
         void DrawString(Vec2 position, std::string_view text, float fontSize, Color color,
                         FontId font = FontId::Default);
         void Finish();
 
-        // Moves and fades everything drawn until the matching PopLayer. Layers combine when nested.
-        void PushLayer(Vec2 offset, float opacity);
+        // Moves, scales and fades everything drawn until the matching PopLayer. Layers combine when nested. Scaled text
+        // stays sharp, because its glyphs are rendered at the resulting size.
+        void PushLayer(Vec2 offset, float opacity, float scale = 1.f);
         void PopLayer();
 
         // Limits drawing to the intersection of rect and the current clip.
@@ -53,19 +62,24 @@ namespace kxui
     private:
         struct Layer
         {
-            Vec2  offset;
-            float opacity{1.f};
+            ContentTransform transform;
+            float            opacity{1.f};
         };
 
         DrawData&       GetTarget();
         const DrawData& GetTarget() const;
         void  SelectTexture(TextureId texture);
         void  CloseCommand();
-        // True when nothing of rect, given without the layer offset, would be visible.
+        // True when nothing of rect, given in the coordinates of the layer, would be visible.
         bool  IsClipped(const Rect& rect) const;
+        // From the coordinates of the current layer to the ones of the target.
+        Vec2  ToTarget(Vec2 position) const;
+        Rect  ToTarget(const Rect& rect) const;
+        float GetLayerScale() const;
         Color Fade(Color color) const;
         Vec2 Snap(Vec2 position) const;
         Vec2 ToUv(Vec2 texel) const;
+        std::vector<Vec2> MakeCircle(Vec2 center, float radius) const;
         void AddQuad(const Rect& rect, Vec2 uvMin, Vec2 uvMax, const std::array<Color, 4>& corners);
         void AddQuad(const Rect& rect, Vec2 uvMin, Vec2 uvMax, Color color);
 

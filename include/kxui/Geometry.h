@@ -15,6 +15,14 @@ namespace kxui
         constexpr bool operator==(const Vec2&) const = default;
     };
 
+    // A point on the cubic curve that Painter::DrawBezier draws, from 0 at its start to 1 at its end.
+    constexpr Vec2 bezier_point(Vec2 from, Vec2 controlFrom, Vec2 controlTo, Vec2 to, float progress)
+    {
+        const float rest{1.f - progress};
+        return from * (rest * rest * rest) + controlFrom * (3.f * rest * rest * progress) +
+               controlTo * (3.f * rest * progress * progress) + to * (progress * progress * progress);
+    }
+
     struct Edges
     {
         float left{};
@@ -64,6 +72,22 @@ namespace kxui
             return {x + edges.left, y + edges.top, width - edges.left - edges.right, height - edges.top - edges.bottom};
         }
         constexpr bool operator==(const Rect&) const = default;
+    };
+
+    // How coordinates inside of something relate to the ones around it.
+    struct ContentTransform
+    {
+        Vec2  offset;
+        float scale{1.f};
+
+        constexpr Vec2 ToOuter(Vec2 point) const { return offset + point * scale; }
+        constexpr Vec2 ToInner(Vec2 point) const { return (point - offset) * (1.f / scale); }
+        constexpr Rect ToOuter(const Rect& rect) const
+        {
+            const Vec2 position{ToOuter(rect.Position())};
+            return {position.x, position.y, rect.width * scale, rect.height * scale};
+        }
+        constexpr bool operator==(const ContentTransform&) const = default;
     };
 
     struct Color
