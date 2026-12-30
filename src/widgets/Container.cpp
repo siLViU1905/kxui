@@ -9,8 +9,10 @@ namespace kxui
 {
     void Container::PaintContent(Painter& painter) const
     {
+        if (mShadow)
+            painter.DrawShadow(GetBounds(), *mShadow, mBackgroundRadii);
         if (mBackground)
-            painter.FillRect(GetBounds(), *mBackground, mBackgroundRadius);
+            painter.FillRect(GetBounds(), *mBackground, mBackgroundRadii);
 
         for (const auto& child : mChildren)
             child->Paint(painter);
@@ -106,10 +108,16 @@ namespace kxui
         InvalidateLayout();
     }
 
-    void Container::SetBackground(std::optional<Color> color, float radius)
+    void Container::SetBackground(std::optional<Color> color, const CornerRadii& radii)
     {
         mBackground = color;
-        mBackgroundRadius = radius;
+        mBackgroundRadii = radii;
+        InvalidatePaint();
+    }
+
+    void Container::SetShadow(std::optional<Shadow> shadow)
+    {
+        mShadow = shadow;
         InvalidatePaint();
     }
 }

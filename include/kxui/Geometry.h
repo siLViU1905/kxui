@@ -100,6 +100,33 @@ namespace kxui
         constexpr bool operator==(const Color&) const = default;
     };
 
+    // The radius of each corner. A single number stands for all four.
+    struct CornerRadii
+    {
+        float topLeft{};
+        float topRight{};
+        float bottomRight{};
+        float bottomLeft{};
+
+        constexpr CornerRadii(float all = 0.f) : CornerRadii(all, all, all, all) {}
+        constexpr CornerRadii(float topLeftRadius, float topRightRadius, float bottomRightRadius, float bottomLeftRadius)
+            : topLeft(topLeftRadius), topRight(topRightRadius), bottomRight(bottomRightRadius), bottomLeft(bottomLeftRadius)
+        {
+        }
+
+        constexpr bool operator==(const CornerRadii&) const = default;
+    };
+
+    struct Shadow
+    {
+        Color color{0, 0, 0, 120};
+        // How far the shadow fades out on both sides of its edge.
+        float blur{16.f};
+        Vec2  offset{0.f, 4.f};
+        // Makes the shadow larger than what casts it.
+        float spread{};
+    };
+
     // Blends linearly from the first color at 0 to the second at 1.
     constexpr Color mix(Color from, Color to, float amount)
     {

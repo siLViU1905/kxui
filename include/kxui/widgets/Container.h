@@ -24,7 +24,10 @@ namespace kxui
 
         const Edges& GetPadding() const;
         void         SetPadding(const Edges& padding);
-        void         SetBackground(std::optional<Color> color, float radius = 0.f);
+        void         SetBackground(std::optional<Color> color, const CornerRadii& radii = {});
+        // Drawn below the background, with the same corners. It reaches out of the container, so an ancestor that clips its
+        // content also cuts off the shadow.
+        void         SetShadow(std::optional<Shadow> shadow);
 
     protected:
         void PaintContent(Painter& painter) const override;
@@ -36,6 +39,7 @@ namespace kxui
         std::vector<std::unique_ptr<Widget>> mChildren;
         Edges                                mPadding;
         std::optional<Color>                 mBackground;
-        float                                mBackgroundRadius{};
+        CornerRadii                          mBackgroundRadii;
+        std::optional<Shadow>                mShadow;
     };
 }

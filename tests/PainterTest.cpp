@@ -157,3 +157,82 @@ TEST(Painter, ScalesLayers)
     const auto large{scaled(text)};
     EXPECT_NEAR(large.y - large.x, 2.f * (normal.y - normal.x), 3.f);
 }
+
+TEST(Painter, RoundsEachCornerOnItsOwn)
+{
+    constexpr kxui::Color kRed{255, 0, 0};
+    const auto            reaches{[](const std::vector<kxui::DrawVertex>& vertices, kxui::Vec2 position)
+    {
+        return std::ranges::any_of(vertices, [position](const auto& vertex)
+        {
+            return vertex.color.a > 0 && distance(vertex.position, position) < 1.f;
+        });
+    }};
+    const auto shape{draw([=](kxui::Painter& painter) { painter.FillRect({10.f, 10.f, 80.f, 60.f}, kRed, {20.f, 0.f, 0.f, 20.f}); })};
+    EXPECT_FALSE(reaches(shape, {10.f, 10.f}));
+    EXPECT_TRUE(reaches(shape, {90.f, 10.f}));
+    EXPECT_TRUE(reaches(shape, {90.f, 70.f}));
+    EXPECT_FALSE(reaches(shape, {10.f, 70.f}));
+
+    // Radii that are too large share the edge, so the arcs meet at a quarter of it.
+    const auto shrunk{draw([=](kxui::Painter& painter) { painter.FillRect({0.f, 0.f, 80.f, 80.f}, kRed, {100.f, 300.f, 0.f, 0.f}); })};
+    EXPECT_TRUE(reaches(shrunk, {20.f, 0.f}));
+    EXPECT_TRUE(reaches(shrunk, {80.f, 80.f}));
+}
+
+TEST(Painter, StrokesInsideOfTheRectangle)
+{
+    constexpr kxui::Rect kArea{10.f, 10.f, 60.f, 40.f};
+    for (const auto& radii : {kxui::CornerRadii{}, kxui::CornerRadii{2.f}, kxui::CornerRadii{12.f, 0.f, 30.f, 1.f}})
+    {
+        const auto vertices{draw([&](kxui::Painter& painter) { painter.StrokeRect(kArea, 6.f, {255, 0, 0}, radii); })};
+        ASSERT_FALSE(vertices.empty());
+        for (const auto& vertex : vertices)
+        {
+            // Half a pixel of antialiasing on both sides.
+            EXPECT_TRUE(kArea.Inset(kxui::Edges::all(-0.51f)).Contains(vertex.position));
+            if (radii == kxui::CornerRadii{})
+            {
+                EXPECT_FALSE(kArea.Inset(kxui::Edges::all(6.51f)).Contains(vertex.position));
+            }
+        }
+    }
+
+    // A line wider than the rectangle fills it.
+    EXPECT_EQ(draw([&](kxui::Painter& painter) { painter.StrokeRect(kArea, 50.f, {255, 0, 0}); }).size(), 4);
+    EXPECT_TRUE(draw([&](kxui::Painter& painter) { painter.StrokeRect(kArea, 0.f, {255, 0, 0}); }).empty());
+}
+
+TEST(Painter, RoundsGradientsAndImages)
+{
+    constexpr kxui::Rect  kArea{10.f, 10.f, 80.f, 80.f};
+    constexpr kxui::Color kTop{200, 0, 0};
+    constexpr kxui::Color kBottom{0, 0, 200};
+    const auto gradient{draw([=](kxui::Painter& painter) { painter.FillGradient(kArea, {kTop, kTop, kBottom, kBottom}, 20.f); })};
+    ASSERT_GT(gradient.size(), 4);
+    for (const auto& vertex : gradient)
+        EXPECT_NEAR(vertex.color.b, std::clamp((vertex.position.y - 10.f) / 80.f, 0.f, 1.f) * 200.f, 1.1f);
+
+    const auto image{draw([=](kxui::Painter& painter) { painter.DrawImage(kArea, kxui::TextureId{3}, {255, 255, 255}, 20.f); })};
+    ASSERT_GT(image.size(), 4);
+    for (const auto& vertex : image)
+        EXPECT_NEAR(vertex.uv.x, std::clamp((vertex.position.x - 10.f) / 80.f, 0.f, 1.f), 1e-3f);
+}
+
+TEST(Painter, ShadowsFadeOut)
+{
+    constexpr kxui::Rect kArea{30.f, 30.f, 40.f, 40.f};
+    const kxui::Shadow   shadow{.color = {0, 0, 0, 200}, .blur = 10.f, .offset = {0.f, 5.f}};
+    const auto           vertices{draw([&](kxui::Painter& painter) { painter.DrawShadow(kArea, shadow, 6.f); })};
+    ASSERT_FALSE(vertices.empty());
+    const auto bottom{std::ranges::max(vertices, {}, [](const auto& vertex) { return vertex.position.y; })};
+    EXPECT_NEAR(bottom.position.y, 85.f, 1e-3f);
+    EXPECT_EQ(bottom.color.a, 0);
+    EXPECT_EQ(std::ranges::max(vertices, {}, [](const auto& vertex) { return vertex.color.a; }).color.a, 200);
+
+    // Without blur it is an ordinary rectangle.
+    EXPECT_EQ(draw([&](kxui::Painter& painter) { painter.DrawShadow(kArea, {.blur = 0.f}); }).size(), 4);
+    // A blur larger than the rectangle stays weak.
+    const auto weak{draw([&](kxui::Painter& painter) { painter.DrawShadow({45.f, 45.f, 4.f, 4.f}, {.color = {0, 0, 0, 200}, .blur = 40.f}); })};
+    EXPECT_LT(std::ranges::max(weak, {}, [](const auto& vertex) { return vertex.color.a; }).color.a, 130);
+}

@@ -282,6 +282,13 @@ namespace kxui
             self.mWidget->SetTint(tint);
             return std::forward<Self>(self);
         }
+
+        template<typename Self>
+        Self&& Radius(this Self&& self, const CornerRadii& radii)
+        {
+            self.mWidget->SetRadii(radii);
+            return std::forward<Self>(self);
+        }
     };
 
     class SliderBuilder : public WidgetBuilder<Slider>
@@ -427,9 +434,16 @@ namespace kxui
         }
 
         template<typename Self>
-        Self&& Background(this Self&& self, Color color, float radius = 0.f)
+        Self&& Background(this Self&& self, Color color, const CornerRadii& radii = {})
         {
-            self.mWidget->SetBackground(color, radius);
+            self.mWidget->SetBackground(color, radii);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& DropShadow(this Self&& self, const Shadow& shadow = {})
+        {
+            self.mWidget->SetShadow(shadow);
             return std::forward<Self>(self);
         }
 

@@ -15,6 +15,66 @@ namespace kxui
     namespace details
     {
         constexpr size_t kMainTarget{std::numeric_limits<size_t>::max()};
+
+        // A point on the outline of a rounded rectangle, which can be moved towards the inside or the outside.
+        struct OutlinePoint
+        {
+            // Where the arc of the corner has its center.
+            Vec2  center;
+            Vec2  direction;
+            // Where both edges move when they move by one.
+            Vec2  diagonal;
+            float radius{};
+
+            // Past the center of the arc, the corner stays square.
+            Vec2 At(float distance) const
+            {
+                const float length{radius + distance};
+                return center + (length < 0.f || radius <= 0.f ? diagonal : direction) * length;
+            }
+        };
+
+        // Calls visit for every point, clockwise from the right edge, and returns how many there are.
+        template<typename Visit>
+        uint32_t visit_outline(const Rect& rect, const CornerRadii& radii, float scale, Visit visit)
+        {
+            struct Corner
+            {
+                Vec2  position;
+                Vec2  diagonal;
+                float radius{};
+            };
+
+            const Vec2   max{rect.x + rect.width, rect.y + rect.height};
+            const Corner corners[]{
+                {max, {1.f, 1.f}, radii.bottomRight},
+                {{rect.x, max.y}, {-1.f, 1.f}, radii.bottomLeft},
+                {{rect.x, rect.y}, {-1.f, -1.f}, radii.topLeft},
+                {{max.x, rect.y}, {1.f, -1.f}, radii.topRight}
+            };
+            uint32_t count{};
+            for (uint32_t corner{}; corner < 4; ++corner)
+            {
+                const auto& [position, diagonal, radius]{corners[corner]};
+                if (radius <= 0.f)
+                {
+                    visit(OutlinePoint{position, diagonal, diagonal, 0.f});
+                    ++count;
+                    continue;
+                }
+
+                const Vec2 center{position - diagonal * radius};
+                const auto segments{static_cast<uint32_t>(std::ceil(2.f * std::sqrt(radius * scale))) + 2};
+                for (uint32_t i{}; i <= segments; ++i)
+                {
+                    const float turn{static_cast<float>(corner) + static_cast<float>(i) / static_cast<float>(segments)};
+                    const float angle{turn * std::numbers::pi_v<float> / 2.f};
+                    visit(OutlinePoint{center, {std::cos(angle), std::sin(angle)}, diagonal, radius});
+                }
+                count += segments + 1;
+            }
+            return count;
+        }
     }
 
     Painter::Painter(DrawData& drawData, std::vector<Viewport>& viewports, FontAtlas& font, const Theme& theme)
@@ -27,86 +87,220 @@ namespace kxui
     {
     }
 
-    void Painter::FillRect(const Rect& rect, Color color, float radius)
+    CornerRadii Painter::FitRadii(const CornerRadii& radii, const Rect& rect, float scale) const
+    {
+        const float halfPixel{0.5f / GetTarget().scale};
+        const auto  limit{[halfPixel](float radius) { return radius <= halfPixel ? 0.f : radius; }};
+        if (radii == CornerRadii{radii.topLeft})
+            return limit(std::min({radii.topLeft * scale, rect.width / 2.f, rect.height / 2.f}));
+
+        const CornerRadii wanted{
+            std::max(0.f, radii.topLeft * scale), std::max(0.f, radii.topRight * scale), std::max(0.f, radii.bottomRight * scale),
+            std::max(0.f, radii.bottomLeft * scale)
+        };
+        // All corners shrink by the same factor, so that the shape stays similar.
+        float      factor{1.f};
+        const auto fit{[&factor](float length, float sum)
+        {
+            if (sum > length)
+                factor = std::min(factor, length / sum);
+        }};
+        fit(rect.width, wanted.topLeft + wanted.topRight);
+        fit(rect.width, wanted.bottomLeft + wanted.bottomRight);
+        fit(rect.height, wanted.topLeft + wanted.bottomLeft);
+        fit(rect.height, wanted.topRight + wanted.bottomRight);
+        return {
+            limit(wanted.topLeft * factor), limit(wanted.topRight * factor), limit(wanted.bottomRight * factor),
+            limit(wanted.bottomLeft * factor)
+        };
+    }
+
+    template<typename MakeVertex>
+    void Painter::AddRounded(const Rect& rect, const CornerRadii& radii, MakeVertex makeVertex)
+    {
+        // The outline is doubled into an opaque inner ring and a transparent outer ring one pixel apart,
+        // which antialiases the corners without multisampling.
+        const float halfPixel{0.5f / GetTarget().scale};
+        auto&       vertices{GetTarget().vertices};
+        const auto  base{static_cast<uint32_t>(vertices.size())};
+        const auto  pointCount{details::visit_outline(rect, radii, GetTarget().scale, [&](const details::OutlinePoint& point)
+        {
+            vertices.push_back(makeVertex(point.At(-halfPixel)));
+            vertices.push_back(makeVertex(point.At(halfPixel)));
+            vertices.back().color.a = 0;
+        })};
+
+        auto& indices{GetTarget().indices};
+        for (uint32_t i{2}; i < pointCount; ++i)
+            indices.insert(indices.end(), {base, base + (i - 1) * 2, base + i * 2});
+        ConnectRings(base, pointCount, 2);
+    }
+
+    void Painter::ConnectRings(uint32_t base, uint32_t pointCount, uint32_t rings)
+    {
+        auto& indices{GetTarget().indices};
+        for (uint32_t i{}; i < pointCount; ++i)
+            for (uint32_t ring{}; ring + 1 < rings; ++ring)
+            {
+                const uint32_t inner{base + i * rings + ring};
+                const uint32_t nextInner{base + (i + 1) % pointCount * rings + ring};
+                indices.insert(indices.end(), {inner, inner + 1, nextInner + 1, inner, nextInner + 1, nextInner});
+            }
+    }
+
+    void Painter::FillRect(const Rect& rect, Color color, const CornerRadii& radii)
     {
         color = Fade(color);
         if (color.a == 0 || IsClipped(rect))
             return;
 
-        const Rect target{ToTarget(rect)};
-        const Vec2 min{Snap(target.Position())};
-        const Vec2 max{Snap(target.Position() + target.Size())};
-        const Rect snapped{min.x, min.y, max.x - min.x, max.y - min.y};
+        const Rect snapped{Snap(ToTarget(rect))};
         if (snapped.width <= 0.f || snapped.height <= 0.f)
             return;
 
         SelectTexture(TextureId::FontAtlas);
-        const Vec2  white{ToUv(mFont.GetWhitePixel())};
-        const float halfPixel{0.5f / GetTarget().scale};
-        radius = std::min({radius * GetLayerScale(), snapped.width / 2.f, snapped.height / 2.f});
-        if (radius <= halfPixel)
-        {
+        const Vec2 white{ToUv(mFont.GetWhitePixel())};
+        const auto fitted{FitRadii(radii, snapped, GetLayerScale())};
+        if (fitted == CornerRadii{})
             AddQuad(snapped, white, white, color);
+        else
+            AddRounded(snapped, fitted, [white, color](Vec2 position) { return DrawVertex{position, white, color}; });
+    }
+
+    void Painter::StrokeRect(const Rect& rect, float width, Color color, const CornerRadii& radii)
+    {
+        if (width <= 0.f || IsClipped(rect))
+            return;
+
+        const Rect snapped{Snap(ToTarget(rect))};
+        if (snapped.width <= 0.f || snapped.height <= 0.f)
+            return;
+
+        // Whole pixels keep the inner edge as sharp as the outer one.
+        const float scale{GetTarget().scale};
+        const float line{std::max(1.f, std::round(width * GetLayerScale() * scale)) / scale};
+        if (2.f * line >= std::min(snapped.width, snapped.height))
+        {
+            FillRect(rect, color, radii);
             return;
         }
 
-        // The outline is doubled into an opaque inner ring and a transparent outer ring one pixel apart,
-        // which antialiases the corners without multisampling.
-        const auto segments{static_cast<uint32_t>(std::ceil(2.f * std::sqrt(radius * GetTarget().scale))) + 2};
-        const auto pointCount{4 * (segments + 1)};
-        const auto base{static_cast<uint32_t>(GetTarget().vertices.size())};
-        const Vec2 centers[]{
-            {max.x - radius, max.y - radius},
-            {min.x + radius, max.y - radius},
-            {min.x + radius, min.y + radius},
-            {max.x - radius, min.y + radius}
-        };
+        color = Fade(color);
+        if (color.a == 0)
+            return;
+
+        SelectTexture(TextureId::FontAtlas);
+        const Vec2  white{ToUv(mFont.GetWhitePixel())};
+        const float halfPixel{0.5f / scale};
         const Color transparent{color.r, color.g, color.b, 0};
-
-        for (uint32_t corner{}; corner < 4; ++corner)
-            for (uint32_t i{}; i <= segments; ++i)
-            {
-                const float turn{static_cast<float>(corner) + static_cast<float>(i) / static_cast<float>(segments)};
-                const float angle{turn * std::numbers::pi_v<float> / 2.f};
-                const Vec2  direction{std::cos(angle), std::sin(angle)};
-                GetTarget().vertices.push_back({centers[corner] + direction * (radius - halfPixel), white, color});
-                GetTarget().vertices.push_back({centers[corner] + direction * (radius + halfPixel), white, transparent});
-            }
-
-        auto& indices{GetTarget().indices};
-        for (uint32_t i{2}; i < pointCount; ++i)
-            indices.insert(indices.end(), {base, base + (i - 1) * 2, base + i * 2});
-
-        for (uint32_t i{}; i < pointCount; ++i)
+        const std::pair<float, Color> rings[]{
+            {-line - halfPixel, transparent}, {-line + halfPixel, color}, {-halfPixel, color}, {halfPixel, transparent}
+        };
+        auto&      vertices{GetTarget().vertices};
+        const auto base{static_cast<uint32_t>(vertices.size())};
+        const auto count{details::visit_outline(snapped, FitRadii(radii, snapped, GetLayerScale()), scale, [&](const details::OutlinePoint& point)
         {
-            const uint32_t inner{base + i * 2};
-            const uint32_t nextInner{base + (i + 1) % pointCount * 2};
-            indices.insert(indices.end(), {inner, inner + 1, nextInner + 1, inner, nextInner + 1, nextInner});
-        }
+            for (const auto& [distance, ringColor] : rings)
+                vertices.push_back({point.At(distance), white, ringColor});
+        })};
+        ConnectRings(base, count, static_cast<uint32_t>(std::size(rings)));
     }
 
-    void Painter::FillGradient(const Rect& rect, const std::array<Color, 4>& corners)
+    void Painter::FillGradient(const Rect& rect, const std::array<Color, 4>& corners, const CornerRadii& radii)
+    {
+        if (IsClipped(rect))
+            return;
+
+        const Rect snapped{Snap(ToTarget(rect))};
+        const Vec2 white{ToUv(mFont.GetWhitePixel())};
+        const auto fitted{FitRadii(radii, snapped, GetLayerScale())};
+        SelectTexture(TextureId::FontAtlas);
+        if (fitted == CornerRadii{})
+        {
+            AddQuad(snapped, white, white, {Fade(corners[0]), Fade(corners[1]), Fade(corners[2]), Fade(corners[3])});
+            return;
+        }
+        if (snapped.width <= 0.f || snapped.height <= 0.f)
+            return;
+
+        AddRounded(snapped, fitted, [&](Vec2 position)
+        {
+            const float x{std::clamp((position.x - snapped.x) / snapped.width, 0.f, 1.f)};
+            const float y{std::clamp((position.y - snapped.y) / snapped.height, 0.f, 1.f)};
+            return DrawVertex{position, white, Fade(mix(mix(corners[0], corners[1], x), mix(corners[3], corners[2], x), y))};
+        });
+    }
+
+    void Painter::DrawImage(const Rect& rect, TextureId texture, Color tint, const CornerRadii& radii)
     {
         if (IsClipped(rect))
             return;
 
         const Rect target{ToTarget(rect)};
-        const Vec2 min{Snap(target.Position())};
-        const Vec2 max{Snap(target.Position() + target.Size())};
-        const Vec2 white{ToUv(mFont.GetWhitePixel())};
+        const auto fitted{FitRadii(radii, target, GetLayerScale())};
+        SelectTexture(texture);
+        if (fitted == CornerRadii{})
+        {
+            AddQuad(target, {0.f, 0.f}, {1.f, 1.f}, Fade(tint));
+            return;
+        }
 
-        SelectTexture(TextureId::FontAtlas);
-        AddQuad({min.x, min.y, max.x - min.x, max.y - min.y}, white, white,
-                {Fade(corners[0]), Fade(corners[1]), Fade(corners[2]), Fade(corners[3])});
+        AddRounded(target, fitted, [&target, color = Fade(tint)](Vec2 position)
+        {
+            const Vec2 uv{(position.x - target.x) / target.width, (position.y - target.y) / target.height};
+            return DrawVertex{position, {std::clamp(uv.x, 0.f, 1.f), std::clamp(uv.y, 0.f, 1.f)}, color};
+        });
     }
 
-    void Painter::DrawImage(const Rect& rect, TextureId texture, Color tint)
+    void Painter::DrawShadow(const Rect& rect, const Shadow& shadow, const CornerRadii& radii)
     {
-        if (IsClipped(rect))
+        // Enough for the straight pieces between the rings to look like a smooth curve.
+        constexpr uint32_t kRings{9};
+
+        const Rect moved{rect.x + shadow.offset.x, rect.y + shadow.offset.y, rect.width, rect.height};
+        const Rect edge{moved.Inset(Edges::all(-shadow.spread))};
+        const auto grow{[&shadow](float radius) { return radius > 0.f ? std::max(0.f, radius + shadow.spread) : 0.f; }};
+        const CornerRadii grown{grow(radii.topLeft), grow(radii.topRight), grow(radii.bottomRight), grow(radii.bottomLeft)};
+        const float       blur{shadow.blur * GetLayerScale()};
+        if (blur * GetTarget().scale <= 1.f)
+        {
+            FillRect(edge, shadow.color, grown);
+            return;
+        }
+
+        const Color color{Fade(shadow.color)};
+        if (color.a == 0 || edge.width <= 0.f || edge.height <= 0.f || IsClipped(edge.Inset(Edges::all(-shadow.blur))))
             return;
 
-        SelectTexture(texture);
-        AddQuad(ToTarget(rect), {0.f, 0.f}, {1.f, 1.f}, Fade(tint));
+        // Blurring rounds the corners as well.
+        const auto        soften{[&shadow](float radius) { return std::max(radius, shadow.blur); }};
+        const CornerRadii soft{soften(grown.topLeft), soften(grown.topRight), soften(grown.bottomRight), soften(grown.bottomLeft)};
+        const Rect        target{ToTarget(edge)};
+        const float       depth{std::min({blur, target.width / 2.f, target.height / 2.f})};
+        const Vec2        white{ToUv(mFont.GetWhitePixel())};
+
+        std::array<std::pair<float, Color>, kRings> rings;
+        for (uint32_t i{}; i < kRings; ++i)
+        {
+            const float distance{std::lerp(-depth, blur, static_cast<float>(i) / static_cast<float>(kRings - 1))};
+            const float progress{(distance + blur) / (2.f * blur)};
+            const float strength{1.f - progress * progress * (3.f - 2.f * progress)};
+            const auto  alpha{static_cast<uint8_t>(std::lround(static_cast<float>(color.a) * std::clamp(strength, 0.f, 1.f)))};
+            rings[i] = {distance, {color.r, color.g, color.b, alpha}};
+        }
+
+        SelectTexture(TextureId::FontAtlas);
+        auto&      vertices{GetTarget().vertices};
+        const auto base{static_cast<uint32_t>(vertices.size())};
+        const auto count{details::visit_outline(target, FitRadii(soft, target, GetLayerScale()), GetTarget().scale, [&](const details::OutlinePoint& point)
+        {
+            for (const auto& [distance, ringColor] : rings)
+                vertices.push_back({point.At(distance), white, ringColor});
+        })};
+        auto& indices{GetTarget().indices};
+        for (uint32_t i{2}; i < count; ++i)
+            indices.insert(indices.end(), {base, base + (i - 1) * kRings, base + i * kRings});
+        ConnectRings(base, count, kRings);
     }
 
     void Painter::DrawLine(Vec2 from, Vec2 to, float width, Color color)
@@ -497,6 +691,13 @@ namespace kxui
     {
         const float scale{GetTarget().scale};
         return {std::round(position.x * scale) / scale, std::round(position.y * scale) / scale};
+    }
+
+    Rect Painter::Snap(const Rect& rect) const
+    {
+        const Vec2 min{Snap(rect.Position())};
+        const Vec2 max{Snap(rect.Position() + rect.Size())};
+        return {min.x, min.y, max.x - min.x, max.y - min.y};
     }
 
     Vec2 Painter::ToUv(Vec2 texel) const

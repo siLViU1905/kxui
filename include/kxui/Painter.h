@@ -19,10 +19,16 @@ namespace kxui
         // Content of other viewports is appended to viewports.
         Painter(DrawData& drawData, std::vector<Viewport>& viewports, FontAtlas& font, const Theme& theme);
 
-        void FillRect(const Rect& rect, Color color, float radius = 0.f);
+        // Radii that do not fit are reduced.
+        void FillRect(const Rect& rect, Color color, const CornerRadii& radii = {});
+        // An outline that lies completely inside of rect.
+        void StrokeRect(const Rect& rect, float width, Color color, const CornerRadii& radii = {});
         // Colors are given clockwise from the top left corner and blend linearly along each axis.
-        void FillGradient(const Rect& rect, const std::array<Color, 4>& corners);
-        void DrawImage(const Rect& rect, TextureId texture, Color tint = {255, 255, 255});
+        void FillGradient(const Rect& rect, const std::array<Color, 4>& corners, const CornerRadii& radii = {});
+        void DrawImage(const Rect& rect, TextureId texture, Color tint = {255, 255, 255}, const CornerRadii& radii = {});
+        // The shadow of a rectangle, which has to be drawn afterwards. It also lies below the rectangle, so it shows
+        // through a translucent one.
+        void DrawShadow(const Rect& rect, const Shadow& shadow, const CornerRadii& radii = {});
         // Extends past both ends by half the width, so that connected lines leave no gap.
         void DrawLine(Vec2 from, Vec2 to, float width, Color color);
         // Joins the points without overlaps, so that translucent colors stay even. A closed line returns to its start.
@@ -80,7 +86,15 @@ namespace kxui
         float GetLayerScale() const;
         Color Fade(Color color) const;
         Vec2 Snap(Vec2 position) const;
+        Rect Snap(const Rect& rect) const;
         Vec2 ToUv(Vec2 texel) const;
+        // In the units of the target. Radii too small to see become zero.
+        CornerRadii FitRadii(const CornerRadii& radii, const Rect& rect, float scale) const;
+        // Fills an outline with an antialiased edge. The function returns the vertex for a position.
+        template<typename MakeVertex>
+        void AddRounded(const Rect& rect, const CornerRadii& radii, MakeVertex makeVertex);
+        // Connects rings of vertices that were added point by point, each with one vertex per ring.
+        void ConnectRings(uint32_t base, uint32_t pointCount, uint32_t rings);
         std::vector<Vec2> MakeCircle(Vec2 center, float radius) const;
         void AddQuad(const Rect& rect, Vec2 uvMin, Vec2 uvMax, const std::array<Color, 4>& corners);
         void AddQuad(const Rect& rect, Vec2 uvMin, Vec2 uvMax, Color color);

@@ -221,6 +221,26 @@ if (const auto mono{(*context)->LoadFont("JetBrainsMono-Regular.ttf")})
 An empty color follows a general one. With the theme above, check boxes turn green, while sliders still use `accent`. Menus, dialogs and
 tooltips use the theme of the context, not the style of the widget that opens them.
 
+### Drawing
+
+A widget of your own derives from `Widget`, or from `Control` to get hover, press and focus, and draws with the `Painter`.
+
+```cpp
+void PaintContent(kxui::Painter& painter) const override
+{
+    const auto& bounds{GetBounds()};
+    // One radius for all corners, or one for each, clockwise from the top left.
+    const kxui::CornerRadii radii{12.f, 12.f, 0.f, 0.f};
+
+    painter.DrawShadow(bounds, {.blur = 20.f, .offset = {0.f, 6.f}}, radii);
+    painter.FillGradient(bounds, {top, top, bottom, bottom}, radii);
+    painter.StrokeRect(bounds, 1.f, border, radii);
+}
+```
+
+Containers and images do some of it without a widget of your own: `Background(color, radii)`, `DropShadow()` and
+`Image::Radius`.
+
 ### Grids
 
 ```cpp

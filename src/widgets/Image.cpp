@@ -31,6 +31,12 @@ namespace kxui
         InvalidatePaint();
     }
 
+    void Image::SetRadii(const CornerRadii& radii)
+    {
+        mRadii = radii;
+        InvalidatePaint();
+    }
+
     Vec2 Image::MeasureContent(const LayoutContext& layout, float maxWidth)
     {
         return mSize;
@@ -44,6 +50,6 @@ namespace kxui
         const auto& bounds{GetBounds()};
         const Vec2  size{mSize * std::min(bounds.width / mSize.x, bounds.height / mSize.y)};
         const Vec2  position{bounds.Position() + (bounds.Size() - size) * 0.5f};
-        painter.DrawImage({position.x, position.y, size.x, size.y}, mTexture, mTint);
+        painter.DrawImage({position.x, position.y, size.x, size.y}, mTexture, mTint, mRadii);
     }
 }
