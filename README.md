@@ -10,6 +10,7 @@ its window, graphics device and main loop.
 | `kxui::sdl2`, `kxui::sdl3` | `Sdl2Platform` for SDL 2.26 or newer, `Sdl3Platform` |
 | `kxui::vulkan` | `VulkanRenderer`, for a render pass or dynamic rendering |
 | `kxui::opengl` | `OpenGlRenderer`, for OpenGL 3.3 core or newer. Loads its functions at runtime. |
+| `kxui::d3d11`, `kxui::d3d12` | `D3d11Renderer` and `D3d12Renderer`, for feature level 11.0. Only on Windows. |
 
 ## Supported backends
 
@@ -25,8 +26,8 @@ its window, graphics device and main loop.
 |---|:---:|:---:|:---:|---|
 | Vulkan | ✅ | ✅ | ✅ | all |
 | OpenGL 3.3+ | ✅ | ✅ | ✅ | all |
-| Direct3D 11 | ❌ | ❌ | ❌ | Windows only |
-| Direct3D 12 | ❌ | ❌ | ❌ | Windows only |
+| Direct3D 11 | 🟡 | 🟡 | 🟡 | Windows only |
+| Direct3D 12 | 🟡 | 🟡 | 🟡 | Windows only |
 
 | Feature | X11 | Wayland | Windows | macOS |
 |---|:---:|:---:|:---:|:---:|
@@ -58,6 +59,15 @@ ctest --preset conan-debug
 ./build/Debug/examples/glfw_vulkan/kxui_glfw_vulkan
 ```
 
+On Windows, with Visual Studio 2022 or newer and without the Vulkan SDK:
+
+```sh
+conan install . -s build_type=Debug -s compiler.cppstd=23 -o vulkan=False --build=missing
+cmake --preset conan-default
+cmake --build --preset conan-debug
+build\examples\glfw_d3d11\Debug\kxui_glfw_d3d11.exe
+```
+
 ## Conan package
 
 Create the package in the local Conan cache. This also runs the tests and the program in `test_package`.
@@ -82,6 +92,7 @@ target_link_libraries(app PRIVATE kxui::core kxui::glfw kxui::vulkan)
 |---|---|---|
 | `glfw`, `vulkan`, `opengl` | `True`, `False` | `True` |
 | `sdl` | `none`, `2`, `3` | `none` |
+| `d3d11`, `d3d12`, only on Windows | `True`, `False` | `True` |
 
 Vulkan comes from the system and is not part of the package. The profile of the project needs `compiler.cppstd=23`.
 
@@ -189,11 +200,30 @@ auto renderer{kxui::OpenGlRenderer::create({.getProcAddress = glfwGetProcAddress
 (*renderer)->RenderDrawData((*context)->GetDrawData());
 ```
 
+### Direct3D
+
+Direct3D 11 draws into the bound render target and restores the state of the host:
+
+```cpp
+auto renderer{kxui::D3d11Renderer::create({.device = device})};
+(*renderer)->RenderDrawData((*context)->GetDrawData());
+```
+
+Direct3D 12 records into a command list of the host. The formats have to match the bound render target and depth buffer.
+Set your own descriptor heaps, root signature and pipeline again afterwards.
+
+```cpp
+auto renderer{kxui::D3d12Renderer::create({.device = device, .queue = queue, .colorFormat = DXGI_FORMAT_R8G8B8A8_UNORM})};
+(*renderer)->RenderDrawData((*context)->GetDrawData(), commandList);
+```
+
+Both compile their shaders at startup with `d3dcompiler_47.dll`, which is part of Windows.
+
 ### Windows outside of the main window
 
 Floating dock windows and popups can leave the main window, like the viewports of Dear ImGui. Set `instance` and
-`createSurface` in `VulkanRendererInfo`, or `makeCurrent` and `swapBuffers` in `OpenGlRendererInfo`, then add this after
-the main frame:
+`createSurface` in `VulkanRendererInfo`, `makeCurrent` and `swapBuffers` in `OpenGlRendererInfo`, or `getWindow` in
+`D3d11RendererInfo` and `D3d12RendererInfo`, then add this after the main frame:
 
 ```cpp
 (*platform)->UpdateViewports();
@@ -211,11 +241,12 @@ does not let applications position their windows. Everything then stays inside t
 There is one for every combination of window library and renderer. The program has the name of its folder with `kxui_` in
 front.
 
-| | Vulkan | OpenGL |
-|---|---|---|
-| GLFW | `examples/glfw_vulkan` | `examples/glfw_opengl` |
-| SDL2, with `-o sdl=2` | `examples/sdl2_vulkan` | `examples/sdl2_opengl` |
-| SDL3, with `-o sdl=3` | `examples/sdl3_vulkan` | `examples/sdl3_opengl` |
+| | Vulkan | OpenGL | Direct3D |
+|---|---|---|---|
+| GLFW | `examples/glfw_vulkan` | `examples/glfw_opengl` | `examples/glfw_d3d11`, `examples/glfw_d3d12` |
+| SDL2, with `-o sdl=2` | `examples/sdl2_vulkan` | `examples/sdl2_opengl` | `examples/sdl2_d3d11`, `examples/sdl2_d3d12` |
+| SDL3, with `-o sdl=3` | `examples/sdl3_vulkan` | `examples/sdl3_opengl` | `examples/sdl3_d3d11`, `examples/sdl3_d3d12` |
 
 They all show the same demo of every widget and layout feature, similar to the Dear ImGui demo window. Its code is in
-`examples/demo_ui`. The Vulkan examples share their device and swapchain setup in `examples/vulkan_support`.
+`examples/demo_ui`. The examples share their device and swapchain setup in `examples/vulkan_support`,
+`examples/d3d11_support` and `examples/d3d12_support`.
