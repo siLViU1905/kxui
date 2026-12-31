@@ -28,6 +28,8 @@ namespace kxui
         Line,
         // A line with the space down to zero filled.
         Area,
+        // Points on their own, in any order.
+        Scatter,
         // Start at zero. Several series share the space around a value of x side by side.
         Bars
     };

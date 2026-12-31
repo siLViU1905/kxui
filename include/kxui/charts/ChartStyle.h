@@ -27,11 +27,14 @@ namespace kxui
         // Of the filled space below the line of an area.
         float areaOpacity{0.25f};
 
+        // Of the points of a scatter series.
+        float scatterRadius{3.5f};
+
         // The share of the space between two values that bars take, from 0 to 1.
         float barShare{0.7f};
         // Between the bars of several series. Thin bars have none.
         float barGap{2.f};
-        // Of the marked points under the pointer.
+        // Of the marked points under the pointer, on lines and areas.
         float pointRadius{4.f};
 
         Edges tooltipPadding{Edges::symmetric(10.f, 7.f)};

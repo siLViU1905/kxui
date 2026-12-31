@@ -16,9 +16,10 @@ namespace kxui
     namespace details
     {
         struct ChartFrame;
+        struct ChartHover;
     }
 
-    // Shows series of points as lines, areas and bars, with axes, a legend and the values under the pointer.
+    // Shows series of points as lines, areas, scattered points and bars, with axes, a legend and the values under the pointer.
     //
     // The wheel zooms at the pointer, or only one axis while the pointer is over its labels. Dragging moves the view, also with
     // the middle button, and dragging with Shift zooms to an area. A double click shows everything again. With the focus,
@@ -105,8 +106,9 @@ namespace kxui
         // Only while the widget is in a tree.
         details::ChartFrame   CreateFrame() const;
         std::optional<size_t> FindLegendItem(const details::ChartFrame& frame, Vec2 position) const;
-        // The x value of the point that is the closest to the pointer.
-        std::optional<double> FindHoveredX(const details::ChartFrame& frame) const;
+        // A scattered point below the pointer, or else what the other series have at the closest value of x.
+        std::optional<details::ChartHover> FindHover(const details::ChartFrame& frame) const;
+        std::optional<details::ChartHover> FindScatterHover(const details::ChartFrame& frame) const;
 
         // Keeps the position in place. The factors are above 1 to zoom in.
         void ZoomAt(const details::ChartFrame& frame, Vec2 position, double factorX, double factorY);
@@ -117,10 +119,11 @@ namespace kxui
         Color GetSeriesColor(size_t series, const Theme& theme) const;
         void  PaintLegend(Painter& painter, const details::ChartFrame& frame) const;
         void  PaintAxes(Painter& painter, const details::ChartFrame& frame) const;
-        void  PaintBars(Painter& painter, const details::ChartFrame& frame, std::optional<double> hoveredX) const;
+        void  PaintBars(Painter& painter, const details::ChartFrame& frame, const details::ChartHover* hover) const;
         void  PaintAreas(Painter& painter, const details::ChartFrame& frame) const;
         void  PaintLines(Painter& painter, const details::ChartFrame& frame) const;
-        void  PaintTooltip(Painter& painter, const details::ChartFrame& frame, double x) const;
+        void  PaintScatter(Painter& painter, const details::ChartFrame& frame) const;
+        void  PaintTooltip(Painter& painter, const details::ChartFrame& frame, const details::ChartHover& hover) const;
 
         std::vector<ChartSeries>      mSeries;
         ChartAxis                     mXAxis;

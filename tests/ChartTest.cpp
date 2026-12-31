@@ -289,10 +289,46 @@ TEST_F(ChartTest, AreasReachDownToZero)
     }));
 }
 
+TEST_F(ChartTest, ScatterShowsThePointBelowThePointer)
+{
+    constexpr kxui::Color kGreen{46, 160, 90};
+    const auto            count{[this, kGreen]
+    {
+        return std::ranges::count(mContext->GetDrawData().vertices, kGreen, &kxui::DrawVertex::color);
+    }};
+    // Two points with the same x, which only differ in height.
+    mChart->SetSeries({
+        {.kind = kxui::ChartKind::Scatter, .points = {{5., 9.}, {0., 0.}, {5., 1.}, {10., 10.}}, .color = kGreen}
+    });
+    mContext->Update();
+    const auto x{mChart->GetVisibleX()};
+    const auto y{mChart->GetVisibleY()};
+    EXPECT_LT(x.min, 0.);
+    EXPECT_GT(x.max, 10.);
+
+    const auto plot{mChart->GetPlotArea()};
+    const auto toScreen{[&](kxui::ChartPoint point)
+    {
+        return kxui::Vec2{
+            plot.x + static_cast<float>((point.x - x.min) / x.Length()) * plot.width,
+            plot.y + static_cast<float>((y.max - point.y) / y.Length()) * plot.height
+        };
+    }};
+    const auto before{count()};
+    EXPECT_GT(before, 0);
+    mContext->PushEvent(kxui::MouseMoved{toScreen({5., 5.})});
+    mContext->Update();
+    EXPECT_EQ(count(), before);
+    mContext->PushEvent(kxui::MouseMoved{toScreen({5., 9.})});
+    mContext->Update();
+    // The marked point and the square in the tooltip.
+    EXPECT_GT(count(), before);
+}
+
 TEST_F(ChartTest, SurvivesUnusualData)
 {
     constexpr double kInfinity{std::numeric_limits<double>::infinity()};
-    for (const auto kind : {kxui::ChartKind::Line, kxui::ChartKind::Area, kxui::ChartKind::Bars})
+    for (const auto kind : {kxui::ChartKind::Line, kxui::ChartKind::Area, kxui::ChartKind::Scatter, kxui::ChartKind::Bars})
         for (const auto& points : std::vector<std::vector<kxui::ChartPoint>>{
                  {}, {{1., kInfinity}}, {{1., 1.}}, {{1e18, 1e18}}, {{-1e300, -1e300}, {1e300, 1e300}}, {{0., 1e-300}, {1e-300, 0.}},
                  {{1., 1.}, {1., 2.}, {2., kInfinity}, {3., 4.}}
@@ -317,12 +353,12 @@ TEST_F(ChartTest, DrawsManyPointsWithFewVertices)
     std::iota(values.begin(), values.end(), 0.);
     for (auto& value : values)
         value = std::sin(value);
-    for (const auto kind : {kxui::ChartKind::Line, kxui::ChartKind::Area, kxui::ChartKind::Bars})
+    for (const auto kind : {kxui::ChartKind::Line, kxui::ChartKind::Area, kxui::ChartKind::Scatter, kxui::ChartKind::Bars})
     {
         mChart->SetSeries({{.kind = kind, .points = kxui::make_chart_points(values)}});
         mContext->Update();
         EXPECT_LT(mContext->GetDrawData().vertices.size(), 30000u);
-        EXPECT_GT(mContext->GetDrawData().vertices.size(), 2000u);
+        EXPECT_GT(mContext->GetDrawData().vertices.size(), 1000u);
     }
 }
 

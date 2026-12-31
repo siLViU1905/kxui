@@ -36,6 +36,13 @@ namespace kxui
         }
 
         template<typename Self>
+        Self&& Scatter(this Self&& self, std::string name, std::vector<ChartPoint> points)
+        {
+            self.mWidget->AddSeries({.name = std::move(name), .kind = ChartKind::Scatter, .points = std::move(points)});
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
         Self&& Bars(this Self&& self, std::string name, std::vector<ChartPoint> points)
         {
             self.mWidget->AddSeries({.name = std::move(name), .kind = ChartKind::Bars, .points = std::move(points)});

@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <format>
+#include <random>
 #include <string>
 #include <utility>
 #include <vector>
@@ -28,6 +29,20 @@ namespace demo
             }
             return points;
         }
+
+        // Points around a line, always the same ones.
+        std::vector<kxui::ChartPoint> make_cloud(uint32_t seed, double slope, double spread)
+        {
+            std::mt19937                  random{seed};
+            std::normal_distribution<>    noise{0., spread};
+            std::vector<kxui::ChartPoint> points;
+            for (int i{}; i < 300; ++i)
+            {
+                const double height{170. + noise(random)};
+                points.push_back({height, 65. + (height - 170.) * slope + noise(random) * 0.7});
+            }
+            return points;
+        }
     }
 
     std::unique_ptr<kxui::Widget> DemoUi::BuildChartsPage()
@@ -51,6 +66,14 @@ namespace demo
             .YAxis({.format = [](double value) { return std::format("{:.0f} k", value); }})
             .Zoom(kxui::ChartZoom::X)
         };
+        auto scatter{
+            kxui::chart()
+            .Height(260.f)
+            .Scatter("First group", details::make_cloud(1, 0.9, 8.))
+            .Scatter("Second group", details::make_cloud(2, 0.4, 5.))
+            .XAxis({.title = "Height (cm)"})
+            .YAxis({.title = "Weight (kg)"})
+        };
 
         return kxui::column()
             .Spacing(12.f)
@@ -59,6 +82,7 @@ namespace demo
             .Child(kxui::row()
                 .Child(kxui::button("Show everything").OnClick([signals] { signals->SetView({}); })))
             .Child(std::move(bars))
+            .Child(std::move(scatter))
             .Child(kxui::label("The wheel zooms, also over the labels of a single axis. Drag to move, hold Shift and drag to zoom to "
                                "an area, and double-click to show everything. Click a name to hide its data.")
                 .FontSize(14.f).TextColor({128, 136, 156}))

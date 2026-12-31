@@ -72,6 +72,19 @@ namespace kxui
             }
         };
 
+        // What the tooltip shows.
+        struct ChartHover
+        {
+            struct Point
+            {
+                size_t     series{};
+                ChartPoint point;
+            };
+
+            double             x{};
+            std::vector<Point> points;
+        };
+
         // Static, because the other libraries have helpers with the same names.
         static bool is_valid(const std::optional<ChartRange>& range)
         {
@@ -365,6 +378,7 @@ namespace kxui
         ChartRange          y{kInfinity, -kInfinity};
         std::vector<double> positions;
         bool                fromZero{};
+        bool                hasScatter{};
         for (const auto& series : mSeries)
         {
             if (!series.visible || series.points.empty())
@@ -377,7 +391,8 @@ namespace kxui
                     y.min = std::min(y.min, point.y);
                     y.max = std::max(y.max, point.y);
                 }
-            fromZero |= series.kind != ChartKind::Line;
+            fromZero |= series.kind == ChartKind::Area || series.kind == ChartKind::Bars;
+            hasScatter |= series.kind == ChartKind::Scatter;
             if (series.kind == ChartKind::Bars)
                 for (const auto& point : series.points)
                     positions.push_back(point.x);
@@ -405,6 +420,12 @@ namespace kxui
 
         extent.x = details::make_range(x.min, x.max);
         extent.y = details::make_range(y.min, y.max);
+        if (hasScatter)
+        {
+            // Points at the sides would be cut in half.
+            const double space{extent.x.Length() * details::kMargin};
+            extent.x = {extent.x.min - space, extent.x.max + space};
+        }
         const double margin{extent.y.Length() * details::kMargin};
         // What starts at zero stands on the edge.
         if (!fromZero || extent.y.min < 0.)
@@ -533,10 +554,37 @@ namespace kxui
         return std::nullopt;
     }
 
-    std::optional<double> Chart::FindHoveredX(const details::ChartFrame& frame) const
+    std::optional<details::ChartHover> Chart::FindScatterHover(const details::ChartFrame& frame) const
+    {
+        constexpr double kMinReach{8.};
+
+        const auto                         theme{GetTheme()};
+        double                             distance{std::max<double>(kMinReach, theme.modules.Get<ChartStyle>().scatterRadius)};
+        const double                       from{frame.x.ToValue(mPointer->x - distance)};
+        const double                       to{frame.x.ToValue(mPointer->x + distance)};
+        std::optional<details::ChartHover> hover;
+        for (size_t i{}; i < mSeries.size(); ++i)
+        {
+            if (!mSeries[i].visible || mSeries[i].kind != ChartKind::Scatter)
+                continue;
+            for (const auto& point : details::get_points_between(mSeries[i].points, from, to))
+            {
+                const double length{std::hypot(frame.x.ToScreen(point.x) - mPointer->x, frame.y.ToScreen(point.y) - mPointer->y)};
+                if (!details::is_usable(point.y) || length > distance)
+                    continue;
+                distance = length;
+                hover = details::ChartHover{.x = point.x, .points = {{i, point}}};
+            }
+        }
+        return hover;
+    }
+
+    std::optional<details::ChartHover> Chart::FindHover(const details::ChartFrame& frame) const
     {
         if (!mPointer || mGesture != Gesture::None || !frame.plot.Contains(*mPointer))
             return std::nullopt;
+        if (auto hover{FindScatterHover(frame)})
+            return hover;
 
         const double          pointer{frame.x.ToValue(mPointer->x)};
         std::optional<double> best;
@@ -549,7 +597,7 @@ namespace kxui
         const auto hasValue{[](const ChartPoint& point) { return details::is_usable(point.y); }};
         for (const auto& series : mSeries)
         {
-            if (!series.visible)
+            if (!series.visible || series.kind == ChartKind::Scatter)
                 continue;
             // The closest points with a value on both sides.
             const auto middle{std::ranges::lower_bound(series.points, pointer, {}, &ChartPoint::x)};
@@ -559,7 +607,18 @@ namespace kxui
             if (before != series.points.rend())
                 offer(*before);
         }
-        return best;
+        if (!best)
+            return std::nullopt;
+
+        details::ChartHover hover{.x = *best};
+        for (size_t i{}; i < mSeries.size(); ++i)
+        {
+            if (!mSeries[i].visible || mSeries[i].kind == ChartKind::Scatter)
+                continue;
+            if (const auto* point{details::find_point(mSeries[i].points, *best, frame.x.GetPixelSize() / 2.)})
+                hover.points.push_back({i, *point});
+        }
+        return hover;
     }
 
     void Chart::HandleInteractionChanged()
@@ -806,12 +865,13 @@ namespace kxui
         PaintLegend(painter, frame);
         if (!frame.IsEmpty())
         {
-            const auto hoveredX{FindHoveredX(frame)};
+            const auto hover{FindHover(frame)};
             PaintAxes(painter, frame);
             painter.PushClip(frame.plot);
-            PaintBars(painter, frame, hoveredX);
+            PaintBars(painter, frame, hover ? &*hover : nullptr);
             PaintAreas(painter, frame);
             PaintLines(painter, frame);
+            PaintScatter(painter, frame);
             if (mGesture == Gesture::SelectArea && mPointer)
             {
                 Rect area{details::make_area(mGestureStart, details::clamp_to(frame.plot, *mPointer))};
@@ -827,8 +887,8 @@ namespace kxui
                 painter.DrawPolyline(outline, 1.f, color, true);
             }
             painter.PopClip();
-            if (hoveredX)
-                PaintTooltip(painter, frame, *hoveredX);
+            if (hover)
+                PaintTooltip(painter, frame, *hover);
         }
         painter.PopClip();
     }
@@ -852,6 +912,9 @@ namespace kxui
                 case ChartKind::Area:
                     paintSwatch(10.f, details::fade(swatch, style.areaOpacity));
                     paintSwatch(3.f, swatch);
+                    break;
+                case ChartKind::Scatter:
+                    painter.FillCircle({bounds.x + style.swatchWidth / 2.f, bounds.y + bounds.height / 2.f}, 4.f, swatch);
                     break;
                 case ChartKind::Bars: paintSwatch(10.f, swatch); break;
             }
@@ -905,7 +968,7 @@ namespace kxui
             painter.DrawString(frame.yTitle, mYAxis.title, frame.fontSize, title);
     }
 
-    void Chart::PaintBars(Painter& painter, const details::ChartFrame& frame, std::optional<double> hoveredX) const
+    void Chart::PaintBars(Painter& painter, const details::ChartFrame& frame, const details::ChartHover* hover) const
     {
         // Wider bars have a gap between them.
         constexpr double kMinGapWidth{6.};
@@ -970,7 +1033,7 @@ namespace kxui
                 };
                 if (width >= 1.)
                 {
-                    const bool hovered{hoveredX && std::abs(point.x - *hoveredX) <= pixel / 2.};
+                    const bool hovered{hover && std::abs(point.x - hover->x) <= pixel / 2.};
                     painter.FillRect(bar, hovered ? mix(color, theme.text, 0.25f) : color);
                     continue;
                 }
@@ -1064,7 +1127,70 @@ namespace kxui
         }
     }
 
-    void Chart::PaintTooltip(Painter& painter, const details::ChartFrame& frame, double x) const
+    void Chart::PaintScatter(Painter& painter, const details::ChartFrame& frame) const
+    {
+        // More points than this are drawn as rectangles, each for a row of neighbors.
+        constexpr size_t kMaxCircles{4000};
+
+        const auto&  theme{painter.GetTheme()};
+        const float  radius{theme.modules.Get<ChartStyle>().scatterRadius};
+        const double reach{radius * frame.x.GetPixelSize()};
+        const Rect   area{frame.plot.Inset(Edges::all(-radius))};
+        // Points this close to each other look like one.
+        const float  cell{std::max(1.f, radius / 2.f)};
+        const auto   columns{static_cast<size_t>(area.width / cell) + 1};
+        const auto   rows{static_cast<size_t>(area.height / cell) + 1};
+        for (size_t i{}; i < mSeries.size(); ++i)
+        {
+            const auto& series{mSeries[i]};
+            if (!series.visible || series.kind != ChartKind::Scatter)
+                continue;
+
+            std::vector<bool> taken(columns * rows);
+            std::vector<Vec2> centers;
+            const auto&       range{frame.x.range};
+            for (const auto& point : details::get_points_between(series.points, range.min - reach, range.max + reach))
+            {
+                if (!details::is_usable(point.y))
+                    continue;
+                const Vec2 center{details::to_vec2({frame.x.ToScreen(point.x), frame.y.ToScreen(point.y)})};
+                if (!area.Contains(center))
+                    continue;
+
+                const auto column{static_cast<size_t>((center.x - area.x) / cell)};
+                const auto row{static_cast<size_t>((center.y - area.y) / cell)};
+                const auto index{std::min(row, rows - 1) * columns + std::min(column, columns - 1)};
+                if (taken[index])
+                    continue;
+                taken[index] = true;
+                centers.push_back(center);
+            }
+
+            const Color color{GetSeriesColor(i, theme)};
+            if (centers.size() <= kMaxCircles)
+            {
+                for (const auto& center : centers)
+                    painter.FillCircle(center, radius, color);
+                continue;
+            }
+
+            const Vec2 origin{area.Position() + Vec2{cell / 2.f - radius, cell / 2.f - radius}};
+            for (size_t row{}; row < rows; ++row)
+                for (size_t column{}; column < columns; ++column)
+                {
+                    const size_t start{column};
+                    while (column < columns && taken[row * columns + column])
+                        ++column;
+                    if (column > start)
+                        painter.FillRect({
+                            origin.x + static_cast<float>(start) * cell, origin.y + static_cast<float>(row) * cell,
+                            static_cast<float>(column - start - 1) * cell + 2.f * radius, 2.f * radius
+                        }, color);
+                }
+        }
+    }
+
+    void Chart::PaintTooltip(Painter& painter, const details::ChartFrame& frame, const details::ChartHover& hover) const
     {
         struct Row
         {
@@ -1082,35 +1208,31 @@ namespace kxui
         const auto& style{theme.modules.Get<ChartStyle>()};
         const auto  layout{GetLayoutContext()};
         const auto  getWidth{[&](std::string_view text) { return layout.MeasureText(text, frame.fontSize).x; }};
-        const auto  screenX{static_cast<float>(frame.x.ToScreen(x))};
+        const auto  screenX{static_cast<float>(frame.x.ToScreen(hover.x))};
 
         // The line goes below all points.
-        if (std::ranges::any_of(mSeries, [](const ChartSeries& series) { return series.visible && details::has_line(series); }))
+        if (std::ranges::any_of(hover.points, [this](const auto& entry) { return details::has_line(mSeries[entry.series]); }))
             painter.FillRect({std::round(screenX), frame.plot.y, 1.f, frame.plot.height},
                              style.marker.value_or(details::fade(theme.text, 0.35f)));
 
-        const auto       title{details::describe_x(mXAxis, frame.x, x)};
+        const auto       title{details::describe_x(mXAxis, frame.x, hover.x)};
         std::vector<Row> rows;
         float            nameWidth{};
         float            valueWidth{};
-        for (size_t i{}; i < mSeries.size(); ++i)
+        for (const auto& [index, point] : hover.points)
         {
-            const auto& series{mSeries[i]};
-            const auto* point{series.visible ? details::find_point(series.points, x, frame.x.GetPixelSize() / 2.) : nullptr};
-            if (!point)
-                continue;
-
-            const Color color{GetSeriesColor(i, theme)};
-            const Vec2  position{
-                static_cast<float>(frame.x.ToScreen(point->x)), static_cast<float>(frame.y.ToScreen(point->y))
-            };
-            if (details::has_line(series) && frame.plot.Inset(Edges::all(-1.f)).Contains(position))
+            const auto& series{mSeries[index]};
+            const Color color{GetSeriesColor(index, theme)};
+            const Vec2  position{details::to_vec2({frame.x.ToScreen(point.x), frame.y.ToScreen(point.y)})};
+            const bool  scattered{series.kind == ChartKind::Scatter};
+            const float radius{scattered ? style.scatterRadius + 1.5f : style.pointRadius};
+            if ((details::has_line(series) || scattered) && frame.plot.Inset(Edges::all(-1.f)).Contains(position))
             {
-                painter.FillCircle(position, style.pointRadius + 2.f, style.background.value_or(theme.field));
-                painter.FillCircle(position, style.pointRadius, color);
+                painter.FillCircle(position, radius + 2.f, style.background.value_or(theme.field));
+                painter.FillCircle(position, radius, color);
             }
 
-            auto        value{details::describe_y(mYAxis, frame.y, point->y)};
+            auto        value{details::describe_y(mYAxis, frame.y, point.y)};
             const float width{getWidth(value)};
             rows.push_back({color, series.name, std::move(value), getWidth(series.name), width});
             nameWidth = std::max(nameWidth, rows.back().nameWidth);
