@@ -485,6 +485,10 @@ namespace demo
             .Child(details::heading("Wrapping"))
             .Child(kxui::label("Labels wrap at the available width. Make the window narrower to watch this paragraph "
                                "use more lines and push everything below it down."))
+            .Child(details::heading("Shortening"))
+            .Child(kxui::label("This label stays on a single line. Make the window narrower to watch an ellipsis replace the "
+                               "end of it, as in the cells of a table.")
+                .Elide())
             .Child(details::heading("Changing text"))
             .Child(kxui::label("This label can change").Bind(editable))
         };

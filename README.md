@@ -180,6 +180,15 @@ auto renderer{kxui::VulkanRenderer::create(info)};
 also wait for events instead of polling, except while `Context::IsAnimating` returns true. `Context::GetWaitTimeout`
 limits the wait when a tooltip is about to show.
 
+### Long text
+
+A `Label` wraps at the available width. With `Elide`, it stays on one line and ends with an ellipsis where the space runs
+out. The titles and texts of a `Table`, the nodes of a `TreeView` and the field of a `Dropdown` do the same.
+
+```cpp
+kxui::label(path).Elide();
+```
+
 ### Changing widgets later
 
 `Bind` stores a pointer to the widget. A callback that can run after the widget was removed should use a `WidgetRef`, which

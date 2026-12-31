@@ -5,6 +5,12 @@
 
 namespace kxui
 {
+    namespace details
+    {
+        // Absorbs rounding, so that text measured at its own width does not wrap or lose its end.
+        constexpr float kWidthTolerance{0.01f};
+    }
+
     LayoutContext::LayoutContext(FontAtlas& font, const Theme& theme, float scale) : mFont(font),
                                                                                     mTheme(theme),
                                                                                     mScale(scale)
@@ -19,12 +25,9 @@ namespace kxui
     std::string LayoutContext::WrapText(std::string_view text, float fontSize, float maxWidth,
                                         std::optional<FontId> font) const
     {
-        // Absorbs rounding, so that text measured at its own width does not wrap.
-        constexpr float kTolerance{0.01f};
-
         const FontId          usedFont{font.value_or(mTheme.font)};
         const uint32_t        pixelSize{details::to_pixel_size(fontSize, mScale)};
-        const float           limit{maxWidth * mScale + kTolerance};
+        const float           limit{maxWidth * mScale + details::kWidthTolerance};
         std::string           result;
         std::optional<size_t> lastSpace;
         float                 widthUpToSpace{};
@@ -71,6 +74,53 @@ namespace kxui
                 widthUpToSpace = lineWidth;
             }
             result += bytes;
+        }
+        return result;
+    }
+
+    std::string LayoutContext::ElideText(std::string_view text, float fontSize, float maxWidth,
+                                         std::optional<FontId> font) const
+    {
+        constexpr char32_t kEllipsis{0x2026};
+
+        const FontId   usedFont{font.value_or(mTheme.font)};
+        const uint32_t pixelSize{details::to_pixel_size(fontSize, mScale)};
+        const float    limit{maxWidth * mScale + details::kWidthTolerance};
+        const float    ellipsisWidth{mFont.GetGlyph(kEllipsis, pixelSize, usedFont).advance};
+        std::string    result;
+        // Where the ellipsis goes if the line turns out to be too long.
+        size_t         cut{};
+        float          lineWidth{};
+        bool           elided{};
+
+        result.reserve(text.size());
+        while (!text.empty())
+        {
+            const auto rest{text};
+            const auto codepoint{details::next_codepoint(text)};
+            if (codepoint == U'\n')
+            {
+                result += '\n';
+                cut = result.size();
+                lineWidth = 0.f;
+                elided = false;
+                continue;
+            }
+            if (elided)
+                continue;
+
+            lineWidth += mFont.GetGlyph(codepoint, pixelSize, usedFont).advance;
+            if (lineWidth > limit)
+            {
+                result.resize(cut);
+                result += details::encode(kEllipsis);
+                elided = true;
+                continue;
+            }
+
+            result += rest.substr(0, rest.size() - text.size());
+            if (lineWidth + ellipsisWidth <= limit)
+                cut = result.size();
         }
         return result;
     }

@@ -313,7 +313,7 @@ namespace demo
                     cell.Child(kxui::checkbox("").Checked(asset.loaded).OnChange([&asset](bool loaded) { asset.loaded = loaded; }));
                 else
                     cell.Child(kxui::label(column == Name ? asset.name : column == Type ? std::string{asset.type}
-                                                                       : std::format("{} KB", asset.kilobytes)).Wrap(false));
+                                                                       : std::format("{} KB", asset.kilobytes)).Elide());
                 return cell;
             })
             .Bind(table)

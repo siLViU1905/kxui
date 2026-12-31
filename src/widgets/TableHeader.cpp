@@ -93,7 +93,8 @@ namespace kxui::details
                 painter.FillRect(state.bounds, background, theme.fieldRadius);
 
             painter.PushClip(state.textClip);
-            painter.DrawString(state.textPosition, state.text, theme.fontSize, theme.text);
+            painter.DrawString(state.textPosition, GetLayoutContext().ElideText(state.text, theme.fontSize, state.textClip.width),
+                               theme.fontSize, theme.text);
             painter.PopClip();
             if (state.sorted)
                 paint_icon(painter, state.descending ? IconId::ChevronDown : IconId::ChevronUp, state.sortIcon, theme.accent);

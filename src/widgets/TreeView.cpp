@@ -15,7 +15,7 @@ namespace kxui
             return style.iconGap + style.indent * static_cast<float>(depth);
         }
 
-        void paint_tree_row(Painter& painter, const TreeRowState& state)
+        void paint_tree_row(Painter& painter, const LayoutContext& layout, const TreeRowState& state)
         {
             const auto& theme{painter.GetTheme()};
             if (state.selected)
@@ -31,7 +31,9 @@ namespace kxui
                 paint_icon(painter, state.expanded ? IconId::ChevronDown : IconId::ChevronRight, *state.arrow, theme.placeholder);
             if (state.icon)
                 paint_icon(painter, *state.icon, state.iconBounds, theme.placeholder);
-            painter.DrawString(state.textPosition, state.text, theme.fontSize, theme.text);
+
+            const float width{state.bounds.x + state.bounds.width - state.textPosition.x};
+            painter.DrawString(state.textPosition, layout.ElideText(state.text, theme.fontSize, width), theme.fontSize, theme.text);
         }
 
         TreeNode* find_node(std::vector<TreeNode>& nodes, uint64_t id)
@@ -177,15 +179,16 @@ namespace kxui
 
     void TreeView::PaintContent(Painter& painter) const
     {
+        const auto layout{GetLayoutContext()};
         for (size_t i{}; i < mRows.size(); ++i)
         {
             auto state{GetRowState(painter.GetTheme(), i)};
             if (!mPaintRow)
             {
-                details::paint_tree_row(painter, state);
+                details::paint_tree_row(painter, layout, state);
                 continue;
             }
-            state.paintDefault = [&painter, &state] { details::paint_tree_row(painter, state); };
+            state.paintDefault = [&painter, &layout, &state] { details::paint_tree_row(painter, layout, state); };
             mPaintRow(painter, state);
         }
     }

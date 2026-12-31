@@ -2,7 +2,7 @@
 
 namespace kxui
 {
-    Label::Label(std::string text) : mText(std::move(text)), mWrap(true)
+    Label::Label(std::string text) : mText(std::move(text)), mWrap(true), mElide(false)
     {
     }
 
@@ -51,10 +51,19 @@ namespace kxui
         InvalidateLayout();
     }
 
+    void Label::SetElide(bool elide)
+    {
+        mElide = elide;
+        InvalidateLayout();
+    }
+
     Vec2 Label::MeasureContent(const LayoutContext& layout, float maxWidth)
     {
         const float fontSize{mFontSize.value_or(layout.GetTheme().fontSize)};
-        mLines = mWrap ? layout.WrapText(mText, fontSize, maxWidth, mFont) : mText;
+        if (mElide)
+            mLines = layout.ElideText(mText, fontSize, maxWidth, mFont);
+        else
+            mLines = mWrap ? layout.WrapText(mText, fontSize, maxWidth, mFont) : mText;
         return layout.MeasureText(mLines, fontSize, mFont);
     }
 }

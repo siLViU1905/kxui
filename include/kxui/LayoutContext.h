@@ -19,6 +19,9 @@ namespace kxui
         // Replaces spaces with line breaks where needed. Words that are too long overflow.
         std::string  WrapText(std::string_view text, float fontSize, float maxWidth,
                               std::optional<FontId> font = {}) const;
+        // Cuts every line that is too long and ends it with an ellipsis, which is all that stays when nothing else fits.
+        std::string  ElideText(std::string_view text, float fontSize, float maxWidth,
+                               std::optional<FontId> font = {}) const;
         const Theme& GetTheme() const;
         LayoutContext WithTheme(const Theme& theme) const;
 

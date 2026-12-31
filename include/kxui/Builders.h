@@ -195,6 +195,13 @@ namespace kxui
             self.mWidget->SetWrap(wrap);
             return std::forward<Self>(self);
         }
+
+        template<typename Self>
+        Self&& Elide(this Self&& self, bool elide = true)
+        {
+            self.mWidget->SetElide(elide);
+            return std::forward<Self>(self);
+        }
     };
 
     class ButtonBuilder : public WidgetBuilder<Button>
@@ -1043,7 +1050,7 @@ namespace kxui
             if constexpr (BuildsWidget<std::invoke_result_t<BuildCell, size_t, size_t>>)
                 return std::unique_ptr<Widget>{buildCell(row, column).Build()};
             else
-                return std::unique_ptr<Widget>{LabelBuilder{std::in_place, std::string{buildCell(row, column)}}.Wrap(false).Build()};
+                return std::unique_ptr<Widget>{LabelBuilder{std::in_place, std::string{buildCell(row, column)}}.Elide().Build()};
         }};
     }
 

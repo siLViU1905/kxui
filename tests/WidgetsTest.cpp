@@ -236,6 +236,41 @@ TEST_F(WidgetsTest, WrapsTextOnlyAtSpaces)
     EXPECT_EQ(layout.WrapText("ab c", 16.f, 0.f), "ab\nc");
 }
 
+TEST_F(WidgetsTest, ElidesTheEndOfLongLines)
+{
+    const std::string ellipsis{"\xE2\x80\xA6"};
+    const auto        layout{mContext->GetLayoutContext()};
+    const auto        widthOf{[&layout](std::string_view text) { return layout.MeasureText(text, 16.f).x; }};
+    EXPECT_EQ(layout.ElideText("aaa bbb", 16.f, widthOf("aaa bbb")), "aaa bbb");
+    EXPECT_EQ(layout.ElideText("aaaaaaaa", 16.f, widthOf("aaa" + ellipsis)), "aaa" + ellipsis);
+    EXPECT_EQ(layout.ElideText("aaaaaaaa\na\naaaaaaaa", 16.f, widthOf("aaa" + ellipsis)),
+              "aaa" + ellipsis + "\na\naaa" + ellipsis);
+    EXPECT_EQ(layout.ElideText("\xC8\x99\xC8\x99\xC8\x99\xC8\x99", 16.f, widthOf("\xC8\x99" + ellipsis)), "\xC8\x99" + ellipsis);
+    EXPECT_EQ(layout.ElideText("aaa", 16.f, 0.f), ellipsis);
+    EXPECT_EQ(layout.ElideText("", 16.f, 0.f), "");
+}
+
+TEST_F(WidgetsTest, ElidedLabelsStayOnOneLine)
+{
+    const std::string text{"A sentence that is much too long to fit on a single line of this rather small display"};
+    kxui::Label*      elided{};
+    kxui::Label*      beside{};
+    Show(kxui::column()
+        .Child(kxui::label(text).Elide().Bind(elided))
+        .Child(kxui::row().Child(kxui::button("Fixed")).Child(kxui::label(text).Elide().Bind(beside).Grow()))
+        .Build());
+
+    const float lineHeight{mContext->GetLayoutContext().MeasureText("", 16.f).y};
+    for (const auto* label : {elided, beside})
+    {
+        const auto& bounds{label->GetBounds()};
+        EXPECT_FLOAT_EQ(bounds.height, lineHeight);
+        EXPECT_GT(bounds.width, 200.f);
+        EXPECT_LE(bounds.x + bounds.width, 400.f);
+        EXPECT_EQ(label->GetText(), text);
+    }
+}
+
 TEST_F(WidgetsTest, WrappedLabelsPushTheFollowingWidgetsDown)
 {
     const std::string text{"A sentence that is much too long to fit on a single line of this rather small display"};

@@ -20,6 +20,8 @@ namespace kxui
         void               SetColor(std::optional<Color> color);
         // On by default. Without wrapping, long text is as wide as it needs to be.
         void               SetWrap(bool wrap);
+        // Off by default. Ends lines that are too long with an ellipsis instead of wrapping them.
+        void               SetElide(bool elide);
 
     protected:
         Vec2 MeasureContent(const LayoutContext& layout, float maxWidth) override;
@@ -32,5 +34,6 @@ namespace kxui
         std::optional<Color>  mColor;
         std::optional<FontId> mFont;
         bool                  mWrap;
+        bool                  mElide;
     };
 }

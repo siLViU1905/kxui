@@ -141,7 +141,8 @@ namespace kxui
                          std::max(0.f, theme.fieldRadius - theme.fieldBorderWidth));
 
         painter.PushClip(state.textClip);
-        painter.DrawString(state.textPosition, state.text, theme.fontSize, state.placeholder ? theme.placeholder : theme.text);
+        painter.DrawString(state.textPosition, GetLayoutContext().ElideText(state.text, theme.fontSize, state.textClip.width),
+                           theme.fontSize, state.placeholder ? theme.placeholder : theme.text);
         painter.PopClip();
 
         const Vec2 tip{state.chevron.x + state.chevron.width / 2.f, state.chevron.y + state.chevron.height};
