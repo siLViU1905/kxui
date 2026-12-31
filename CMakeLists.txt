@@ -13,7 +13,7 @@ option(KXUI_BUILD_GIZMO "Build the handles for moving, rotating and scaling obje
 option(KXUI_BUILD_NODES "Build the node editor" OFF)
 option(KXUI_BUILD_CHARTS "Build the charts" OFF)
 option(KXUI_BUILD_EXAMPLES "Build the examples" ${PROJECT_IS_TOP_LEVEL})
-option(KXUI_BUILD_TESTS "Build the tests" ${PROJECT_IS_TOP_LEVEL})
+option(KXUI_BUILD_TESTS "Build the tests" OFF)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

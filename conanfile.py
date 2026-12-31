@@ -32,6 +32,8 @@ class Kxui(ConanFile):
         "nodes": [True, False],
         "gizmo": [True, False],
         "charts": [True, False],
+        # Development. Does not change the package.
+        "tests": [True, False],
     }
     default_options = {
         # Build
@@ -49,6 +51,8 @@ class Kxui(ConanFile):
         "nodes": False,
         "gizmo": False,
         "charts": False,
+        # Development
+        "tests": False,
         # Dependencies
         "freetype/*:with_png": False,
         "freetype/*:with_zlib": False,
@@ -80,6 +84,8 @@ class Kxui(ConanFile):
             self.requires("sdl/3.4.16")
 
     def build_requirements(self):
+        if not self.options.tests:
+            return
         self.test_requires("gtest/1.17.0")
         # Reads and writes the images of the visual tests.
         self.test_requires("stb/cci.20240531")
@@ -107,16 +113,20 @@ class Kxui(ConanFile):
         tc.cache_variables["KXUI_BUILD_D3D12"] = bool(self.options.get_safe("d3d12"))
         tc.cache_variables["KXUI_BUILD_GIZMO"] = bool(self.options.gizmo)
         tc.cache_variables["KXUI_BUILD_CHARTS"] = bool(self.options.charts)
+        tc.cache_variables["KXUI_BUILD_TESTS"] = bool(self.options.tests)
         tc.generate()
 
     def build(self):
-        run_tests = not self.conf.get("tools.build:skip_test", default=False, check_type=bool)
+        run_tests = bool(self.options.tests) and not self.conf.get("tools.build:skip_test", default=False, check_type=bool)
 
         cmake = CMake(self)
         cmake.configure(variables={"KXUI_BUILD_EXAMPLES": False, "KXUI_BUILD_TESTS": run_tests})
         cmake.build()
         if run_tests and can_run(self):
             cmake.ctest(cli_args=["--output-on-failure"])
+
+    def package_id(self):
+        del self.info.options.tests
 
     def package(self):
         copy(self, "LICENSE", self.source_folder, os.path.join(self.package_folder, "licenses"))

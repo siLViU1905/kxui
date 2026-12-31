@@ -128,7 +128,7 @@ jobs:
       - name: Install dependencies
         run: >-
           conan install . -s build_type=${{ matrix.build_type }} -s compiler.cppstd=23
-          ${{ matrix.options }} --build=missing
+          -o tests=True ${{ matrix.options }} --build=missing
 
       - name: Clean Conan packages
         if: steps.conan-cache.outputs.cache-hit != 'true'
@@ -145,7 +145,7 @@ jobs:
       # Builds the core, runs its tests and then builds test_package against the package.
       - name: Create the default package
         if: matrix.name == 'linux-core'
-        run: conan create . -s build_type=${{ matrix.build_type }} -s compiler.cppstd=23 --build=missing
+        run: conan create . -s build_type=${{ matrix.build_type }} -s compiler.cppstd=23 -o tests=True --build=missing
 
       - name: Build
         if: matrix.name != 'linux-core'

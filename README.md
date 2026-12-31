@@ -63,7 +63,6 @@ also needs the Vulkan SDK (loader, headers and `glslc`).
 conan install . -s build_type=Debug -s compiler.cppstd=23 -o glfw=True -o vulkan=True -c tools.cmake.cmaketoolchain:generator=Ninja --build=missing
 cmake --preset conan-debug
 cmake --build --preset conan-debug
-ctest --preset conan-debug
 ./build/Debug/examples/glfw_vulkan/kxui_glfw_vulkan
 ```
 
@@ -74,6 +73,17 @@ conan install . -s build_type=Debug -s compiler.cppstd=23 -o glfw=True -o d3d11=
 cmake --preset conan-default
 cmake --build --preset conan-debug
 build\examples\glfw_d3d11\Debug\kxui_glfw_d3d11.exe
+```
+
+### Tests
+
+The tests are only built with `-o tests=True` in the `conan install` command, which also downloads what they need:
+
+```sh
+conan install . -s build_type=Debug -s compiler.cppstd=23 -o tests=True -c tools.cmake.cmaketoolchain:generator=Ninja --build=missing
+cmake --preset conan-debug
+cmake --build --preset conan-debug
+ctest --preset conan-debug
 ```
 
 ### Continuous integration
@@ -137,8 +147,8 @@ curl -sL https://github.com/siLViU1905/kxui/archive/refs/tags/v1.2.tar.gz | sha2
 
 ### Build the package from this folder
 
-Create the package in the local Conan cache, with the options that the project needs. This also runs the tests and the
-program in `test_package`.
+Create the package in the local Conan cache, with the options that the project needs. This also runs the program in
+`test_package`, and with `-o tests=True` the tests.
 
 ```sh
 conan create . -s build_type=Debug -s compiler.cppstd=23 -o glfw=True -o vulkan=True --build=missing
@@ -164,6 +174,7 @@ target_link_libraries(app PRIVATE kxui::core kxui::glfw kxui::vulkan)
 | `vulkan`, `opengl` | `True`, `False` | `False` |
 | `d3d11`, `d3d12`, only on Windows | `True`, `False` | `False` |
 | `nodes`, `gizmo`, `charts` | `True`, `False` | `False` |
+| `tests`, only in a package built from this folder | `True`, `False` | `False` |
 
 In a package built from this folder, Vulkan comes from the system. The profile of the project needs `compiler.cppstd=23`.
 
