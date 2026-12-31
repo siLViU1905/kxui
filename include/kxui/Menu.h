@@ -25,6 +25,10 @@ namespace kxui
     // Opens a menu that closes when an item is selected. The anchor owns it, as with Context::OpenPopup.
     void open_menu(Context& context, Widget& anchor, const std::vector<MenuItem>& items, PopupOptions options = {});
 
+    // Shows all items in the upper part of the window, below a text field that filters them. An item of a submenu has the
+    // names of the menus around it in front. Disabled items and separators are left out. Needs a root.
+    void open_command_palette(Context& context, const std::vector<MenuItem>& items, std::string placeholder = "Search");
+
     struct DialogButton
     {
         std::string           text;

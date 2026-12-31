@@ -4,6 +4,7 @@
 
 #include "OptionItem.h"
 #include "PopupFrame.h"
+#include "SearchList.h"
 #include "kxui/Builders.h"
 #include "kxui/Context.h"
 
@@ -18,25 +19,35 @@ namespace kxui
         if (mOptions.empty())
             return;
 
-        auto    items{column().AlignItems(Align::Stretch)};
-        Widget* selected{};
+        std::vector<std::unique_ptr<details::OptionItem>> items;
         for (size_t i{}; i < mOptions.size(); ++i)
-        {
-            auto item{std::make_unique<details::OptionItem>(i, mOptions[i], mSelected == i, mPaintOption, [this, i]
+            items.push_back(std::make_unique<details::OptionItem>(i, mOptions[i], mSelected == i, mPaintOption, [this, i]
             {
                 GetContext()->ClosePopup();
                 Select(i);
-            })};
-            if (mSelected.value_or(0) == i)
-                selected = item.get();
-            items.Child(std::move(item));
-        }
+            }));
 
         // The popup is not a child, so it has to be given the style.
         const Theme theme{GetTheme()};
-        auto        frame{details::make_popup_frame(theme, items.Build())};
-        frame->SetStyle([theme](Theme& target) { target = theme; });
-        GetContext()->OpenPopup(std::move(frame), *this, {.initialFocus = selected});
+        const auto  open{[this, &theme](std::unique_ptr<Widget> frame, Widget& focus)
+        {
+            frame->SetStyle([theme](Theme& target) { target = theme; });
+            GetContext()->OpenPopup(std::move(frame), *this, {.initialFocus = &focus});
+        }};
+        if (mSearch)
+        {
+            auto  content{std::make_unique<details::SearchList>(theme, *mSearch, std::move(items), mSelected)};
+            auto& list{*content};
+            open(details::make_fixed_popup_frame(theme, std::move(content)), list.GetField());
+            list.RevealMarked();
+            return;
+        }
+
+        auto& focus{*items[mSelected.value_or(0)]};
+        auto  rows{column().AlignItems(Align::Stretch)};
+        for (auto& item : items)
+            rows.Child(std::move(item));
+        open(details::make_popup_frame(theme, rows.Build()), focus);
     }
 
     void Dropdown::SetOptions(std::vector<std::string> options)
@@ -64,6 +75,11 @@ namespace kxui
     {
         mPlaceholder = std::move(placeholder);
         InvalidateLayout();
+    }
+
+    void Dropdown::SetSearch(std::optional<std::string> placeholder)
+    {
+        mSearch = std::move(placeholder);
     }
 
     void Dropdown::SetWidth(std::optional<float> width)

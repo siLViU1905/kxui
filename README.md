@@ -48,7 +48,7 @@ turned off by default, so this is what happens there. OpenGL ES and Metal have n
   `ColorPicker`, `ColorEdit`
 - **Structure:** `Row`, `Column`, `Grid`, `ScrollView`, `Splitter`, `Tabs`, `Collapsible`, `TreeView`, `ListView`,
   `Table`, `DockArea`
-- **Popups:** `MenuBar`, `open_menu`, `open_message`, tooltips and custom popups through `Context`
+- **Popups:** `MenuBar`, `open_menu`, `open_command_palette`, `open_message`, tooltips and custom popups through `Context`
 
 Nothing throws. Functions that can fail return `kxui::Result<T>`, an alias for `std::expected<T, kxui::Error>`.
 
@@ -240,6 +240,20 @@ The text combines `Ctrl`, `Shift` and `Alt` with a letter, a digit, `F1` to `F12
 text field keeps the keys it uses itself.
 
 `Context::GetPressModifiers` tells whether Ctrl, Shift or Alt was held during a click, also inside of `OnClick`.
+
+### Searching options
+
+`Searchable` adds a text field to the popup of a `Dropdown`, which filters the options while the user types. A command
+palette does the same for the items of menus:
+
+```cpp
+kxui::dropdown(countries).Placeholder("Country").Searchable();
+
+(*context)->SetShortcut("Ctrl+P", [context = context->get(), items] { kxui::open_command_palette(*context, items); });
+```
+
+Every word of the search has to be in the text, in any order and in upper or lower case. The arrow keys move through the
+results and Enter picks one.
 
 ### Keyboard focus
 

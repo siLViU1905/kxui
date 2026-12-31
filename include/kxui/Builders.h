@@ -302,6 +302,14 @@ namespace kxui
             return std::forward<Self>(self);
         }
 
+        // Filters the options while the user types.
+        template<typename Self>
+        Self&& Searchable(this Self&& self, std::string placeholder = "Search")
+        {
+            self.mWidget->SetSearch(std::move(placeholder));
+            return std::forward<Self>(self);
+        }
+
         template<typename Self>
         Self&& OnChange(this Self&& self, Dropdown::OnChange onChange)
         {

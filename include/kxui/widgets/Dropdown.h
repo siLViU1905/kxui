@@ -28,6 +28,9 @@ namespace kxui
         void                  SetSelected(std::optional<size_t> index);
         // Shown while nothing is selected.
         void                  SetPlaceholder(std::string placeholder);
+        // Adds a text field to the popup that filters the options, with a placeholder of its own. Every word has to be in the
+        // option, whether in upper or lower case. Nothing removes the field.
+        void                  SetSearch(std::optional<std::string> placeholder);
         // Without a width, the widest option fits.
         void                  SetWidth(std::optional<float> width);
         // Called when the user selects a different option.
@@ -49,7 +52,8 @@ namespace kxui
 
         std::vector<std::string> mOptions;
         std::optional<size_t>    mSelected;
-        std::string              mPlaceholder;
+        std::string                mPlaceholder;
+        std::optional<std::string> mSearch;
         std::optional<float>     mWidth;
         OnChange                 mOnChange;
         PaintFunction            mPaint;

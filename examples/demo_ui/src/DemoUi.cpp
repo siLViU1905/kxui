@@ -395,6 +395,21 @@ namespace demo
                 ShowPage(std::string{pages[id].first}, pages[id].second);
         }};
 
+        std::vector<kxui::MenuItem> commands;
+        for (const auto& group : nodes)
+        {
+            commands.push_back({.text = group.text});
+            for (const auto& page : group.children)
+                commands.back().items.push_back({.text = page.text, .onSelect = [showPage, id = page.id] { showPage(id); }});
+        }
+        commands.push_back({
+            .text = "Search the pages", .onSelect = [this] { mContext.Focus(*mSearch); }, .shortcut = "Ctrl+F"
+        });
+        static_cast<void>(mContext.SetShortcut("Ctrl+P", [this, commands]
+        {
+            kxui::open_command_palette(mContext, commands, "Go to a page");
+        }));
+
         kxui::TreeView* tree{};
         auto            treeView{kxui::tree_view(nodes).Bind(tree).Selected(0).OnSelect(showPage)};
         auto            search{kxui::text_input().Bind(mSearch).Placeholder("Search (Ctrl+F)").Width(214.f)};
@@ -636,6 +651,11 @@ namespace demo
             .Child(std::move(orderLabel))
             .Child(details::heading("Many options"))
             .Child(kxui::dropdown(std::move(numbers)).Selected(24).Width(200.f))
+            .Child(details::heading("Search"))
+            .Child(kxui::dropdown({"Argentina", "Brazil", "Canada", "Denmark", "Egypt", "France", "Germany", "Hungary", "India",
+                                   "Japan", "Kenya", "Mexico", "New Zealand", "Norway", "Peru", "Poland", "Portugal",
+                                   "România", "South Africa", "South Korea", "Spain", "Sweden", "Türkiye", "Vietnam"})
+                .Placeholder("Choose a country").Searchable().Width(200.f))
             .Child(details::heading("Connected to the theme"))
             .Child(kxui::dropdown({"Dark", "Light"}).Selected(mLightTheme ? 1 : 0).OnChange([this](size_t index)
             {

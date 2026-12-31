@@ -60,6 +60,7 @@ add_library(kxui_core STATIC
         src/Log.cpp
         src/Menu.cpp
         src/Painter.cpp
+        src/Search.cpp
         src/TextEditor.cpp
         src/Utf8.cpp
         src/backends/ViewportWindows.cpp
@@ -89,6 +90,7 @@ add_library(kxui_core STATIC
         src/widgets/RadioGroup.cpp
         src/widgets/ScrollBar.cpp
         src/widgets/ScrollView.cpp
+        src/widgets/SearchList.cpp
         src/widgets/Slider.cpp
         src/widgets/SplitHandle.cpp
         src/widgets/Splitter.cpp

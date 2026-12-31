@@ -134,6 +134,9 @@ namespace kxui
         float arrowWidth{20.f};
         float shortcutGap{32.f};
         float separatorHeight{9.f};
+        // Of open_command_palette, and its distance to the upper edge of the window.
+        float paletteWidth{480.f};
+        float paletteTop{80.f};
     };
 
     // The dialogs of open_message.

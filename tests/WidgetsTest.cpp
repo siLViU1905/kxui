@@ -467,6 +467,83 @@ TEST_F(WidgetsTest, DropdownSelectsWithMouseAndKeyboard)
     EXPECT_EQ(changes, (std::vector<size_t>{1, 2, 1}));
 }
 
+TEST_F(WidgetsTest, DropdownFiltersItsOptions)
+{
+    std::vector<std::string> options;
+    for (int i{}; i < 100; ++i)
+        options.push_back("Option " + std::to_string(i));
+    options.push_back("The \xC8\x98 one");
+    kxui::Dropdown* dropdown{};
+    Show(kxui::dropdown(options).Searchable().Selected(50).Bind(dropdown).Build());
+    Press(kxui::Key::Tab);
+    Press(kxui::Key::Enter);
+    ASSERT_TRUE(mContext->HasPopup());
+    EXPECT_TRUE(mContext->WantsText());
+
+    // Starts at the selected option.
+    Press(kxui::Key::Down);
+    Press(kxui::Key::Enter);
+    EXPECT_FALSE(mContext->HasPopup());
+    EXPECT_EQ(dropdown->GetSelected(), 51);
+
+    // 7, 17, 27 and so on.
+    Press(kxui::Key::Enter);
+    mContext->PushText("7 OPT");
+    mContext->Update();
+    Press(kxui::Key::Down);
+    Press(kxui::Key::Down);
+    Press(kxui::Key::Up);
+    Press(kxui::Key::Enter);
+    EXPECT_EQ(dropdown->GetSelected(), 17);
+
+    Press(kxui::Key::Enter);
+    mContext->PushText("\xC8\x99");
+    Press(kxui::Key::PageDown);
+    Press(kxui::Key::Enter);
+    EXPECT_EQ(dropdown->GetSelected(), 100);
+
+    // Without a match, Enter keeps the popup open.
+    Press(kxui::Key::Enter);
+    mContext->PushText("nothing");
+    Press(kxui::Key::Down);
+    Press(kxui::Key::Enter);
+    EXPECT_TRUE(mContext->HasPopup());
+    Press(kxui::Key::Escape);
+    EXPECT_FALSE(mContext->HasPopup());
+    EXPECT_EQ(dropdown->GetSelected(), 100);
+}
+
+TEST_F(WidgetsTest, CommandPaletteRunsItemsOfAllMenus)
+{
+    std::string selected;
+    const auto  report{[&selected](std::string text) { return [&selected, text] { selected = text; }; }};
+    const std::vector<kxui::MenuItem> items{
+        {.text = "File", .items = {
+            {.text = "Save", .onSelect = report("save"), .shortcut = "Ctrl+S"},
+            {.separator = true},
+            {.text = "Recent", .items = {{.text = "castle", .onSelect = report("castle")}}}
+        }},
+        {.text = "Castle", .onSelect = report("wrong"), .enabled = false}
+    };
+    kxui::open_command_palette(*mContext, items);
+    EXPECT_FALSE(mContext->HasPopup());
+
+    kxui::TextInput* input{};
+    Show(kxui::text_input().Bind(input).Build());
+    Press(kxui::Key::Tab);
+    kxui::open_command_palette(*mContext, items);
+    mContext->PushText("castle recent");
+    mContext->Update();
+    Press(kxui::Key::Enter);
+    EXPECT_EQ(selected, "castle");
+    EXPECT_FALSE(mContext->HasPopup());
+
+    // The focus is back where it was.
+    mContext->PushText("a");
+    mContext->Update();
+    EXPECT_EQ(input->GetText(), "a");
+}
+
 TEST_F(WidgetsTest, DropdownHandlerMayReplaceTheTree)
 {
     kxui::Dropdown* dropdown{};

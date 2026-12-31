@@ -7,7 +7,7 @@
 
 namespace kxui::details
 {
-    // A row in the popup of a Dropdown.
+    // A row in the popup of a Dropdown, or of a command palette.
     class OptionItem : public Control
     {
     public:
@@ -17,6 +17,14 @@ namespace kxui::details
         OptionItem(size_t index, std::string text, bool selected, Dropdown::OptionPaintFunction paint, OnSelect onSelect);
 
         void Activate() override;
+        bool IsFocusable() const override;
+
+        const std::string& GetText() const;
+        // Shown at the right edge, such as a shortcut.
+        void               SetDetail(std::string detail);
+        void               SetFocusable(bool focusable);
+        // Highlights the option as if it had the focus.
+        void               SetMarked(bool marked);
 
     protected:
         Vec2 MeasureContent(const LayoutContext& layout, float maxWidth) override;
@@ -28,7 +36,11 @@ namespace kxui::details
 
         size_t                        mIndex;
         std::string                   mText;
+        std::string                   mDetail;
+        float                         mDetailWidth;
         bool                          mSelected;
+        bool                          mFocusable;
+        bool                          mMarked;
         Dropdown::OptionPaintFunction mPaint;
         OnSelect                      mOnSelect;
     };

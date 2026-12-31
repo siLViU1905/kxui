@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 
+#include "Search.h"
 #include "Utf8.h"
 
 namespace details
@@ -33,4 +34,17 @@ TEST(Utf8, EncodesWhatItDecodes)
 {
     for (const char32_t codepoint : {U'a', char32_t{0x219}, char32_t{0x20AC}, char32_t{0x1F600}})
         EXPECT_EQ(details::decode(kxui::details::encode(codepoint)), std::vector<char32_t>{codepoint});
+}
+
+TEST(Search, IgnoresTheCase)
+{
+    EXPECT_EQ(kxui::details::fold_case("ABz \xC8\x98\xC4\x82\xC3\x8E \xCE\xA9 \xD0\x96"), "abz \xC8\x99\xC4\x83\xC3\xAE \xCF\x89 \xD0\xB6");
+    EXPECT_EQ(kxui::details::fold_case("\xC8\x99\xC5\xBE 7"), "\xC8\x99\xC5\xBE 7");
+}
+
+TEST(Search, FindsEveryWord)
+{
+    EXPECT_TRUE(kxui::details::matches_search("open recent file", ""));
+    EXPECT_TRUE(kxui::details::matches_search("open recent file", "  file op "));
+    EXPECT_FALSE(kxui::details::matches_search("open recent file", "open save"));
 }
