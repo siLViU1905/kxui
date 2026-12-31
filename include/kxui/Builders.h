@@ -400,6 +400,41 @@ namespace kxui
         }
 
         template<typename Self>
+        Self&& Password(this Self&& self, bool password = true)
+        {
+            self.mWidget->SetPassword(password);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& ReadOnly(this Self&& self, bool readOnly = true)
+        {
+            self.mWidget->SetReadOnly(readOnly);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& MaxLength(this Self&& self, size_t maxLength)
+        {
+            self.mWidget->SetMaxLength(maxLength);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& Filter(this Self&& self, TextInput::Filter filter)
+        {
+            self.mWidget->SetFilter(std::move(filter));
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& Error(this Self&& self, std::string error)
+        {
+            self.mWidget->SetError(std::move(error));
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
         Self&& OnChange(this Self&& self, TextInput::OnChange onChange)
         {
             self.mWidget->SetOnChange(std::move(onChange));

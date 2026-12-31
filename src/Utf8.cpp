@@ -1,7 +1,5 @@
 #include "Utf8.h"
 
-#include <cstddef>
-
 namespace kxui::details
 {
     char32_t next_codepoint(std::string_view& text)
@@ -51,6 +49,14 @@ namespace kxui::details
             return kReplacement;
 
         return codepoint;
+    }
+
+    size_t count_codepoints(std::string_view text)
+    {
+        size_t count{};
+        for (; !text.empty(); ++count)
+            next_codepoint(text);
+        return count;
     }
 
     std::string encode(char32_t codepoint)

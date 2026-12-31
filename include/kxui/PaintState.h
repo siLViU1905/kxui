@@ -101,9 +101,12 @@ namespace kxui
     // Also for a NumberInput, whose text is the number.
     struct TextInputState : ControlState
     {
-        // The text, or the placeholder while it is empty.
+        // The text, or the placeholder while it is empty. A password arrives as dots.
         std::string_view      text;
         bool                  placeholder{};
+        bool                  readOnly{};
+        // Empty while the text is valid. The widget draws the message itself, below these bounds.
+        std::string_view      error;
         // Moves to the left when a long text scrolls.
         Vec2                  textPosition;
         // The space for the text, the selection and the caret.

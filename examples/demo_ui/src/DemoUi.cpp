@@ -653,6 +653,7 @@ namespace demo
         kxui::Label*     length{};
         kxui::Label*     submitted{};
         kxui::TextInput* message{};
+        kxui::TextInput* pin{};
 
         auto greetingLabel{kxui::label("Hello, stranger!").Bind(greeting)};
         auto lengthLabel{details::hint("0 bytes").Bind(length)};
@@ -665,6 +666,18 @@ namespace demo
             message->SetText({});
         }};
         messageInput.OnSubmit(send);
+
+        auto pinInput{
+            kxui::text_input()
+            .Bind(pin)
+            .Placeholder("PIN with 4 digits")
+            .MaxLength(4)
+            .Filter([](char32_t character) { return character >= U'0' && character <= U'9'; })
+        };
+        pinInput.OnChange([pin](const std::string& text)
+        {
+            pin->SetError(text.empty() || text.size() == 4 ? "" : std::format("{} more to go", 4 - text.size()));
+        });
 
         return kxui::column()
             .Spacing(12.f)
@@ -685,6 +698,10 @@ namespace demo
             .Child(details::heading("Long text scrolls"))
             .Child(kxui::text_input("This text is longer than the field, so it scrolls to keep the caret visible")
                 .Width(320.f))
+            .Child(details::heading("Passwords, limits and errors"))
+            .Child(kxui::text_input("secret").Password())
+            .Child(std::move(pinInput))
+            .Child(kxui::text_input("Copy me").ReadOnly())
             .Child(details::heading("Several lines"))
             .Child(kxui::text_area("A text area wraps its text.\n\nPress Enter for a new line.").Size({420.f, 120.f}))
             .Child(details::hint("Double click selects a word. Ctrl+Z and Ctrl+Y undo and redo, and Ctrl with the arrows moves "

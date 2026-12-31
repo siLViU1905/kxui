@@ -43,7 +43,12 @@ namespace kxui
         }
     }
 
-    TextEditor::TextEditor(std::string_view text, Mode mode) : mCaret(0), mAnchor(0), mMode(mode), mLastEdit(EditKind::None)
+    TextEditor::TextEditor(std::string_view text, Mode mode) : mCaret(0),
+                                                               mAnchor(0),
+                                                               mMode(mode),
+                                                               mLastEdit(EditKind::None),
+                                                               mReadOnly(false),
+                                                               mPassword(false)
     {
         SetText(text);
     }
@@ -61,6 +66,36 @@ namespace kxui
         mLastEdit = EditKind::None;
         mUndo.clear();
         mRedo.clear();
+    }
+
+    void TextEditor::SetReadOnly(bool readOnly)
+    {
+        mReadOnly = readOnly;
+    }
+
+    bool TextEditor::IsReadOnly() const
+    {
+        return mReadOnly;
+    }
+
+    void TextEditor::SetPassword(bool password)
+    {
+        mPassword = password;
+    }
+
+    bool TextEditor::IsPassword() const
+    {
+        return mPassword;
+    }
+
+    void TextEditor::SetMaxLength(std::optional<size_t> maxLength)
+    {
+        mMaxLength = maxLength;
+    }
+
+    void TextEditor::SetFilter(Filter filter)
+    {
+        mFilter = std::move(filter);
     }
 
     size_t TextEditor::GetCaret() const
@@ -106,6 +141,11 @@ namespace kxui
     {
         if (mText.empty())
             return;
+        if (mPassword)
+        {
+            SelectAll();
+            return;
+        }
 
         size_t start{std::min(position, mText.size() - 1)};
         // At the end of a line the word before the line break is meant.
@@ -130,7 +170,7 @@ namespace kxui
 
     TextEditor::Result TextEditor::Insert(std::string_view text)
     {
-        const auto clean{Sanitize(text)};
+        const auto clean{Restrict(Sanitize(text))};
         return clean.empty() ? Result::Ignored : Replace(clean, EditKind::Other);
     }
 
@@ -151,14 +191,24 @@ namespace kxui
     {
         if (details::is_control(codepoint))
             return Result::Ignored;
+
+        const auto text{Restrict(details::encode(codepoint))};
+        if (text.empty())
+            return Result::Ignored;
         // Starts a new undo step at every word.
         if (codepoint == U' ')
             mLastEdit = EditKind::None;
-        return Replace(details::encode(codepoint), EditKind::Typing);
+        return Replace(text, EditKind::Typing);
     }
 
-    bool TextEditor::uses_key(const KeyPressed& event)
+    bool TextEditor::uses_key(const KeyPressed& event, bool readOnly)
     {
+        if (readOnly)
+        {
+            const bool shortcut{event.shortcut && !event.alt && (event.key == Key::A || event.key == Key::C)};
+            return shortcut || event.key == Key::Left || event.key == Key::Right;
+        }
+
         switch (event.key)
         {
             case Key::Left:
@@ -194,6 +244,9 @@ namespace kxui
 
     size_t TextEditor::GetWordBoundary(size_t position, bool forward) const
     {
+        if (mPassword)
+            return forward ? mText.size() : 0;
+
         const auto atEnd{[&] { return forward ? position == mText.size() : position == 0; }};
         const auto next{[&] { return details::classify(mText[forward ? position : position - 1]); }};
         const auto step{[&] { position = forward ? position + 1 : position - 1; }};
@@ -220,6 +273,32 @@ namespace kxui
         return result;
     }
 
+    std::string TextEditor::Restrict(std::string_view text) const
+    {
+        if (mReadOnly)
+            return {};
+
+        size_t available{text.size()};
+        if (mMaxLength)
+        {
+            const size_t kept{details::count_codepoints(mText) - details::count_codepoints(GetSelectedText())};
+            available = *mMaxLength - std::min(*mMaxLength, kept);
+        }
+
+        std::string result;
+        while (!text.empty() && available > 0)
+        {
+            const auto rest{text};
+            const auto codepoint{details::next_codepoint(text)};
+            if (mFilter && !mFilter(codepoint))
+                continue;
+
+            result += rest.substr(0, rest.size() - text.size());
+            --available;
+        }
+        return result;
+    }
+
     TextEditor::Result TextEditor::Move(bool forward, bool byWord, bool extendSelection)
     {
         if (HasSelection() && !extendSelection)
@@ -231,6 +310,8 @@ namespace kxui
 
     TextEditor::Result TextEditor::Erase(bool forward, bool byWord)
     {
+        if (mReadOnly)
+            return Result::Ignored;
         if (HasSelection())
             return Replace({}, EditKind::Other);
 
@@ -264,7 +345,7 @@ namespace kxui
 
     TextEditor::Result TextEditor::Restore(std::vector<Snapshot>& from, std::vector<Snapshot>& to)
     {
-        if (from.empty())
+        if (mReadOnly || from.empty())
             return Result::Ignored;
 
         to.push_back({std::move(mText), mCaret, mAnchor});
@@ -286,10 +367,10 @@ namespace kxui
                 return Result::Moved;
             case Key::C:
             case Key::X:
-                if (!HasSelection())
+                if (!HasSelection() || mPassword)
                     return Result::Ignored;
                 context.WriteClipboard(std::string{GetSelectedText()});
-                return event.key == Key::X ? Replace({}, EditKind::Other) : Result::Ignored;
+                return event.key == Key::X && !mReadOnly ? Replace({}, EditKind::Other) : Result::Ignored;
             case Key::V: return Insert(context.ReadClipboard());
             case Key::Z: return event.shift ? Restore(mRedo, mUndo) : Restore(mUndo, mRedo);
             case Key::Y: return Restore(mRedo, mUndo);

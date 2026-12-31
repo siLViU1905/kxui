@@ -75,7 +75,7 @@ namespace kxui
         }
 
         const auto&    theme{painter.GetTheme()};
-        const Rect     content{GetBounds().Inset(theme.fieldPadding)};
+        const Rect     content{GetFieldBounds().Inset(theme.fieldPadding)};
         const auto     text{Format()};
         const float    width{GetLayoutContext().MeasureText(text, theme.fontSize).x};
         TextInputState state;
@@ -158,6 +158,9 @@ namespace kxui
 
     void NumberInput::ChangeValue(float value)
     {
+        if (IsReadOnly())
+            return;
+
         const float previous{mValue};
         SetValue(value);
         if (mValue == previous)

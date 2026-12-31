@@ -134,6 +134,156 @@ TEST_F(WidgetsTest, TextInputSelectsByDragging)
     EXPECT_EQ(input->GetText(), "x");
 }
 
+TEST_F(WidgetsTest, PasswordsStayHidden)
+{
+    kxui::TextInput* input{};
+    std::string      shown;
+    Show(kxui::text_input("one \xC8\x99").Password().Bind(input)
+        .Paint([&shown](kxui::Painter&, const kxui::TextInputState& state) { shown = state.text; })
+        .Build());
+    const std::string dot{"\xE2\x80\xA2"};
+    EXPECT_EQ(shown, dot + dot + dot + dot + dot);
+
+    mContext->WriteClipboard("before");
+    Press(kxui::Key::Tab);
+    Press(kxui::Key::A, false, true);
+    Press(kxui::Key::C, false, true);
+    Press(kxui::Key::X, false, true);
+    EXPECT_EQ(mContext->ReadClipboard(), "before");
+    EXPECT_EQ(input->GetText(), "one \xC8\x99");
+
+    // The pointer finds the characters between the dots.
+    const auto  layout{mContext->GetLayoutContext()};
+    const float x{mContext->GetTheme().fieldPadding.left + layout.MeasureText(dot + dot, 16.f).x};
+    Drag({x, 15.f}, {x, 15.f});
+    mContext->PushText("X");
+    mContext->Update();
+    EXPECT_EQ(input->GetText(), "onXe \xC8\x99");
+
+    // The words are not revealed either.
+    Press(kxui::Key::Backspace, false, true);
+    EXPECT_EQ(input->GetText(), "e \xC8\x99");
+    input->SetPassword(false);
+    mContext->Update();
+    EXPECT_EQ(shown, "e \xC8\x99");
+}
+
+TEST_F(WidgetsTest, ReadOnlyTextCanOnlyBeCopied)
+{
+    kxui::TextInput* input{};
+    int              changes{};
+    int              shortcuts{};
+    bool             caret{};
+    Show(kxui::text_input("fixed").ReadOnly().Bind(input)
+        .OnChange([&changes](const std::string&) { ++changes; })
+        .Paint([&caret](kxui::Painter&, const kxui::TextInputState& state) { caret = state.caret.has_value(); })
+        .Build());
+    ASSERT_TRUE(mContext->SetShortcut("Ctrl+Z", [&shortcuts] { ++shortcuts; }));
+    Press(kxui::Key::Tab);
+    EXPECT_FALSE(mContext->WantsText());
+    EXPECT_FALSE(caret);
+
+    Press(kxui::Key::A, false, true);
+    Press(kxui::Key::X, false, true);
+    EXPECT_EQ(mContext->ReadClipboard(), "fixed");
+    Press(kxui::Key::V, false, true);
+    Press(kxui::Key::Backspace);
+    mContext->PushText("x");
+    Press(kxui::Key::Z, false, true);
+    EXPECT_EQ(input->GetText(), "fixed");
+    EXPECT_EQ(changes, 0);
+    EXPECT_EQ(shortcuts, 1);
+
+    input->SetReadOnly(false);
+    mContext->Update();
+    EXPECT_TRUE(mContext->WantsText());
+    EXPECT_TRUE(caret);
+}
+
+TEST_F(WidgetsTest, TextInputLimitsWhatIsTypedAndPasted)
+{
+    kxui::TextInput* input{};
+    int              changes{};
+    Show(kxui::text_input().MaxLength(3).Bind(input)
+        .Filter([](char32_t character) { return character != U'-'; })
+        .OnChange([&changes](const std::string&) { ++changes; })
+        .Build());
+    Press(kxui::Key::Tab);
+    mContext->PushText("-\xC8\x99");
+    mContext->Update();
+    EXPECT_EQ(input->GetText(), "\xC8\x99");
+    EXPECT_EQ(changes, 1);
+
+    mContext->WriteClipboard("1-2-3");
+    Press(kxui::Key::V, false, true);
+    EXPECT_EQ(input->GetText(), "\xC8\x99" "12");
+    mContext->PushText("4");
+    mContext->Update();
+    EXPECT_EQ(changes, 2);
+
+    // The selection makes room for what replaces it.
+    Press(kxui::Key::Left, true);
+    mContext->PushText("4");
+    mContext->Update();
+    EXPECT_EQ(input->GetText(), "\xC8\x99" "14");
+
+    input->SetText("longer-text");
+    EXPECT_EQ(input->GetText(), "longer-text");
+}
+
+TEST_F(WidgetsTest, TextInputShowsErrorsBelowTheField)
+{
+    kxui::TextInput* input{};
+    kxui::Label*     after{};
+    kxui::Rect       field;
+    Show(kxui::column()
+        .Child(kxui::text_input("text").Bind(input).Paint([&field](kxui::Painter&, const kxui::TextInputState& state)
+        {
+            field = state.bounds;
+            state.paintDefault();
+        }))
+        .Child(kxui::label("After").Bind(after))
+        .Build());
+    const auto count{[this]
+    {
+        return std::ranges::count(mContext->GetDrawData().vertices, mContext->GetTheme().error, &kxui::DrawVertex::color);
+    }};
+    const auto  valid{field};
+    const float y{after->GetBounds().y};
+    EXPECT_EQ(count(), 0);
+
+    input->SetError("Too short");
+    mContext->Update();
+    EXPECT_EQ(input->GetError(), "Too short");
+    EXPECT_EQ(field, valid);
+    EXPECT_GT(after->GetBounds().y, y + 10.f);
+    // More than the border alone.
+    EXPECT_GT(count(), 20);
+
+    input->SetError({});
+    mContext->Update();
+    EXPECT_FLOAT_EQ(after->GetBounds().y, y);
+    EXPECT_EQ(count(), 0);
+}
+
+TEST_F(WidgetsTest, NumberInputsCanBeReadOnlyAndShowErrors)
+{
+    kxui::NumberInput* input{};
+    Show(kxui::number_input(5.f).Step(1.f).Bind(input).Build());
+    const float height{input->GetBounds().height};
+    input->SetReadOnly(true);
+    input->SetError("Too low");
+    mContext->Update();
+    EXPECT_GT(input->GetBounds().height, height);
+    EXPECT_GT(std::ranges::count(mContext->GetDrawData().vertices, mContext->GetTheme().error, &kxui::DrawVertex::color), 20);
+
+    Drag({10.f, 15.f}, {60.f, 15.f});
+    EXPECT_FLOAT_EQ(input->GetValue(), 5.f);
+    input->SetReadOnly(false);
+    Drag({10.f, 15.f}, {60.f, 15.f});
+    EXPECT_FLOAT_EQ(input->GetValue(), 55.f);
+}
+
 TEST(Hsv, RoundTripsColors)
 {
     for (const auto color : {

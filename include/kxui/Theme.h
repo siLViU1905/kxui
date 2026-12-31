@@ -118,6 +118,14 @@ namespace kxui
         std::optional<Color> chevron; // Theme::placeholder
     };
 
+    // The message below a TextInput.
+    struct FieldErrorStyle
+    {
+        float gap{4.f};
+        // Relative to Theme::fontSize.
+        float fontScale{0.875f};
+    };
+
     struct MenuStyle
     {
         float iconSize{16.f};
@@ -232,6 +240,8 @@ namespace kxui
         Color backdrop{0, 0, 0, 140};
         Color placeholder{128, 136, 156};
         Color selection{92, 140, 245, 110};
+        // The border and the message of a field whose text is not valid.
+        Color error{222, 88, 88};
 
         CheckboxStyle    checkbox;
         RadioStyle       radio;
@@ -242,6 +252,7 @@ namespace kxui
         CollapsibleStyle collapsible;
         TabStyle         tab;
         DropdownStyle    dropdown;
+        FieldErrorStyle  fieldError;
         MenuStyle        menu;
         DialogStyle      dialog;
         TooltipStyle     tooltip;

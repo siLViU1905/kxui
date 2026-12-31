@@ -204,6 +204,25 @@ if (auto* label{status.Get()})
 
 `SetEnabled(false)` fades a widget and everything inside of it and makes it ignore input.
 
+### Text fields
+
+```cpp
+kxui::text_input().Placeholder("Password").Password();
+kxui::text_input(key).ReadOnly();
+kxui::text_input().MaxLength(6).Filter([](char32_t character) { return character >= U'0' && character <= U'9'; });
+```
+
+- `Password` shows dots and keeps the text out of the clipboard. The text of a `ReadOnly` field can still be selected and
+  copied.
+- `MaxLength` counts characters, not bytes. Like `Filter`, it applies to what the user types and pastes, but not to `SetText`.
+- `SetError` marks the field and shows a message below it. An empty message removes both:
+
+```cpp
+kxui::TextInput* port{};
+auto field{kxui::text_input().Bind(port)};
+field.OnChange([port](const std::string& text) { port->SetError(is_port(text) ? "" : "Between 1 and 65535"); });
+```
+
 ### Keyboard shortcuts
 
 The `shortcut` of an item in a `MenuBar` works while the menu bar is visible. Other shortcuts belong to the context:
