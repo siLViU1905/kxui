@@ -1,14 +1,14 @@
 #include "kxui/widgets/Tabs.h"
 
+#include "TabRow.h"
 #include "TabTitle.h"
 
 namespace kxui
 {
     Tabs::Tabs() : mSelected(0)
     {
-        auto titles{std::make_unique<Row>()};
+        auto titles{std::make_unique<details::TabRow>()};
         mTitles = titles.get();
-        mTitles->SetSpacing(4.f);
         SetSpacing(12.f);
         SetAlign(Align::Stretch);
         AddChild(std::move(titles));

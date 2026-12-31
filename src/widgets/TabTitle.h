@@ -30,9 +30,12 @@ namespace kxui::details
         void        Activate() override;
 
         void SetSelected(bool selected);
+        // Shortens the text beyond this width. Does not request a layout, so that it can be called while measuring.
+        void SetWidthLimit(float limit);
 
     protected:
         Vec2 MeasureContent(const LayoutContext& layout, float maxWidth) override;
+        void ArrangeContent(const Rect& bounds) override;
         void PaintContent(Painter& painter) const override;
         void HandlePress(Vec2 position, int clickCount) override;
         void HandleDrag(Vec2 position) override;
@@ -44,12 +47,17 @@ namespace kxui::details
         TabState GetState(const Theme& theme) const;
         void     PaintDefault(Painter& painter, const TabState& state) const;
         Rect     GetCloseBounds() const;
+        // The space for the close button.
+        float    GetCloseWidth(const TabStyle& style) const;
 
         std::string                mText;
         TabTitleCallbacks          mCallbacks;
         size_t                     mIndex;
         const Tabs::PaintFunction* mPaint;
         Vec2                       mPressPosition;
+        float                      mWidthLimit;
+        // Of the whole text.
+        float                      mFullWidth;
         bool                       mSelected;
         bool                       mDragging;
     };

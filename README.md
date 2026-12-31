@@ -183,7 +183,8 @@ limits the wait when a tooltip is about to show.
 ### Long text
 
 A `Label` wraps at the available width. With `Elide`, it stays on one line and ends with an ellipsis where the space runs
-out. The titles and texts of a `Table`, the nodes of a `TreeView` and the field of a `Dropdown` do the same.
+out. The titles and texts of a `Table`, the nodes of a `TreeView` and the field of a `Dropdown` do the same. The titles of `Tabs`
+and of a `DockArea` share the space, and a shortened one shows its full text as a tooltip.
 
 ```cpp
 kxui::label(path).Elide();

@@ -1,6 +1,8 @@
 #include "TabTitle.h"
 
+#include <algorithm>
 #include <cmath>
+#include <limits>
 #include <utility>
 
 #include "kxui/widgets/Icon.h"
@@ -8,12 +10,16 @@
 namespace kxui::details
 {
     constexpr float kTabDragThreshold{6.f};
+    // Of the text, before the titles run out of the space instead.
+    constexpr float kMinTabText{20.f};
 
     TabTitle::TabTitle(std::string text, TabTitleCallbacks callbacks, size_t index, const Tabs::PaintFunction* paint)
         : mText(std::move(text)),
           mCallbacks(std::move(callbacks)),
           mIndex(index),
           mPaint(paint),
+          mWidthLimit(std::numeric_limits<float>::infinity()),
+          mFullWidth(0.f),
           mSelected(false),
           mDragging(false)
     {
@@ -42,12 +48,31 @@ namespace kxui::details
         InvalidatePaint();
     }
 
+    void TabTitle::SetWidthLimit(float limit)
+    {
+        mWidthLimit = limit;
+    }
+
     Vec2 TabTitle::MeasureContent(const LayoutContext& layout, float maxWidth)
     {
         const auto& theme{layout.GetTheme()};
         const Vec2  text{layout.MeasureText(mText, theme.fontSize)};
-        const float close{mCallbacks.onClose ? theme.tab.closeIconGap + theme.tab.closeIconSize : 0.f};
-        return Vec2{text.x + close, text.y} + theme.fieldPadding.Size();
+        const Vec2  around{theme.fieldPadding.Size() + Vec2{GetCloseWidth(theme.tab), 0.f}};
+        mFullWidth = text.x + around.x;
+        return {std::min(mFullWidth, std::max(mWidthLimit, around.x + kMinTabText)), text.y + around.y};
+    }
+
+    void TabTitle::ArrangeContent(const Rect& bounds)
+    {
+        constexpr float kTolerance{0.01f};
+
+        // Keeps a shortened title readable.
+        SetTooltip(bounds.width + kTolerance < mFullWidth ? mText : "");
+    }
+
+    float TabTitle::GetCloseWidth(const TabStyle& style) const
+    {
+        return mCallbacks.onClose ? style.closeIconGap + style.closeIconSize : 0.f;
     }
 
     void TabTitle::PaintContent(Painter& painter) const
@@ -86,7 +111,9 @@ namespace kxui::details
 
         PaintFocusRing(painter, state.bounds, theme.fieldRadius);
         painter.FillRect(state.bounds, background, theme.fieldRadius);
-        painter.DrawString(state.textPosition, state.text, theme.fontSize, state.selected ? theme.text : theme.placeholder);
+        const float width{state.bounds.width - theme.fieldPadding.Size().x - GetCloseWidth(style)};
+        painter.DrawString(state.textPosition, GetLayoutContext().ElideText(state.text, theme.fontSize, width), theme.fontSize,
+                           state.selected ? theme.text : theme.placeholder);
         if (state.selected)
             painter.FillRect(state.indicator, style.indicator.value_or(theme.accent), style.indicatorHeight / 2.f);
         if (mCallbacks.onClose)

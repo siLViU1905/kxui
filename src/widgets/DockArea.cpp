@@ -9,6 +9,7 @@
 #include "DockLayout.h"
 #include "DockWindowFrame.h"
 #include "SplitHandle.h"
+#include "TabRow.h"
 #include "TabTitle.h"
 #include "kxui/Context.h"
 #include "kxui/widgets/ScrollView.h"
@@ -239,10 +240,17 @@ namespace kxui
         const auto& style{layout.GetTheme().dock};
         float       x{bounds.x + style.tabInset};
         node.headerHeight = 0.f;
+
+        std::vector<float> widths;
+        for (const auto* panel : node.panels)
+            widths.push_back(panel->tab->GetDesiredSize().x);
+        const float titleSpace{bounds.width - style.tabInset * static_cast<float>(widths.size() + 1)};
+        const float limit{details::find_title_limit(widths, titleSpace)};
         for (size_t i{}; i < node.panels.size(); ++i)
         {
             const auto& panel{*node.panels[i]};
-            const Vec2  size{panel.tab->GetDesiredSize()};
+            const Vec2  desired{panel.tab->GetDesiredSize()};
+            const Vec2  size{std::min(desired.x, limit), desired.y};
             node.headerHeight = std::max(node.headerHeight, size.y + 2.f * style.tabInset);
             panel.tab->Arrange({x, bounds.y + style.tabInset, size.x, size.y});
             panel.tab->SetSelected(i == node.selected);

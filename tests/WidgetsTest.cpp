@@ -687,6 +687,31 @@ TEST_F(WidgetsTest, CollapsibleShowsItsContent)
     EXPECT_FALSE(mContext->IsAnimating());
 }
 
+TEST_F(WidgetsTest, TabTitlesShareTheSpace)
+{
+    const std::string text{"A title that needs a lot of space"};
+    kxui::Tabs*       tabs{};
+    Show(kxui::tabs()
+        .Bind(tabs)
+        .Tab("Short", kxui::label("1"))
+        .Tab(text, kxui::label("2"))
+        .Tab(text, kxui::label("3"))
+        .Build());
+    const auto getTitles{[tabs] { return tabs->GetChildren()[0]->GetChildren(); }};
+    const auto titles{getTitles()};
+    ASSERT_EQ(titles.size(), 3);
+    EXPECT_TRUE(titles[0]->GetTooltip().empty());
+    EXPECT_EQ(titles[1]->GetTooltip(), text);
+    EXPECT_NEAR(titles[1]->GetBounds().width, titles[2]->GetBounds().width, 0.1f);
+    const auto& last{titles[2]->GetBounds()};
+    EXPECT_NEAR(last.x + last.width, 400.f, 0.1f);
+
+    mContext->SetDisplay({1200.f, 300.f}, 1.f);
+    mContext->Update();
+    EXPECT_TRUE(getTitles()[1]->GetTooltip().empty());
+    EXPECT_GT(getTitles()[1]->GetBounds().width, 200.f);
+}
+
 TEST_F(WidgetsTest, TabsShowOneContent)
 {
     kxui::Tabs*  tabs{};

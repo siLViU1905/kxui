@@ -92,6 +92,7 @@ add_library(kxui_core STATIC
         src/widgets/Slider.cpp
         src/widgets/SplitHandle.cpp
         src/widgets/Splitter.cpp
+        src/widgets/TabRow.cpp
         src/widgets/TabTitle.cpp
         src/widgets/Table.cpp
         src/widgets/TableBody.cpp
