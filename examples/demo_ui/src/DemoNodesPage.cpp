@@ -217,20 +217,18 @@ namespace demo
         const auto amount{graph->Add(NodeKind::Number, {0.f, 360.f}, 0.35f)};
         const auto mix{graph->Add(NodeKind::Mix, {270.f, 170.f})};
         const auto output{graph->Add(NodeKind::Output, {470.f, 170.f})};
-        // Leads the link below the other nodes.
-        const auto spare{graph->Add(NodeKind::Mix, {470.f, 330.f})};
-        canvas.Link(red + 4, mix + 1).Link(blue + 4, mix + 2).Link(amount + 4, mix + 3).Link(mix + 4, output + 1);
-        if (const auto detour{editor->AddLink({.from = amount + 4, .to = spare + 3})})
-            editor->SetLinkPoints(*detour, {{300.f, 490.f}, {420.f, 490.f}});
+        canvas.Link(red + 4, mix + 1).Link(blue + 4, mix + 2).Link(mix + 4, output + 1);
+        editor->AddLink({.from = amount + 4, .to = mix + 3, .points = {{230.f, 400.f}, {230.f, 320.f}}});
         graph->Refresh();
 
         canvas
-            .Group({.title = "Colors", .area = {-20.f, -50.f, 224.f, 390.f}, .color = kxui::Color{150, 116, 40}})
+            .Group({.title = "Colors", .area = {-20.f, -50.f, 224.f, 400.f}, .color = kxui::Color{150, 116, 40}})
             .Group({
                 .title = "Comment", .area = {270.f, 0.f, 340.f, 120.f},
                 .text = "Drag the title of a group to move everything inside of it, and its edges to resize it."
             })
             .FrameNodes()
+            .Minimap()
             .LinkRule([graph](const kxui::GraphPin& from, const kxui::GraphPin& to) { return !graph->MakesCycle(from.id, to.id); })
             .OnLink([graph](const kxui::GraphLink&) { graph->Refresh(); })
             .OnUnlink([graph](const kxui::GraphLink&) { graph->Refresh(); })

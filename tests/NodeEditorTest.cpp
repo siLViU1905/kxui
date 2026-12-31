@@ -366,6 +366,49 @@ TEST_F(NodeEditorTest, ResizesGroupsAndSurroundsTheSelection)
     EXPECT_EQ(changed.size(), 2);
 }
 
+TEST_F(NodeEditorTest, MinimapMovesTheView)
+{
+    const kxui::Vec2 corner{700.f, 530.f};
+    const auto       getCenter{[this] { return mEditor->ToCanvas({400.f, 300.f}); }};
+    // Below the map, and reached by it only while it is hidden.
+    ASSERT_TRUE(mEditor->AddNode(make_node(4, {640.f, 480.f})));
+    mContext->Update();
+    Drag(corner, corner);
+    EXPECT_EQ(mEditor->GetSelection().nodes, (std::set<uint64_t>{4}));
+
+    mEditor->SetSelection({});
+    mEditor->SetMinimapVisible(true);
+    ASSERT_TRUE(mEditor->AddNode(make_node(5, {4000.f, 3000.f})));
+    mContext->Update();
+    const auto start{getCenter()};
+    Drag(corner, {787.f, 587.f});
+    EXPECT_TRUE(mEditor->GetSelection().nodes.empty());
+    EXPECT_GT(getCenter().x, 3000.f);
+    EXPECT_GT(getCenter().y, 2500.f);
+
+    // Leaving the map does not leave the graph.
+    Drag(corner, {799.f, 10.f});
+    EXPECT_LT(getCenter().y, 100.f);
+    EXPECT_LT(getCenter().x, 5000.f);
+
+    // Escape goes back to where the drag started.
+    const auto before{getCenter()};
+    mContext->PushEvent(kxui::MouseMoved{corner});
+    mContext->PushEvent(kxui::MousePressed{});
+    mContext->Update();
+    EXPECT_NE(getCenter(), before);
+    Press(kxui::Key::Escape);
+    EXPECT_EQ(getCenter(), before);
+    mContext->PushEvent(kxui::MouseReleased{});
+
+    // Zooming over the map keeps the center.
+    mContext->PushEvent(kxui::MouseScrolled{{0.f, -1.f}});
+    mContext->Update();
+    EXPECT_NEAR(getCenter().x, before.x, 1e-1f);
+    EXPECT_NEAR(getCenter().y, before.y, 1e-1f);
+    EXPECT_NE(start, before);
+}
+
 TEST_F(NodeEditorTest, ZoomsAtThePointerAndPans)
 {
     const kxui::Vec2 pointer{200.f, 100.f};

@@ -44,6 +44,13 @@ namespace kxui
         float gridSpacing{24.f};
         float gridLineWidth{1.f};
 
+        // Of the map in the lower right corner. It is hidden while it would cover more than half of the width or height.
+        Vec2  minimapSize{180.f, 120.f};
+        // To the edges of the editor.
+        float minimapMargin{12.f};
+        // Between the edges of the map and what it shows.
+        float minimapPadding{6.f};
+
         std::optional<Color> canvas;         // Theme::field
         std::optional<Color> grid;           // Theme::fieldBorder, almost transparent
         std::optional<Color> gridMajor;      // Theme::fieldBorder, half transparent. Every fourth line.
@@ -55,5 +62,7 @@ namespace kxui
         std::optional<Color> group;          // Theme::button, for groups without GraphGroup::color. The inside is translucent.
         std::optional<Color> selectedLink;   // Theme::text, around the link
         std::optional<Color> selectionArea;  // Theme::accent. The inside is almost transparent.
+        std::optional<Color> minimap;        // Theme::field, slightly transparent
+        std::optional<Color> minimapView;    // Theme::text, around the visible part. The inside is almost transparent.
     };
 }

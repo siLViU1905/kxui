@@ -454,6 +454,7 @@ auto canvas{kxui::node_editor()
 | Drag the title of a group, drag its edge | Moves the group with everything inside, resizes it |
 | Shift or Ctrl and a click | Adds to the selection |
 | Wheel, middle button | Zooms, moves the canvas |
+| Press or drag on the map | Moves the view there |
 | Double click on a link, or on its point | Adds a point that leads the link around other nodes, or removes it |
 | Delete, Ctrl+A, Home, arrow keys | Deletes, selects all nodes, shows all nodes, moves the canvas |
 
@@ -462,6 +463,7 @@ auto canvas{kxui::node_editor()
 - `GraphLink::points` holds the points of a link, which change nothing about what it connects. `OnLinkChanged` reports them.
 - A `GraphGroup` is a titled area behind the nodes, and with a `text` it serves as a comment. A node belongs to it while its
   center is inside. `GroupSelection` adds one around the selected nodes.
+- `Minimap` shows a map of the whole graph in the lower right corner. `NodeStyle` sets its size and colors.
 - The handlers only report what the user did, not calls such as `AddLink`. `GetNodes`, `GetLinks` and `GetGroups` return the
   graph for saving.
 - `OnCanvasMenu`, `OnNodeMenu` and `OnLinkDropped` receive a position for `open_menu`. `ToCanvas` converts it into the

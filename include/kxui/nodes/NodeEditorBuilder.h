@@ -58,6 +58,13 @@ namespace kxui
         }
 
         template<typename Self>
+        Self&& Minimap(this Self&& self, bool visible = true)
+        {
+            self.mWidget->SetMinimapVisible(visible);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
         Self&& LinkRule(this Self&& self, std::function<bool(const GraphPin& output, const GraphPin& input)> rule)
         {
             self.mWidget->SetLinkRule(std::move(rule));

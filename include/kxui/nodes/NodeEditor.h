@@ -104,6 +104,10 @@ namespace kxui
         // From a position in the window to the coordinates of GraphNode::position.
         Vec2  ToCanvas(Vec2 windowPosition) const;
 
+        // Off by default. Shows a small map of everything in the lower right corner, where a press or a drag moves the view.
+        void SetMinimapVisible(bool visible);
+        bool IsMinimapVisible() const;
+
         // Height the editor asks its parent for. Use Grow to fill the available space instead.
         void SetHeight(float height);
 
@@ -150,6 +154,7 @@ namespace kxui
             DragLink,
             MovePoint,
             ResizeGroup,
+            MoveView,
             SelectArea
         };
 
@@ -171,6 +176,13 @@ namespace kxui
             bool     bottom{};
 
             bool operator==(const GroupEdges&) const = default;
+        };
+
+        struct Minimap
+        {
+            Rect             bounds;
+            // From the canvas to the coordinates of the bounds.
+            ContentTransform transform;
         };
 
         details::NodeFrame* FindFrame(uint64_t id) const;
@@ -228,9 +240,15 @@ namespace kxui
         Rect GetVisibleArea() const;
         // Around all nodes, groups and points of links.
         std::optional<Rect> GetContentArea() const;
+        // Nothing while the map is hidden.
+        std::optional<Minimap> GetMinimap() const;
+        bool IsOverMinimap(Vec2 position) const;
+        // Centers the view on what the map shows at a position, but not outside of the graph.
+        void MoveView(Vec2 position);
         void PaintGrid(Painter& painter) const;
         void PaintGroups(Painter& painter) const;
         void PaintLinks(Painter& painter) const;
+        void PaintMinimap(Painter& painter) const;
 
         // The nodes from back to front, all of them a details::NodeFrame.
         std::vector<std::unique_ptr<Widget>>     mFrames;
@@ -247,6 +265,7 @@ namespace kxui
         // Of the last layout.
         float mLineHeight;
         bool  mFramePending;
+        bool  mMinimapVisible;
 
         Gesture                                mGesture;
         // On the canvas.
@@ -265,6 +284,9 @@ namespace kxui
         LinkPoint                              mMovedPoint;
         Vec2                                   mMovedPointStart;
         GroupEdges                             mResizedEdges;
+        // What the map shows while it is dragged, so that it does not change below the pointer.
+        Rect                                   mMinimapArea;
+        Vec2                                   mStartPan;
 
         std::optional<uint64_t>   mHoveredPin;
         std::optional<uint64_t>   mHoveredLink;

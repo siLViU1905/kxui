@@ -93,6 +93,7 @@ namespace kxui
                                mHeight(details::kEditorHeight),
                                mLineHeight(0.f),
                                mFramePending(false),
+                               mMinimapVisible(false),
                                mGesture(Gesture::None),
                                mGestureMoved(false),
                                mLinkPin(0)
@@ -126,6 +127,9 @@ namespace kxui
         auto* const hit{Control::HitTest(position)};
         if (!hit || hit == this)
             return hit;
+
+        if (IsOverMinimap(position))
+            return this;
 
         // Nodes and pins hide the content of the nodes behind them.
         const Vec2 canvas{GetContentTransform().ToInner(position)};
@@ -528,6 +532,17 @@ namespace kxui
         return GetContentTransform().ToInner(FromWindow(windowPosition));
     }
 
+    void NodeEditor::SetMinimapVisible(bool visible)
+    {
+        mMinimapVisible = visible;
+        InvalidatePaint();
+    }
+
+    bool NodeEditor::IsMinimapVisible() const
+    {
+        return mMinimapVisible;
+    }
+
     void NodeEditor::SetHeight(float height)
     {
         mHeight = height;
@@ -636,6 +651,52 @@ namespace kxui
         return area;
     }
 
+    std::optional<NodeEditor::Minimap> NodeEditor::GetMinimap() const
+    {
+        const auto content{mMinimapVisible ? GetContentArea() : std::nullopt};
+        if (!content)
+            return std::nullopt;
+
+        const auto  theme{GetTheme()};
+        const auto& style{theme.modules.Get<NodeStyle>()};
+        const auto& bounds{GetBounds()};
+        const Vec2  size{style.minimapSize};
+        if (size.x > bounds.width / 2.f || size.y > bounds.height / 2.f)
+            return std::nullopt;
+
+        Minimap map{.bounds = {
+            bounds.x + bounds.width - style.minimapMargin - size.x,
+            bounds.y + bounds.height - style.minimapMargin - size.y, size.x, size.y
+        }};
+        const Rect inner{map.bounds.Inset(Edges::all(style.minimapPadding))};
+        const Rect area{mGesture == Gesture::MoveView ? mMinimapArea : details::merge(*content, GetVisibleArea())};
+        map.transform.scale = std::min(inner.width / area.width, inner.height / area.height);
+        if (map.transform.scale <= 0.f)
+            return std::nullopt;
+        const Vec2 center{area.Position() + area.Size() * 0.5f};
+        map.transform.offset = inner.Position() + inner.Size() * 0.5f - center * map.transform.scale;
+        return map;
+    }
+
+    bool NodeEditor::IsOverMinimap(Vec2 position) const
+    {
+        const auto map{GetMinimap()};
+        return map && map->bounds.Contains(position);
+    }
+
+    void NodeEditor::MoveView(Vec2 position)
+    {
+        const auto map{GetMinimap()};
+        const auto content{GetContentArea()};
+        if (!map || !content)
+            return;
+
+        // The map also shows the space around the graph, where the view could get further away with every drag.
+        const auto& [x, y, width, height]{*content};
+        const Vec2  target{map->transform.ToInner(position)};
+        CenterOn({std::clamp(target.x, x, x + width), std::clamp(target.y, y, y + height)});
+    }
+
     void NodeEditor::PaintContent(Painter& painter) const
     {
         const auto& theme{painter.GetTheme()};
@@ -683,6 +744,51 @@ namespace kxui
             }};
             painter.DrawPolyline(outline, 1.f, color, true);
         }
+        PaintMinimap(painter);
+        painter.PopClip();
+    }
+
+    void NodeEditor::PaintMinimap(Painter& painter) const
+    {
+        const auto map{GetMinimap()};
+        if (!map)
+            return;
+
+        const auto& theme{painter.GetTheme()};
+        const auto& style{theme.modules.Get<NodeStyle>()};
+        const auto  fade{[](Color color, uint8_t opacity)
+        {
+            color.a = opacity;
+            return color;
+        }};
+        const auto  toMap{[&map](const Rect& rect)
+        {
+            constexpr float kMinSize{2.f};
+
+            const Rect shown{map->transform.ToOuter(rect)};
+            return Rect{shown.x, shown.y, std::max(shown.width, kMinSize), std::max(shown.height, kMinSize)};
+        }};
+
+        painter.FillRect(map->bounds, style.minimap.value_or(fade(theme.field, 230)), style.radius);
+        painter.StrokeRect(map->bounds, style.borderWidth, style.border.value_or(theme.popupBorder), style.radius);
+        painter.PushClip(map->bounds.Inset(Edges::all(style.borderWidth)));
+        for (const auto& group : mGroups)
+        {
+            const Color color{group.color.value_or(style.group.value_or(theme.button))};
+            painter.FillRect(toMap(group.area), fade(color, static_cast<uint8_t>(color.a / 2)));
+        }
+        for (const auto& child : mFrames)
+        {
+            const auto& node{details::to_node_frame(child).GetNode()};
+            const bool  selected{mSelection.nodes.contains(node.id)};
+            painter.FillRect(toMap(child->GetBounds()), selected ? style.selectedBorder.value_or(theme.accent)
+                                                                 : node.color.value_or(style.title.value_or(theme.button)));
+        }
+
+        const Rect  view{toMap(GetVisibleArea())};
+        const Color outline{style.minimapView.value_or(theme.text)};
+        painter.FillRect(view, fade(outline, 20));
+        painter.StrokeRect(view, 1.f, outline);
         painter.PopClip();
     }
 
@@ -963,6 +1069,15 @@ namespace kxui
         mPressedSelection.reset();
         mStartSelection = mSelection;
 
+        if (IsOverMinimap(position))
+        {
+            mMinimapArea = details::merge(GetContentArea().value_or(Rect{}), GetVisibleArea());
+            mStartPan = mPan;
+            mGesture = Gesture::MoveView;
+            MoveView(position);
+            return;
+        }
+
         if (const auto pin{FindPinAt(canvas)})
         {
             StartLink(*pin);
@@ -1120,6 +1235,11 @@ namespace kxui
     {
         if (mGesture == Gesture::None)
             return;
+        if (mGesture == Gesture::MoveView)
+        {
+            MoveView(position);
+            return;
+        }
 
         mPointer = GetContentTransform().ToInner(position);
         const Vec2 moved{mPointer - mGestureStart};
@@ -1161,6 +1281,7 @@ namespace kxui
             case Gesture::SelectArea:
                 UpdateArea();
                 break;
+            case Gesture::MoveView:
             case Gesture::None:
                 break;
         }
@@ -1284,6 +1405,7 @@ namespace kxui
                 if (mSelection != mStartSelection)
                     details::call_handler(mOnSelectionChange);
                 break;
+            case Gesture::MoveView:
             case Gesture::None:
                 break;
         }
@@ -1348,6 +1470,9 @@ namespace kxui
             case Gesture::MovePoint:
                 RestorePoints();
                 break;
+            case Gesture::MoveView:
+                mPan = mStartPan;
+                break;
             case Gesture::SelectArea:
                 SetSelection(mStartSelection);
                 break;
@@ -1396,6 +1521,9 @@ namespace kxui
 
     void NodeEditor::OpenMenu(Vec2 windowPosition)
     {
+        if (IsOverMinimap(FromWindow(windowPosition)))
+            return;
+
         const Vec2  canvas{ToCanvas(windowPosition)};
         const auto* frame{FindFrameAt(canvas)};
         const auto* group{frame ? nullptr : FindGroupAt(canvas)};
@@ -1423,8 +1551,9 @@ namespace kxui
     void NodeEditor::HandleHover(Vec2 position)
     {
         const Vec2 canvas{GetContentTransform().ToInner(position)};
-        const auto pin{FindPinAt(canvas)};
-        const bool covered{pin || FindFrameAt(canvas)};
+        const bool onMinimap{IsOverMinimap(position)};
+        const auto pin{onMinimap ? std::nullopt : FindPinAt(canvas)};
+        const bool covered{onMinimap || pin || FindFrameAt(canvas)};
         const auto point{covered ? std::nullopt : FindPointAt(canvas)};
         const auto link{covered ? std::nullopt : point ? std::optional{point->link} : FindLinkAt(canvas)};
         const auto edges{covered || link ? std::nullopt : FindGroupEdgesAt(canvas)};
@@ -1472,7 +1601,15 @@ namespace kxui
     {
         const auto pointer{GetContext()->GetMousePosition()};
         if (lines.y != 0.f && pointer)
-            ZoomAt(FromWindow(*pointer), mZoom * std::pow(details::kZoomStep, lines.y));
+        {
+            const float zoom{mZoom * std::pow(details::kZoomStep, lines.y)};
+            const Vec2  position{FromWindow(*pointer)};
+            // What is below the map has nothing to do with the pointer.
+            if (IsOverMinimap(position))
+                SetZoom(zoom);
+            else
+                ZoomAt(position, zoom);
+        }
         if (lines.x != 0.f)
             HandlePan({lines.x * details::kPanStep, 0.f});
         return true;
