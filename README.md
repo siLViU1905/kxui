@@ -215,6 +215,7 @@ kxui::text_input().MaxLength(6).Filter([](char32_t character) { return character
 - `Password` shows dots and keeps the text out of the clipboard. The text of a `ReadOnly` field can still be selected and
   copied.
 - `MaxLength` counts characters, not bytes. Like `Filter`, it applies to what the user types and pastes, but not to `SetText`.
+- A `TextArea` has `Placeholder`, `ReadOnly` and `MaxLength` as well.
 - `SetError` marks the field and shows a message below it. An empty message removes both:
 
 ```cpp

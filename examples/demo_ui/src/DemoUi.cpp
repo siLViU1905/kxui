@@ -704,6 +704,7 @@ namespace demo
             .Child(kxui::text_input("Copy me").ReadOnly())
             .Child(details::heading("Several lines"))
             .Child(kxui::text_area("A text area wraps its text.\n\nPress Enter for a new line.").Size({420.f, 120.f}))
+            .Child(kxui::text_area("").Placeholder("At most 100 characters").MaxLength(100).Size({420.f, 60.f}))
             .Child(details::hint("Double click selects a word. Ctrl+Z and Ctrl+Y undo and redo, and Ctrl with the arrows moves "
                                  "by whole words."))
             .Build();

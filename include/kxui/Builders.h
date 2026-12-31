@@ -702,6 +702,27 @@ namespace kxui
         }
 
         template<typename Self>
+        Self&& Placeholder(this Self&& self, std::string placeholder)
+        {
+            self.mWidget->SetPlaceholder(std::move(placeholder));
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& ReadOnly(this Self&& self, bool readOnly = true)
+        {
+            self.mWidget->SetReadOnly(readOnly);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& MaxLength(this Self&& self, size_t maxLength)
+        {
+            self.mWidget->SetMaxLength(maxLength);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
         Self&& OnChange(this Self&& self, TextArea::OnChange onChange)
         {
             self.mWidget->SetOnChange(std::move(onChange));

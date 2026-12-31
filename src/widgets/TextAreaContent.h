@@ -1,6 +1,8 @@
 #pragma once
 
 #include <functional>
+#include <optional>
+#include <string>
 #include <vector>
 
 #include "kxui/TextEditor.h"
@@ -20,6 +22,10 @@ namespace kxui::details
 
         const std::string& GetText() const;
         void               SetText(std::string_view text);
+        void               SetPlaceholder(std::string placeholder);
+        void               SetReadOnly(bool readOnly);
+        bool               IsReadOnly() const;
+        void               SetMaxLength(std::optional<size_t> maxLength);
         void               SetOnChange(OnChange onChange);
 
         void          PaintFrame(Painter& painter, const Rect& bounds) const;
@@ -55,6 +61,9 @@ namespace kxui::details
 
         TextEditor        mEditor;
         std::vector<Line> mLines;
+        std::string       mPlaceholder;
+        // Wrapped, and empty unless it is shown.
+        std::string       mPlaceholderLines;
         float             mLineHeight;
         OnChange          mOnChange;
     };

@@ -120,6 +120,7 @@ namespace kxui
 
     struct TextAreaState : ControlState
     {
+        bool                  readOnly{};
         // Draws the text with the selection, the caret and the scroll bar.
         std::function<void()> paintText;
     };

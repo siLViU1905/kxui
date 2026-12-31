@@ -494,6 +494,35 @@ TEST_F(WidgetsTest, LoadsMoreFonts)
     EXPECT_GT(label->GetBounds().width, 0.f);
 }
 
+TEST_F(WidgetsTest, TextAreasCanBeReadOnlyAndLimited)
+{
+    const auto countPlaceholder{[this]
+    {
+        return std::ranges::count(mContext->GetDrawData().vertices, mContext->GetTheme().placeholder, &kxui::DrawVertex::color);
+    }};
+    kxui::TextArea* area{};
+    Show(kxui::text_area("").Placeholder("Notes").MaxLength(4).Bind(area).Build());
+    EXPECT_GT(countPlaceholder(), 0);
+
+    Press(kxui::Key::Tab);
+    mContext->PushText("ab");
+    Press(kxui::Key::Enter);
+    mContext->PushText("cd");
+    mContext->Update();
+    EXPECT_EQ(area->GetText(), "ab\nc");
+    EXPECT_EQ(countPlaceholder(), 0);
+
+    area->SetReadOnly(true);
+    mContext->PushText("x");
+    Press(kxui::Key::Backspace);
+    Press(kxui::Key::Enter);
+    EXPECT_EQ(area->GetText(), "ab\nc");
+    EXPECT_FALSE(mContext->WantsText());
+    Press(kxui::Key::A, false, true);
+    Press(kxui::Key::C, false, true);
+    EXPECT_EQ(mContext->ReadClipboard(), "ab\nc");
+}
+
 class TextEditorTest : public WidgetsTest
 {
 protected:

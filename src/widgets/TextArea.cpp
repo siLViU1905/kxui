@@ -37,6 +37,26 @@ namespace kxui
         InvalidateLayout();
     }
 
+    void TextArea::SetPlaceholder(std::string placeholder)
+    {
+        mContent->SetPlaceholder(std::move(placeholder));
+    }
+
+    void TextArea::SetReadOnly(bool readOnly)
+    {
+        mContent->SetReadOnly(readOnly);
+    }
+
+    bool TextArea::IsReadOnly() const
+    {
+        return mContent->IsReadOnly();
+    }
+
+    void TextArea::SetMaxLength(std::optional<size_t> maxLength)
+    {
+        mContent->SetMaxLength(maxLength);
+    }
+
     void TextArea::SetOnChange(OnChange onChange)
     {
         mContent->SetOnChange(std::move(onChange));

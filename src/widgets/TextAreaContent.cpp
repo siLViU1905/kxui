@@ -22,7 +22,7 @@ namespace kxui::details
 
     bool TextAreaContent::AcceptsText() const
     {
-        return true;
+        return !IsReadOnly();
     }
 
     const std::string& TextAreaContent::GetText() const
@@ -34,6 +34,28 @@ namespace kxui::details
     {
         mEditor.SetText(text);
         InvalidateLayout();
+    }
+
+    void TextAreaContent::SetPlaceholder(std::string placeholder)
+    {
+        mPlaceholder = std::move(placeholder);
+        InvalidateLayout();
+    }
+
+    void TextAreaContent::SetReadOnly(bool readOnly)
+    {
+        mEditor.SetReadOnly(readOnly);
+        InvalidatePaint();
+    }
+
+    bool TextAreaContent::IsReadOnly() const
+    {
+        return mEditor.IsReadOnly();
+    }
+
+    void TextAreaContent::SetMaxLength(std::optional<size_t> maxLength)
+    {
+        mEditor.SetMaxLength(maxLength);
     }
 
     void TextAreaContent::SetOnChange(OnChange onChange)
@@ -55,6 +77,7 @@ namespace kxui::details
         TextAreaState state;
         FillState(state);
         state.bounds = bounds;
+        state.readOnly = IsReadOnly();
         return state;
     }
 
@@ -73,7 +96,11 @@ namespace kxui::details
             start = end + 1;
         }
         mLines.push_back({start, wrapped.size()});
-        return {0.f, static_cast<float>(mLines.size()) * mLineHeight};
+
+        mPlaceholderLines = mEditor.GetText().empty() ? layout.WrapText(mPlaceholder, theme.fontSize, maxWidth) : "";
+        return {
+            0.f, std::max(static_cast<float>(mLines.size()) * mLineHeight, layout.MeasureText(mPlaceholderLines, theme.fontSize).y)
+        };
     }
 
     void TextAreaContent::HandleLayoutFinished()
@@ -90,6 +117,7 @@ namespace kxui::details
         const size_t selectionStart{mEditor.GetSelectionStart()};
         const size_t selectionEnd{mEditor.GetSelectionEnd()};
 
+        painter.DrawString(bounds.Position(), mPlaceholderLines, theme.fontSize, theme.placeholder);
         float y{bounds.y};
         for (const auto& line : mLines)
         {
@@ -108,7 +136,7 @@ namespace kxui::details
             y += mLineHeight;
         }
 
-        if (IsFocused())
+        if (IsFocused() && !IsReadOnly())
         {
             const Vec2 caret{bounds.Position() + GetCaretOffset()};
             painter.FillRect({caret.x, caret.y, theme.caretWidth, mLineHeight}, theme.text);
@@ -156,8 +184,11 @@ namespace kxui::details
                 Apply(mEditor.Insert("\n"));
                 return true;
             default:
+            {
+                const bool used{TextEditor::uses_key(event, IsReadOnly())};
                 Apply(mEditor.HandleKey(event, *GetContext()));
-                return TextEditor::uses_key(event);
+                return used;
+            }
         }
         Apply(TextEditor::Result::Moved);
         return true;
