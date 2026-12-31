@@ -7,6 +7,7 @@
 #include <ranges>
 
 #include "../Log.h"
+#include "LinkPath.h"
 #include "NodeFrame.h"
 #include "kxui/Context.h"
 
@@ -14,15 +15,15 @@ namespace kxui
 {
     namespace details
     {
-        constexpr float  kEditorHeight{400.f};
-        constexpr float  kEditorWidth{600.f};
-        constexpr float  kZoomStep{1.1f};
-        constexpr float  kPanStep{40.f};
-        constexpr float  kPinReach{12.f};
-        constexpr float  kLinkReach{6.f};
-        constexpr float  kDragDistance{3.f};
-        constexpr float  kViewMargin{32.f};
-        constexpr size_t kCurveSamples{32};
+        constexpr float kEditorHeight{400.f};
+        constexpr float kEditorWidth{600.f};
+        constexpr float kZoomStep{1.1f};
+        constexpr float kPanStep{40.f};
+        constexpr float kPinReach{12.f};
+        constexpr float kPointReach{9.f};
+        constexpr float kLinkReach{6.f};
+        constexpr float kDragDistance{3.f};
+        constexpr float kViewMargin{32.f};
 
         NodeFrame& to_node_frame(const std::unique_ptr<Widget>& widget)
         {
@@ -39,20 +40,27 @@ namespace kxui
             return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
         }
 
-        float get_link_distance(Vec2 point, Vec2 from, Vec2 to)
-        {
-            const Vec2  delta{to - from};
-            const Vec2  offset{point - from};
-            const float squared{delta.x * delta.x + delta.y * delta.y};
-            const float progress{squared > 0.f ? std::clamp((offset.x * delta.x + offset.y * delta.y) / squared, 0.f, 1.f) : 0.f};
-            const Vec2  rest{offset - delta * progress};
-            return std::hypot(rest.x, rest.y);
-        }
-
         // Large pins can be hit everywhere.
         float get_pin_reach(const NodeStyle& style)
         {
             return std::max(kPinReach, style.pinRadius + style.pinHoverGrowth);
+        }
+
+        // On the canvas, so that links stay easy to hit when they are small on the screen.
+        float get_link_reach(const NodeStyle& style, float zoom)
+        {
+            return std::max(kLinkReach / zoom, style.linkWidth / 2.f);
+        }
+
+        void draw_path(Painter& painter, std::span<const Curve> path, float width, Color color)
+        {
+            for (const auto& curve : path)
+                painter.DrawBezier(curve[0], curve[1], curve[2], curve[3], width, color);
+        }
+
+        Vec2 round_position(Vec2 position)
+        {
+            return {std::round(position.x), std::round(position.y)};
         }
 
         void toggle_id(std::set<uint64_t>& ids, uint64_t id)
@@ -241,6 +249,8 @@ namespace kxui
         mSelection.links.erase(id);
         if (mHoveredLink == id)
             mHoveredLink.reset();
+        if (mHoveredPoint && mHoveredPoint->link == id)
+            mHoveredPoint.reset();
         if (mTakenLink == id)
             mTakenLink.reset();
         InvalidatePaint();
@@ -249,6 +259,16 @@ namespace kxui
     std::span<const GraphLink> NodeEditor::GetLinks() const
     {
         return mLinks;
+    }
+
+    void NodeEditor::SetLinkPoints(uint64_t id, std::vector<Vec2> points)
+    {
+        const auto found{std::ranges::find(mLinks, id, &GraphLink::id)};
+        if (found == mLinks.end())
+            return;
+
+        found->points = std::move(points);
+        InvalidatePaint();
     }
 
     bool NodeEditor::CanLink(uint64_t first, uint64_t second) const
@@ -275,6 +295,7 @@ namespace kxui
         mTakenLink.reset();
         mHoveredPin.reset();
         mHoveredLink.reset();
+        mHoveredPoint.reset();
         mSelection = {};
         mLinks.clear();
         mPins.clear();
@@ -419,6 +440,11 @@ namespace kxui
         mOnUnlink = std::move(onUnlink);
     }
 
+    void NodeEditor::SetOnLinkChanged(OnLink onLinkChanged)
+    {
+        mOnLinkChanged = std::move(onLinkChanged);
+    }
+
     void NodeEditor::SetOnNodeRemoved(OnNode onNodeRemoved)
     {
         mOnNodeRemoved = std::move(onNodeRemoved);
@@ -502,9 +528,11 @@ namespace kxui
             const bool  output{IsOutput(mLinkPin)};
             const Vec2  start{GetPinPosition(mLinkPin)};
             const Vec2  end{mHoveredPin && CanLink(mLinkPin, *mHoveredPin) ? GetPinPosition(*mHoveredPin) : mPointer};
-            const auto  curve{output ? get_curve(start, end) : get_curve(end, start)};
-            painter.DrawBezier(curve[0], curve[1], curve[2], curve[3], style.linkWidth,
-                               pin->color.value_or(style.pin.value_or(theme.accent)));
+            const auto* taken{FindLink(mTakenLink.value_or(0))};
+            const auto  path{
+                details::make_link_path(output ? start : end, taken ? taken->points : std::vector<Vec2>{}, output ? end : start)
+            };
+            details::draw_path(painter, path, style.linkWidth, pin->color.value_or(style.pin.value_or(theme.accent)));
         }
         painter.PopLayer();
 
@@ -573,29 +601,24 @@ namespace kxui
             if (mGesture == Gesture::DragLink && mTakenLink == link.id)
                 continue;
 
-            const auto  curve{get_curve(GetPinPosition(link.from), GetPinPosition(link.to))};
+            const auto  path{details::make_link_path(GetPinPosition(link.from), link.points, GetPinPosition(link.to))};
             const Color color{FindPin(link.from)->color.value_or(style.pin.value_or(theme.accent))};
             const bool  selected{mSelection.links.contains(link.id)};
-            if (selected || mHoveredLink == link.id)
+            const bool  outlined{selected || mHoveredLink == link.id};
+            auto        outline{selected ? style.selectedLink.value_or(theme.text) : color};
+            outline.a = selected ? 255 : 90;
+            if (outlined)
+                details::draw_path(painter, path, style.linkWidth + 2.f * style.linkOutlineWidth, outline);
+            details::draw_path(painter, path, style.linkWidth, color);
+
+            for (size_t i{}; i < link.points.size(); ++i)
             {
-                auto outline{selected ? style.selectedLink.value_or(theme.text) : color};
-                outline.a = selected ? 255 : 90;
-                painter.DrawBezier(curve[0], curve[1], curve[2], curve[3], style.linkWidth + 2.f * style.linkOutlineWidth,
-                                   outline);
+                const float radius{style.linkPointRadius + (mHoveredPoint == LinkPoint{link.id, i} ? style.pinHoverGrowth : 0.f)};
+                if (outlined)
+                    painter.FillCircle(link.points[i], radius + style.linkOutlineWidth, outline);
+                painter.FillCircle(link.points[i], radius, color);
             }
-            painter.DrawBezier(curve[0], curve[1], curve[2], curve[3], style.linkWidth, color);
         }
-    }
-
-    std::array<Vec2, 4> NodeEditor::get_curve(Vec2 from, Vec2 to)
-    {
-        constexpr float kMinReach{30.f};
-        constexpr float kMaxReach{160.f};
-
-        // Leaves the output to the right and arrives at the input from the left, even when the input is further left.
-        const float distance{std::hypot(to.x - from.x, to.y - from.y)};
-        const float reach{std::clamp(distance / 2.f, std::min(kMinReach, distance / 2.f), kMaxReach)};
-        return {from, from + Vec2{reach, 0.f}, to - Vec2{reach, 0.f}, to};
     }
 
     details::NodeFrame* NodeEditor::FindFrame(uint64_t id) const
@@ -631,21 +654,35 @@ namespace kxui
 
     std::optional<uint64_t> NodeEditor::FindLinkAt(Vec2 position) const
     {
-        const float reach{std::max(details::kLinkReach / mZoom, GetTheme().modules.Get<NodeStyle>().linkWidth / 2.f)};
+        const float reach{details::get_link_reach(GetTheme().modules.Get<NodeStyle>(), mZoom)};
         for (const auto& link : mLinks | std::views::reverse)
         {
-            const auto curve{get_curve(GetPinPosition(link.from), GetPinPosition(link.to))};
-            Vec2       previous{curve[0]};
-            for (size_t i{1}; i <= details::kCurveSamples; ++i)
-            {
-                const float progress{static_cast<float>(i) / static_cast<float>(details::kCurveSamples)};
-                const Vec2  next{bezier_point(curve[0], curve[1], curve[2], curve[3], progress)};
-                if (details::get_link_distance(position, previous, next) <= reach)
-                    return link.id;
-                previous = next;
-            }
+            const auto path{details::make_link_path(GetPinPosition(link.from), link.points, GetPinPosition(link.to))};
+            if (details::find_curve_at(path, position, reach))
+                return link.id;
         }
         return std::nullopt;
+    }
+
+    std::optional<NodeEditor::LinkPoint> NodeEditor::FindPointAt(Vec2 position) const
+    {
+        const auto  theme{GetTheme()};
+        const auto& style{theme.modules.Get<NodeStyle>()};
+        const float reach{std::max(details::kPointReach, style.linkPointRadius + style.pinHoverGrowth) / std::min(1.f, mZoom)};
+        for (const auto& link : mLinks | std::views::reverse)
+            for (size_t i{link.points.size()}; i > 0; --i)
+            {
+                const Vec2 delta{link.points[i - 1] - position};
+                if (std::hypot(delta.x, delta.y) <= reach)
+                    return LinkPoint{link.id, i - 1};
+            }
+        return std::nullopt;
+    }
+
+    const GraphLink* NodeEditor::FindLink(uint64_t id) const
+    {
+        const auto found{std::ranges::find(mLinks, id, &GraphLink::id)};
+        return found != mLinks.end() ? &*found : nullptr;
     }
 
     const GraphPin* NodeEditor::FindPin(uint64_t id) const
@@ -711,6 +748,7 @@ namespace kxui
         {
             mHoveredPin.reset();
             mHoveredLink.reset();
+            mHoveredPoint.reset();
         }
     }
 
@@ -750,8 +788,22 @@ namespace kxui
                 StartMoving(canvas);
             Select(std::move(selection));
         }
+        else if (const auto point{FindPointAt(canvas)})
+        {
+            if (extend)
+                details::toggle_id(selection.links, point->link);
+            else
+                selection.links.insert(point->link);
+            if (!extend && clickCount == 2)
+                RemovePoint(*point);
+            else
+                StartMovingPoint(*point);
+            Select(std::move(selection));
+        }
         else if (const auto link{FindLinkAt(canvas)})
         {
+            if (!extend && clickCount == 2)
+                AddPoint(*link, canvas);
             if (extend)
                 details::toggle_id(selection.links, *link);
             else
@@ -786,6 +838,62 @@ namespace kxui
         InvalidatePaint();
     }
 
+    void NodeEditor::StartMovingPoint(const LinkPoint& point)
+    {
+        const auto& points{FindLink(point.link)->points};
+        mGesture = Gesture::MovePoint;
+        mMovedPoint = point;
+        mMovedPointStart = points[point.index];
+        mStartPoints = {{point.link, points}};
+    }
+
+    void NodeEditor::AddPoint(uint64_t link, Vec2 position)
+    {
+        const auto& found{*FindLink(link)};
+        const auto  path{details::make_link_path(GetPinPosition(found.from), found.points, GetPinPosition(found.to))};
+        const float reach{details::get_link_reach(GetTheme().modules.Get<NodeStyle>(), mZoom)};
+        const auto  index{details::find_curve_at(path, position, reach).value_or(0)};
+        const auto  before{found.points};
+        auto        points{before};
+        points.insert(points.begin() + static_cast<std::ptrdiff_t>(index), details::round_position(position));
+        SetLinkPoints(link, std::move(points));
+
+        const LinkPoint added{link, index};
+        StartMovingPoint(added);
+        // Escape also takes back the new point.
+        mStartPoints = {{link, before}};
+        mHoveredPoint = added;
+    }
+
+    void NodeEditor::RemovePoint(const LinkPoint& point)
+    {
+        auto points{FindLink(point.link)->points};
+        mStartPoints = {{point.link, points}};
+        points.erase(points.begin() + static_cast<std::ptrdiff_t>(point.index));
+        SetLinkPoints(point.link, std::move(points));
+        mHoveredPoint.reset();
+        ReportPoints();
+    }
+
+    void NodeEditor::MovePoint(Vec2 position)
+    {
+        const auto* link{FindLink(mMovedPoint.link)};
+        // The application can change the link in the meantime.
+        if (!link || mMovedPoint.index >= link->points.size())
+            return;
+
+        auto points{link->points};
+        points[mMovedPoint.index] = position;
+        SetLinkPoints(mMovedPoint.link, std::move(points));
+    }
+
+    void NodeEditor::ReportPoints()
+    {
+        for (const auto& [id, points] : std::exchange(mStartPoints, {}))
+            if (const auto* link{FindLink(id)}; link && link->points != points)
+                details::call_handler(mOnLinkChanged, GraphLink{*link});
+    }
+
     void NodeEditor::HandleDrag(Vec2 position)
     {
         if (mGesture == Gesture::None)
@@ -798,17 +906,24 @@ namespace kxui
             if (std::hypot(moved.x, moved.y) * mZoom < details::kDragDistance)
                 return;
             mGestureMoved = true;
-            mStartPositions.clear();
             if (mGesture == Gesture::MoveNodes)
-                for (const auto id : mSelection.nodes)
-                    mStartPositions.emplace_back(id, FindNode(id)->position);
+                CollectMoved();
         }
 
         switch (mGesture)
         {
             case Gesture::MoveNodes:
                 for (const auto& [id, start] : mStartPositions)
-                    SetNodePosition(id, {std::round(start.x + moved.x), std::round(start.y + moved.y)});
+                    SetNodePosition(id, details::round_position(start + moved));
+                for (auto [id, points] : mStartPoints)
+                {
+                    for (auto& point : points)
+                        point = details::round_position(point + moved);
+                    SetLinkPoints(id, std::move(points));
+                }
+                break;
+            case Gesture::MovePoint:
+                MovePoint(details::round_position(mMovedPointStart + moved));
                 break;
             case Gesture::DragLink:
                 mHoveredPin = FindPinAt(mPointer);
@@ -820,6 +935,22 @@ namespace kxui
                 break;
         }
         InvalidatePaint();
+    }
+
+    void NodeEditor::CollectMoved()
+    {
+        mStartPositions.clear();
+        mStartPoints.clear();
+        for (const auto id : mSelection.nodes)
+            mStartPositions.emplace_back(id, FindNode(id)->position);
+
+        const auto moves{[this](uint64_t pin)
+        {
+            return std::ranges::contains(mStartPositions, mPins.at(pin)->GetNode().id, &std::pair<uint64_t, Vec2>::first);
+        }};
+        for (const auto& link : mLinks)
+            if (!link.points.empty() && moves(link.from) && moves(link.to))
+                mStartPoints.emplace_back(link.id, link.points);
     }
 
     void NodeEditor::UpdateArea()
@@ -842,10 +973,16 @@ namespace kxui
         {
             case Gesture::MoveNodes:
                 if (mGestureMoved)
+                {
                     for (const auto& [id, start] : std::exchange(mStartPositions, {}))
                         details::call_handler(mOnNodeMoved, id);
+                    ReportPoints();
+                }
                 else if (mPressedNode)
                     Select({.nodes = {*mPressedNode}});
+                break;
+            case Gesture::MovePoint:
+                ReportPoints();
                 break;
             case Gesture::DragLink:
                 FinishLink(GetContext()->GetMousePosition().value_or(Vec2{}));
@@ -877,7 +1014,10 @@ namespace kxui
                 return;
 
             if (removed)
+            {
+                link.points = removed->points;
                 RemoveLink(removed->id);
+            }
             const auto count{mLinks.size()};
             const auto replaced{Insert(link)};
             const bool added{!replaced.empty() || mLinks.size() > count};
@@ -906,6 +1046,10 @@ namespace kxui
             case Gesture::MoveNodes:
                 for (const auto& [id, start] : std::exchange(mStartPositions, {}))
                     SetNodePosition(id, start);
+                RestorePoints();
+                break;
+            case Gesture::MovePoint:
+                RestorePoints();
                 break;
             case Gesture::SelectArea:
                 SetSelection(mStartSelection);
@@ -917,6 +1061,12 @@ namespace kxui
                 break;
         }
         InvalidatePaint();
+    }
+
+    void NodeEditor::RestorePoints()
+    {
+        for (auto& [id, points] : std::exchange(mStartPoints, {}))
+            SetLinkPoints(id, std::move(points));
     }
 
     bool NodeEditor::HandlesDragging() const
@@ -967,12 +1117,15 @@ namespace kxui
     {
         const Vec2 canvas{GetContentTransform().ToInner(position)};
         const auto pin{FindPinAt(canvas)};
-        const auto link{pin || FindFrameAt(canvas) ? std::nullopt : FindLinkAt(canvas)};
-        if (pin == mHoveredPin && link == mHoveredLink)
+        const bool covered{pin || FindFrameAt(canvas)};
+        const auto point{covered ? std::nullopt : FindPointAt(canvas)};
+        const auto link{covered ? std::nullopt : point ? std::optional{point->link} : FindLinkAt(canvas)};
+        if (pin == mHoveredPin && link == mHoveredLink && point == mHoveredPoint)
             return;
 
         mHoveredPin = pin;
         mHoveredLink = link;
+        mHoveredPoint = point;
         InvalidatePaint();
     }
 

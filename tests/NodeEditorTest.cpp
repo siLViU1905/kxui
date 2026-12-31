@@ -227,6 +227,72 @@ TEST_F(NodeEditorTest, SelectsAnAreaAndDeletes)
     EXPECT_EQ(mEditor->GetSelection().nodes.size(), 2);
 }
 
+TEST_F(NodeEditorTest, LinksPassThroughPoints)
+{
+    std::vector<kxui::GraphLink> changed;
+    mEditor->SetOnLinkChanged([&changed](const kxui::GraphLink& link) { changed.push_back(link); });
+    const auto id{mEditor->AddLink({.from = 22, .to = 31})};
+    ASSERT_TRUE(id);
+    const auto getPoints{[this] { return mEditor->GetLinks()[0].points; }};
+    const auto click{[this](kxui::Vec2 position, int count)
+    {
+        for (int i{}; i < count; ++i)
+            Drag(position, position);
+        mContext->AdvanceTime(1.f);
+    }};
+    const auto toWindow{[this](kxui::Vec2 position) { return mEditor->GetContentTransform().ToOuter(position); }};
+
+    const auto middle{(GetPin(2, true) + GetPin(3, false)) * 0.5f};
+    click(middle, 2);
+    ASSERT_EQ(getPoints().size(), 1);
+    ASSERT_EQ(changed.size(), 1);
+    EXPECT_EQ(changed[0].points, getPoints());
+
+    // The link follows the point, and Escape puts it back.
+    Drag(toWindow(getPoints()[0]), {600.f, 250.f});
+    EXPECT_EQ(changed.size(), 2);
+    const auto moved{getPoints()};
+    EXPECT_NEAR(moved[0].x, 600.f, 1.f);
+    EXPECT_NEAR(moved[0].y, 250.f, 1.f);
+    mContext->PushEvent(kxui::MouseMoved{{600.f, 250.f}});
+    mContext->PushEvent(kxui::MousePressed{});
+    mContext->PushEvent(kxui::MouseMoved{{700.f, 200.f}});
+    mContext->Update();
+    EXPECT_NE(getPoints(), moved);
+    Press(kxui::Key::Escape);
+    mContext->PushEvent(kxui::MouseReleased{});
+    mContext->Update();
+    EXPECT_EQ(getPoints(), moved);
+    EXPECT_EQ(changed.size(), 2);
+
+    // Points move with the nodes at both ends, but not with only one of them.
+    mEditor->SetSelection({.nodes = {2}});
+    Drag(GetTitle(2), GetTitle(2) + kxui::Vec2{10.f, 0.f});
+    EXPECT_EQ(getPoints(), moved);
+    mEditor->SetSelection({.nodes = {2, 3}});
+    Drag(GetTitle(2), GetTitle(2) + kxui::Vec2{10.f, 20.f});
+    EXPECT_EQ(getPoints()[0], (moved[0] + kxui::Vec2{10.f, 20.f}));
+    EXPECT_EQ(changed.size(), 3);
+
+    // A new point goes between the ones around it.
+    mContext->AdvanceTime(1.f);
+    const auto start{mEditor->ToCanvas(GetPin(2, true))};
+    const auto way{mEditor->ToCanvas(GetPin(3, false)) - start};
+    const std::vector straight{start + way * 0.25f, start + way * 0.75f};
+    mEditor->SetLinkPoints(*id, straight);
+    click(toWindow(start + way * 0.5f), 2);
+    ASSERT_EQ(getPoints().size(), 3);
+    EXPECT_NEAR(getPoints()[1].y, start.y + way.y * 0.5f, 1.f);
+    click(toWindow(getPoints()[1]), 2);
+    EXPECT_EQ(getPoints(), straight);
+
+    // They stay when the link goes to another input.
+    Drag(GetPin(3, false), GetPin(1, false));
+    ASSERT_EQ(mEditor->GetLinks().size(), 1);
+    EXPECT_EQ(mEditor->GetLinks()[0].to, 11);
+    EXPECT_EQ(getPoints().size(), 2);
+}
+
 TEST_F(NodeEditorTest, ZoomsAtThePointerAndPans)
 {
     const kxui::Vec2 pointer{200.f, 100.f};

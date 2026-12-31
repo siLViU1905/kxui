@@ -72,6 +72,13 @@ namespace kxui
         }
 
         template<typename Self>
+        Self&& OnLinkChanged(this Self&& self, NodeEditor::OnLink onLinkChanged)
+        {
+            self.mWidget->SetOnLinkChanged(std::move(onLinkChanged));
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
         Self&& OnNodeRemoved(this Self&& self, NodeEditor::OnNode onNodeRemoved)
         {
             self.mWidget->SetOnNodeRemoved(std::move(onNodeRemoved));

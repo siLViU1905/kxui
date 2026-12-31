@@ -24,7 +24,7 @@ namespace kxui
         float selectedBorderWidth{2.f};
 
         float pinRadius{5.f};
-        // Added to the radius of a pin under the pointer.
+        // Added to the radius of a pin or a point of a link under the pointer.
         float pinHoverGrowth{2.f};
         // Of the ring that a pin without links shows.
         float pinStroke{2.f};
@@ -38,6 +38,8 @@ namespace kxui
         float linkWidth{2.5f};
         // Around a link that is selected or under the pointer.
         float linkOutlineWidth{2.f};
+        // Of the points that a link passes through.
+        float linkPointRadius{5.f};
 
         float gridSpacing{24.f};
         float gridLineWidth{1.f};

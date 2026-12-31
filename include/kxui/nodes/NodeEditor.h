@@ -1,6 +1,5 @@
 #pragma once
 
-#include <array>
 #include <functional>
 #include <map>
 #include <memory>
@@ -26,6 +25,9 @@ namespace kxui
     // Dragging from a pin makes a link, and dragging a linked input takes its link away. Dragging on the empty canvas selects
     // nodes, where Shift or Ctrl adds to the selection. The wheel zooms and the middle button moves the canvas. With the
     // focus, Delete removes the selection, Ctrl+A selects all nodes, Home shows all of them and the arrow keys move the canvas.
+    //
+    // A double click on a link adds a point that leads the link around other nodes. Points are dragged like nodes, and a
+    // double click removes them. They also move together with the nodes at both ends of their link.
     //
     // The functions that change the graph do not call the handlers, which only report what the user did.
     class NodeEditor : public Control
@@ -62,6 +64,7 @@ namespace kxui
         std::optional<uint64_t>    AddLink(GraphLink link);
         void                       RemoveLink(uint64_t id);
         std::span<const GraphLink> GetLinks() const;
+        void                       SetLinkPoints(uint64_t id, std::vector<Vec2> points);
         // The pins can be given in either order.
         bool CanLink(uint64_t first, uint64_t second) const;
         // Refuses links in addition to the rules in GraphPin, for example to prevent cycles.
@@ -90,6 +93,8 @@ namespace kxui
 
         void SetOnLink(OnLink onLink);
         void SetOnUnlink(OnLink onUnlink);
+        // Called when the user added, moved or removed points of a link.
+        void SetOnLinkChanged(OnLink onLinkChanged);
         // Called after the links of the node were reported as removed.
         void SetOnNodeRemoved(OnNode onNodeRemoved);
         // Called once for every moved node when the button is released.
@@ -123,7 +128,16 @@ namespace kxui
             None,
             MoveNodes,
             DragLink,
+            MovePoint,
             SelectArea
+        };
+
+        struct LinkPoint
+        {
+            uint64_t link{};
+            size_t   index{};
+
+            bool operator==(const LinkPoint&) const = default;
         };
 
         details::NodeFrame* FindFrame(uint64_t id) const;
@@ -131,11 +145,11 @@ namespace kxui
         details::NodeFrame* FindFrameAt(Vec2 position) const;
         std::optional<uint64_t> FindPinAt(Vec2 position) const;
         std::optional<uint64_t> FindLinkAt(Vec2 position) const;
+        std::optional<LinkPoint> FindPointAt(Vec2 position) const;
+        const GraphLink*  FindLink(uint64_t id) const;
         const GraphPin*   FindPin(uint64_t id) const;
         bool              IsOutput(uint64_t pin) const;
         Vec2              GetPinPosition(uint64_t pin) const;
-        // The four points of the curve between two positions.
-        static std::array<Vec2, 4> get_curve(Vec2 from, Vec2 to);
         details::PinState GetPinState(uint64_t pin) const;
         size_t            CountLinks(uint64_t pin) const;
         // True when another link would replace one.
@@ -149,9 +163,19 @@ namespace kxui
         void SelectAll();
 
         void StartMoving(Vec2 position);
+        // Remembers where everything is that moves with the selection.
+        void CollectMoved();
         void StartLink(uint64_t pin);
+        void StartMovingPoint(const LinkPoint& point);
+        // Adds a point where the link passes the position, and lets the user drag it.
+        void AddPoint(uint64_t link, Vec2 position);
+        void RemovePoint(const LinkPoint& point);
+        void MovePoint(Vec2 position);
         void UpdateArea();
         void FinishLink(Vec2 windowPosition);
+        // Calls the handler for all links whose points are not the ones in mStartPoints any more.
+        void ReportPoints();
+        void RestorePoints();
         void CancelGesture();
         void OpenMenu(Vec2 windowPosition);
 
@@ -182,17 +206,22 @@ namespace kxui
         // Selects the pressed node alone if the pointer does not move.
         std::optional<uint64_t>                mPressedNode;
         std::vector<std::pair<uint64_t, Vec2>> mStartPositions;
+        std::vector<std::pair<uint64_t, std::vector<Vec2>>> mStartPoints;
         GraphSelection                         mStartSelection;
         uint64_t                               mLinkPin;
         // The existing link that is being dragged away from its input.
         std::optional<uint64_t>                mTakenLink;
+        LinkPoint                              mMovedPoint;
+        Vec2                                   mMovedPointStart;
 
-        std::optional<uint64_t> mHoveredPin;
-        std::optional<uint64_t> mHoveredLink;
+        std::optional<uint64_t>  mHoveredPin;
+        std::optional<uint64_t>  mHoveredLink;
+        std::optional<LinkPoint> mHoveredPoint;
 
         std::function<bool(const GraphPin&, const GraphPin&)> mLinkRule;
         OnLink                mOnLink;
         OnLink                mOnUnlink;
+        OnLink                mOnLinkChanged;
         OnNode                mOnNodeRemoved;
         OnNode                mOnNodeMoved;
         std::function<void()> mOnSelectionChange;

@@ -38,12 +38,14 @@ namespace kxui
 
     struct GraphLink
     {
-        uint64_t id{};
+        uint64_t          id{};
         // An output pin and an input pin.
-        uint64_t from{};
-        uint64_t to{};
+        uint64_t          from{};
+        uint64_t          to{};
+        // Where the link passes on its way, in order and on the canvas.
+        std::vector<Vec2> points;
 
-        constexpr bool operator==(const GraphLink&) const = default;
+        bool operator==(const GraphLink&) const = default;
     };
 
     struct GraphSelection

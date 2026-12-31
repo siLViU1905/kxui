@@ -207,7 +207,7 @@ if(KXUI_BUILD_GIZMO)
 endif()
 
 if(KXUI_BUILD_NODES)
-    add_library(kxui_nodes STATIC src/nodes/NodeEditor.cpp src/nodes/NodeFrame.cpp)
+    add_library(kxui_nodes STATIC src/nodes/LinkPath.cpp src/nodes/NodeEditor.cpp src/nodes/NodeFrame.cpp)
     add_library(kxui::nodes ALIAS kxui_nodes)
     kxui_configure_target(kxui_nodes)
     target_link_libraries(kxui_nodes PUBLIC kxui::core)

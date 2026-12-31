@@ -215,7 +215,11 @@ namespace demo
         const auto amount{graph->Add(NodeKind::Number, {0.f, 360.f}, 0.35f)};
         const auto mix{graph->Add(NodeKind::Mix, {270.f, 170.f})};
         const auto output{graph->Add(NodeKind::Output, {470.f, 170.f})};
+        // Leads the link below the other nodes.
+        const auto spare{graph->Add(NodeKind::Mix, {470.f, 330.f})};
         canvas.Link(red + 4, mix + 1).Link(blue + 4, mix + 2).Link(amount + 4, mix + 3).Link(mix + 4, output + 1);
+        if (const auto detour{editor->AddLink({.from = amount + 4, .to = spare + 3})})
+            editor->SetLinkPoints(*detour, {{300.f, 490.f}, {420.f, 490.f}});
         graph->Refresh();
 
         canvas
@@ -232,8 +236,8 @@ namespace demo
             .Spacing(12.f)
             .AlignItems(kxui::Align::Stretch)
             .Child(kxui::label("Drag from one pin to another to link them. Right click adds nodes, and so does a link that ends "
-                               "on the empty canvas. The wheel zooms, the middle button moves the canvas and Home shows "
-                               "everything.").FontSize(14.f).TextColor({128, 136, 156}))
+                               "on the empty canvas. Double click a link to bend it. The wheel zooms, the middle button moves the "
+                               "canvas and Home shows everything.").FontSize(14.f).TextColor({128, 136, 156}))
             .Child(std::move(canvas))
             .Build();
     }
