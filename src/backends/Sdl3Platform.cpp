@@ -310,6 +310,11 @@ namespace kxui
             case SDL_EVENT_DROP_BEGIN:
                 mDroppedFiles.clear();
                 break;
+            case SDL_EVENT_DROP_POSITION:
+                // With X11, GNOME reports that the drag left the window right before the files arrive. SDL then forgets
+                // the position and sends the files with (0, 0).
+                mDropPosition = {event.drop.x, event.drop.y};
+                break;
             case SDL_EVENT_DROP_FILE:
                 if (event.drop.data)
                     mDroppedFiles.push_back(details::to_path(event.drop.data));
@@ -318,7 +323,7 @@ namespace kxui
                 // Also sent without files, when the drag leaves the window.
                 if (!mDroppedFiles.empty())
                 {
-                    PushMousePosition(window, event.drop.x, event.drop.y);
+                    PushMousePosition(window, mDropPosition.x, mDropPosition.y);
                     mContext.PushEvent(FilesDropped{std::exchange(mDroppedFiles, {})});
                 }
                 break;

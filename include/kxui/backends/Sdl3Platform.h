@@ -66,6 +66,7 @@ namespace kxui
         SDL_Window*                        mTextWindow;
         // SDL reports the files of one drop in separate events.
         std::vector<std::filesystem::path> mDroppedFiles;
+        Vec2                               mDropPosition;
         // Null when viewports are not available.
         std::unique_ptr<Windows>           mWindows;
     };
