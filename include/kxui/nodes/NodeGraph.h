@@ -48,10 +48,24 @@ namespace kxui
         bool operator==(const GraphLink&) const = default;
     };
 
+    // A titled area behind the nodes. Dragging the title also moves everything inside of the area.
+    struct GraphGroup
+    {
+        // Independent of the ids of nodes and links.
+        uint64_t             id{};
+        std::string          title;
+        // On the canvas, including the title.
+        Rect                 area;
+        // Shown below the title, for comments. Wraps at the width of the area.
+        std::string          text;
+        std::optional<Color> color;
+    };
+
     struct GraphSelection
     {
         std::set<uint64_t> nodes;
         std::set<uint64_t> links;
+        std::set<uint64_t> groups;
 
         bool operator==(const GraphSelection&) const = default;
     };

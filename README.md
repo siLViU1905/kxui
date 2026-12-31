@@ -451,6 +451,7 @@ auto canvas{kxui::node_editor()
 |---|---|
 | Drag from a pin | Makes a link, or takes it away from an input that already has one |
 | Drag a node, drag on the canvas | Moves the selected nodes, selects an area |
+| Drag the title of a group, drag its edge | Moves the group with everything inside, resizes it |
 | Shift or Ctrl and a click | Adds to the selection |
 | Wheel, middle button | Zooms, moves the canvas |
 | Double click on a link, or on its point | Adds a point that leads the link around other nodes, or removes it |
@@ -459,8 +460,10 @@ auto canvas{kxui::node_editor()
 - Only pins of the same type can be linked. An input takes one link and an output any number, unless `GraphPin::maxLinks`
   says otherwise. `LinkRule` can refuse more, such as cycles.
 - `GraphLink::points` holds the points of a link, which change nothing about what it connects. `OnLinkChanged` reports them.
-- The handlers only report what the user did, not calls such as `AddLink`. `GetNodes` and `GetLinks` return the graph for
-  saving.
+- A `GraphGroup` is a titled area behind the nodes, and with a `text` it serves as a comment. A node belongs to it while its
+  center is inside. `GroupSelection` adds one around the selected nodes.
+- The handlers only report what the user did, not calls such as `AddLink`. `GetNodes`, `GetLinks` and `GetGroups` return the
+  graph for saving.
 - `OnCanvasMenu`, `OnNodeMenu` and `OnLinkDropped` receive a position for `open_menu`. `ToCanvas` converts it into the
   position of a new node.
 

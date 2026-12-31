@@ -152,9 +152,11 @@ namespace demo
                 kxui::open_menu(mContext, mEditor, items, {.placement = kxui::PopupPlacement::Position, .position = position});
             }
 
-            void OpenNodeMenu(kxui::Vec2 position)
+            // For nodes and groups.
+            void OpenSelectionMenu(kxui::Vec2 position)
             {
                 kxui::open_menu(mContext, mEditor, {
+                    {.text = "Group", .onSelect = [this, self = shared_from_this()] { mEditor.GroupSelection({.title = "Group"}); }},
                     {.text = "Delete", .onSelect = [this, self = shared_from_this()] { mEditor.DeleteSelection(); }, .shortcut = "Delete"}
                 }, {.placement = kxui::PopupPlacement::Position, .position = position});
             }
@@ -223,12 +225,18 @@ namespace demo
         graph->Refresh();
 
         canvas
+            .Group({.title = "Colors", .area = {-20.f, -50.f, 224.f, 390.f}, .color = kxui::Color{150, 116, 40}})
+            .Group({
+                .title = "Comment", .area = {270.f, 0.f, 340.f, 120.f},
+                .text = "Drag the title of a group to move everything inside of it, and its edges to resize it."
+            })
             .FrameNodes()
             .LinkRule([graph](const kxui::GraphPin& from, const kxui::GraphPin& to) { return !graph->MakesCycle(from.id, to.id); })
             .OnLink([graph](const kxui::GraphLink&) { graph->Refresh(); })
             .OnUnlink([graph](const kxui::GraphLink&) { graph->Refresh(); })
             .OnNodeRemoved([graph](uint64_t id) { graph->Remove(id); })
-            .OnNodeMenu([graph](uint64_t, kxui::Vec2 position) { graph->OpenNodeMenu(position); })
+            .OnNodeMenu([graph](uint64_t, kxui::Vec2 position) { graph->OpenSelectionMenu(position); })
+            .OnGroupMenu([graph](uint64_t, kxui::Vec2 position) { graph->OpenSelectionMenu(position); })
             .OnCanvasMenu([graph](kxui::Vec2 position) { graph->OpenAddMenu(position); })
             .OnLinkDropped([graph](uint64_t pin, kxui::Vec2 position) { graph->OpenAddMenu(position, pin); });
 

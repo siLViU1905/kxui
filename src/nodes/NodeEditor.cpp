@@ -22,6 +22,9 @@ namespace kxui
         constexpr float kPinReach{12.f};
         constexpr float kPointReach{9.f};
         constexpr float kLinkReach{6.f};
+        constexpr float kGroupEdgeReach{5.f};
+        constexpr float kGroupMargin{20.f};
+        constexpr float kMinGroupSize{60.f};
         constexpr float kDragDistance{3.f};
         constexpr float kViewMargin{32.f};
 
@@ -38,6 +41,14 @@ namespace kxui
         bool overlaps(const Rect& a, const Rect& b)
         {
             return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+        }
+
+        Rect merge(const Rect& a, const Rect& b)
+        {
+            const Vec2 start{std::min(a.x, b.x), std::min(a.y, b.y)};
+            return {
+                start.x, start.y, std::max(a.x + a.width, b.x + b.width) - start.x, std::max(a.y + a.height, b.y + b.height) - start.y
+            };
         }
 
         // Large pins can be hit everywhere.
@@ -80,6 +91,7 @@ namespace kxui
 
     NodeEditor::NodeEditor() : mZoom(1.f),
                                mHeight(details::kEditorHeight),
+                               mLineHeight(0.f),
                                mFramePending(false),
                                mGesture(Gesture::None),
                                mGestureMoved(false),
@@ -100,7 +112,13 @@ namespace kxui
 
     CursorShape NodeEditor::GetCursorShape() const
     {
-        return mHoveredPin || mGesture == Gesture::DragLink ? CursorShape::Hand : CursorShape::Arrow;
+        if (mHoveredPin || mGesture == Gesture::DragLink)
+            return CursorShape::Hand;
+
+        const auto edges{mGesture == Gesture::ResizeGroup ? std::optional{mResizedEdges} : mHoveredEdges};
+        if (!edges)
+            return CursorShape::Arrow;
+        return edges->left || edges->right ? CursorShape::ResizeHorizontal : CursorShape::ResizeVertical;
     }
 
     Widget* NodeEditor::HitTest(Vec2 position)
@@ -289,6 +307,92 @@ namespace kxui
         mLinkRule = std::move(rule);
     }
 
+    std::optional<uint64_t> NodeEditor::AddGroup(GraphGroup group)
+    {
+        if (group.id == 0)
+        {
+            for (const auto& other : mGroups)
+                group.id = std::max(group.id, other.id);
+            ++group.id;
+        }
+        else if (FindGroup(group.id))
+        {
+            KXUI_LOG(Warning, "nodes", "Group {} was not added, because it already exists", group.id);
+            return std::nullopt;
+        }
+
+        const auto id{group.id};
+        mGroups.push_back(std::move(group));
+        SortGroups();
+        return id;
+    }
+
+    std::optional<uint64_t> NodeEditor::GroupSelection(GraphGroup group)
+    {
+        std::optional<Rect> area;
+        const auto          include{[&area](const Rect& rect) { area = area ? details::merge(*area, rect) : rect; }};
+        for (const auto id : mSelection.nodes)
+            include(FindFrame(id)->GetBounds());
+        for (const auto id : mSelection.groups)
+            include(FindGroup(id)->area);
+        if (!area)
+            return std::nullopt;
+
+        constexpr float kMargin{details::kGroupMargin};
+        group.area = area->Inset({-kMargin, -kMargin - GetGroupTitle(group).height, -kMargin, -kMargin});
+        return AddGroup(std::move(group));
+    }
+
+    void NodeEditor::SetGroup(GraphGroup group)
+    {
+        const auto found{std::ranges::find(mGroups, group.id, &GraphGroup::id)};
+        if (found == mGroups.end())
+            return;
+
+        *found = std::move(group);
+        SortGroups();
+    }
+
+    void NodeEditor::SetGroupArea(uint64_t id, const Rect& area)
+    {
+        if (const auto* found{FindGroup(id)})
+        {
+            auto group{*found};
+            group.area = area;
+            SetGroup(std::move(group));
+        }
+    }
+
+    void NodeEditor::SortGroups()
+    {
+        // Keeps small groups in front of the ones around them.
+        std::ranges::stable_sort(mGroups, std::ranges::greater{}, [](const GraphGroup& group)
+        {
+            return group.area.width * group.area.height;
+        });
+        InvalidatePaint();
+    }
+
+    void NodeEditor::RemoveGroup(uint64_t id)
+    {
+        std::erase_if(mGroups, [id](const GraphGroup& group) { return group.id == id; });
+        mSelection.groups.erase(id);
+        if (mHoveredEdges && mHoveredEdges->group == id)
+            mHoveredEdges.reset();
+        InvalidatePaint();
+    }
+
+    const GraphGroup* NodeEditor::FindGroup(uint64_t id) const
+    {
+        const auto found{std::ranges::find(mGroups, id, &GraphGroup::id)};
+        return found != mGroups.end() ? &*found : nullptr;
+    }
+
+    std::span<const GraphGroup> NodeEditor::GetGroups() const
+    {
+        return mGroups;
+    }
+
     void NodeEditor::Clear()
     {
         mGesture = Gesture::None;
@@ -296,8 +400,10 @@ namespace kxui
         mHoveredPin.reset();
         mHoveredLink.reset();
         mHoveredPoint.reset();
+        mHoveredEdges.reset();
         mSelection = {};
         mLinks.clear();
+        mGroups.clear();
         mPins.clear();
         for (auto& frame : std::exchange(mFrames, {}))
             Retire(std::move(frame));
@@ -312,7 +418,8 @@ namespace kxui
     void NodeEditor::SetSelection(GraphSelection selection)
     {
         std::erase_if(selection.nodes, [this](uint64_t id) { return !FindFrame(id); });
-        std::erase_if(selection.links, [this](uint64_t id) { return !std::ranges::contains(mLinks, id, &GraphLink::id); });
+        std::erase_if(selection.links, [this](uint64_t id) { return !FindLink(id); });
+        std::erase_if(selection.groups, [this](uint64_t id) { return !FindGroup(id); });
         mSelection = std::move(selection);
         for (const auto& child : mFrames)
         {
@@ -335,6 +442,8 @@ namespace kxui
         GraphSelection selection;
         for (const auto& frame : mFrames)
             selection.nodes.insert(details::to_node_frame(frame).GetNode().id);
+        for (const auto& group : mGroups)
+            selection.groups.insert(group.id);
         Select(std::move(selection));
     }
 
@@ -355,12 +464,16 @@ namespace kxui
             RemoveLink(link.id);
         for (const auto id : selection.nodes)
             RemoveNode(id);
+        for (const auto id : selection.groups)
+            RemoveGroup(id);
 
         // After everything is gone, because the handlers can change the graph as well.
         for (const auto& link : links)
             details::call_handler(mOnUnlink, link);
         for (const auto id : selection.nodes)
             details::call_handler(mOnNodeRemoved, id);
+        for (const auto id : selection.groups)
+            details::call_handler(mOnGroupRemoved, id);
         details::call_handler(mOnSelectionChange);
     }
 
@@ -397,26 +510,17 @@ namespace kxui
     void NodeEditor::ShowAllNodes()
     {
         const Vec2 view{GetBounds().Size()};
-        if (mFrames.empty() || view.x <= 0.f || view.y <= 0.f)
+        const auto area{GetContentArea()};
+        if (!area || view.x <= 0.f || view.y <= 0.f)
             return;
 
         mFramePending = false;
-        constexpr float kLimit{std::numeric_limits<float>::max()};
-        Vec2            min{kLimit, kLimit};
-        Vec2            max{-kLimit, -kLimit};
-        for (const auto& frame : mFrames)
-        {
-            const auto& bounds{frame->GetBounds()};
-            min = {std::min(min.x, bounds.x), std::min(min.y, bounds.y)};
-            max = {std::max(max.x, bounds.x + bounds.width), std::max(max.y, bounds.y + bounds.height)};
-        }
-
-        const Vec2  size{max - min};
+        const Vec2  size{area->Size()};
         const float fitting{
             std::min((view.x - 2.f * details::kViewMargin) / size.x, (view.y - 2.f * details::kViewMargin) / size.y)
         };
         mZoom = std::clamp(fitting, kMinZoom, 1.f);
-        CenterOn(min + size * 0.5f);
+        CenterOn(area->Position() + size * 0.5f);
     }
 
     Vec2 NodeEditor::ToCanvas(Vec2 windowPosition) const
@@ -455,6 +559,21 @@ namespace kxui
         mOnNodeMoved = std::move(onNodeMoved);
     }
 
+    void NodeEditor::SetOnGroupChanged(OnNode onGroupChanged)
+    {
+        mOnGroupChanged = std::move(onGroupChanged);
+    }
+
+    void NodeEditor::SetOnGroupRemoved(OnNode onGroupRemoved)
+    {
+        mOnGroupRemoved = std::move(onGroupRemoved);
+    }
+
+    void NodeEditor::SetOnGroupMenu(OnNodeMenu onGroupMenu)
+    {
+        mOnGroupMenu = std::move(onGroupMenu);
+    }
+
     void NodeEditor::SetOnSelectionChange(std::function<void()> onSelectionChange)
     {
         mOnSelectionChange = std::move(onSelectionChange);
@@ -477,6 +596,7 @@ namespace kxui
 
     Vec2 NodeEditor::MeasureContent(const LayoutContext& layout, float maxWidth)
     {
+        mLineHeight = layout.MeasureText("", layout.GetTheme().fontSize).y;
         for (const auto& frame : mFrames)
             frame->Measure(layout, std::numeric_limits<float>::max());
         return {std::min(maxWidth, details::kEditorWidth), mHeight};
@@ -502,6 +622,20 @@ namespace kxui
         return {position.x, position.y, bounds.width / mZoom, bounds.height / mZoom};
     }
 
+    std::optional<Rect> NodeEditor::GetContentArea() const
+    {
+        std::optional<Rect> area;
+        const auto          include{[&area](const Rect& rect) { area = area ? details::merge(*area, rect) : rect; }};
+        for (const auto& frame : mFrames)
+            include(frame->GetBounds());
+        for (const auto& group : mGroups)
+            include(group.area);
+        for (const auto& link : mLinks)
+            for (const auto& point : link.points)
+                include({point.x, point.y, 0.f, 0.f});
+        return area;
+    }
+
     void NodeEditor::PaintContent(Painter& painter) const
     {
         const auto& theme{painter.GetTheme()};
@@ -517,6 +651,7 @@ namespace kxui
         PaintGrid(painter);
 
         painter.PushLayer(transform.offset, 1.f, transform.scale);
+        PaintGroups(painter);
         PaintLinks(painter);
         for (const auto& frame : mFrames)
             if (details::overlaps(frame->GetBounds().Inset(Edges::all(-overhang)), visible))
@@ -590,6 +725,40 @@ namespace kxui
         {
             painter.FillRect({bounds.x, y, bounds.width, style.gridLineWidth}, color);
         });
+    }
+
+    void NodeEditor::PaintGroups(Painter& painter) const
+    {
+        const auto& theme{painter.GetTheme()};
+        const auto& style{theme.modules.Get<NodeStyle>()};
+        const auto  layout{GetLayoutContext()};
+        const Rect  visible{GetVisibleArea()};
+        for (const auto& group : mGroups)
+        {
+            if (!details::overlaps(group.area, visible))
+                continue;
+
+            const bool  selected{mSelection.groups.contains(group.id)};
+            const Color color{group.color.value_or(style.group.value_or(theme.button))};
+            const Rect  title{GetGroupTitle(group)};
+            const float width{std::max(0.f, title.width - 2.f * style.padding)};
+            auto        fill{color};
+            fill.a = static_cast<uint8_t>(color.a / 4);
+            painter.FillRect(group.area, fill, style.radius);
+            fill.a = static_cast<uint8_t>(color.a / 2);
+            painter.FillRect(title, fill, {style.radius, style.radius, 0.f, 0.f});
+            painter.StrokeRect(group.area, selected ? style.selectedBorderWidth : style.borderWidth,
+                               selected ? style.selectedBorder.value_or(theme.accent) : color, style.radius);
+            painter.DrawString({title.x + style.padding, title.y + style.titlePadding},
+                               layout.ElideText(group.title, theme.fontSize, width), theme.fontSize, theme.text);
+            if (group.text.empty())
+                continue;
+
+            const Rect body{group.area.Inset({style.padding, title.height + style.sectionGap, style.padding, style.sectionGap})};
+            painter.PushClip(body);
+            painter.DrawString(body.Position(), layout.WrapText(group.text, theme.fontSize, width), theme.fontSize, theme.text);
+            painter.PopClip();
+        }
     }
 
     void NodeEditor::PaintLinks(Painter& painter) const
@@ -685,6 +854,36 @@ namespace kxui
         return found != mLinks.end() ? &*found : nullptr;
     }
 
+    std::optional<NodeEditor::GroupEdges> NodeEditor::FindGroupEdgesAt(Vec2 position) const
+    {
+        const float reach{details::kGroupEdgeReach / std::min(1.f, mZoom)};
+        for (const auto& group : mGroups | std::views::reverse)
+        {
+            const auto& area{group.area};
+            if (!area.Inset(Edges::all(-reach)).Contains(position) || area.Inset(Edges::all(reach)).Contains(position))
+                continue;
+            return GroupEdges{
+                .group = group.id, .left = position.x < area.x + reach, .top = position.y < area.y + reach,
+                .right = position.x >= area.x + area.width - reach, .bottom = position.y >= area.y + area.height - reach
+            };
+        }
+        return std::nullopt;
+    }
+
+    const GraphGroup* NodeEditor::FindGroupAt(Vec2 position) const
+    {
+        for (const auto& group : mGroups | std::views::reverse)
+            if (GetGroupTitle(group).Contains(position))
+                return &group;
+        return nullptr;
+    }
+
+    Rect NodeEditor::GetGroupTitle(const GraphGroup& group) const
+    {
+        const float height{mLineHeight + 2.f * GetTheme().modules.Get<NodeStyle>().titlePadding};
+        return {group.area.x, group.area.y, group.area.width, std::min(height, group.area.height)};
+    }
+
     const GraphPin* NodeEditor::FindPin(uint64_t id) const
     {
         const auto found{mPins.find(id)};
@@ -749,6 +948,7 @@ namespace kxui
             mHoveredPin.reset();
             mHoveredLink.reset();
             mHoveredPoint.reset();
+            mHoveredEdges.reset();
         }
     }
 
@@ -760,7 +960,7 @@ namespace kxui
         mPointer = canvas;
         mGestureStart = canvas;
         mGestureMoved = false;
-        mPressedNode.reset();
+        mPressedSelection.reset();
         mStartSelection = mSelection;
 
         if (const auto pin{FindPinAt(canvas)})
@@ -780,7 +980,7 @@ namespace kxui
             {
                 // Keeps the others selected, because they may be about to move together.
                 selection = mSelection;
-                mPressedNode = id;
+                mPressedSelection = {.nodes = {id}};
             }
             else
                 selection.nodes.insert(id);
@@ -808,6 +1008,28 @@ namespace kxui
                 details::toggle_id(selection.links, *link);
             else
                 selection.links.insert(*link);
+            Select(std::move(selection));
+        }
+        else if (const auto edges{FindGroupEdgesAt(canvas)})
+        {
+            selection.groups.insert(edges->group);
+            StartResizing(*edges);
+            Select(std::move(selection));
+        }
+        else if (const auto* group{FindGroupAt(canvas)})
+        {
+            const auto id{group->id};
+            if (extend)
+                details::toggle_id(selection.groups, id);
+            else if (mSelection.groups.contains(id))
+            {
+                selection = mSelection;
+                mPressedSelection = {.groups = {id}};
+            }
+            else
+                selection.groups.insert(id);
+            if (selection.groups.contains(id))
+                StartMoving(canvas);
             Select(std::move(selection));
         }
         else
@@ -921,12 +1143,20 @@ namespace kxui
                         point = details::round_position(point + moved);
                     SetLinkPoints(id, std::move(points));
                 }
+                for (const auto& [id, area] : mStartAreas)
+                {
+                    const Vec2 target{details::round_position(area.Position() + moved)};
+                    SetGroupArea(id, {target.x, target.y, area.width, area.height});
+                }
                 break;
             case Gesture::MovePoint:
                 MovePoint(details::round_position(mMovedPointStart + moved));
                 break;
             case Gesture::DragLink:
                 mHoveredPin = FindPinAt(mPointer);
+                break;
+            case Gesture::ResizeGroup:
+                ResizeGroup(moved);
                 break;
             case Gesture::SelectArea:
                 UpdateArea();
@@ -941,8 +1171,23 @@ namespace kxui
     {
         mStartPositions.clear();
         mStartPoints.clear();
-        for (const auto id : mSelection.nodes)
+        mStartAreas.clear();
+        auto nodes{mSelection.nodes};
+        auto groups{mSelection.groups};
+        for (const auto id : mSelection.groups)
+        {
+            const auto& area{FindGroup(id)->area};
+            for (const auto& child : mFrames)
+                if (const auto& bounds{child->GetBounds()}; area.Contains(bounds.Position() + bounds.Size() * 0.5f))
+                    nodes.insert(details::to_node_frame(child).GetNode().id);
+            for (const auto& group : mGroups)
+                if (area.Contains(group.area))
+                    groups.insert(group.id);
+        }
+        for (const auto id : nodes)
             mStartPositions.emplace_back(id, FindNode(id)->position);
+        for (const auto id : groups)
+            mStartAreas.emplace_back(id, FindGroup(id)->area);
 
         const auto moves{[this](uint64_t pin)
         {
@@ -953,6 +1198,46 @@ namespace kxui
                 mStartPoints.emplace_back(link.id, link.points);
     }
 
+    void NodeEditor::StartResizing(const GroupEdges& edges)
+    {
+        mGesture = Gesture::ResizeGroup;
+        mResizedEdges = edges;
+        mStartAreas = {{edges.group, FindGroup(edges.group)->area}};
+    }
+
+    void NodeEditor::ResizeGroup(Vec2 moved)
+    {
+        if (mStartAreas.empty())
+            return;
+
+        const auto [id, start]{mStartAreas.front()};
+        const auto resize{[](float& position, float& length, float distance, bool first, bool last)
+        {
+            // A group that is already smaller can still be made larger.
+            const float shrink{std::max(0.f, length - details::kMinGroupSize)};
+            const float change{std::round(first ? std::min(distance, shrink) : last ? std::max(distance, -shrink) : 0.f)};
+            position += first ? change : 0.f;
+            length += first ? -change : change;
+        }};
+        auto area{start};
+        resize(area.x, area.width, moved.x, mResizedEdges.left, mResizedEdges.right);
+        resize(area.y, area.height, moved.y, mResizedEdges.top, mResizedEdges.bottom);
+        SetGroupArea(id, area);
+    }
+
+    void NodeEditor::ReportGroups()
+    {
+        for (const auto& [id, area] : std::exchange(mStartAreas, {}))
+            if (const auto* group{FindGroup(id)}; group && group->area != area)
+                details::call_handler(mOnGroupChanged, id);
+    }
+
+    void NodeEditor::RestoreGroups()
+    {
+        for (const auto& [id, area] : std::exchange(mStartAreas, {}))
+            SetGroupArea(id, area);
+    }
+
     void NodeEditor::UpdateArea()
     {
         const auto modifiers{GetContext()->GetPressModifiers()};
@@ -961,6 +1246,10 @@ namespace kxui
         for (const auto& child : mFrames)
             if (details::overlaps(child->GetBounds(), area))
                 selection.nodes.insert(details::to_node_frame(child).GetNode().id);
+        // Only as a whole, because an area inside of a group is meant for its nodes.
+        for (const auto& group : mGroups)
+            if (area.Contains(group.area))
+                selection.groups.insert(group.id);
         SetSelection(std::move(selection));
     }
 
@@ -977,12 +1266,16 @@ namespace kxui
                     for (const auto& [id, start] : std::exchange(mStartPositions, {}))
                         details::call_handler(mOnNodeMoved, id);
                     ReportPoints();
+                    ReportGroups();
                 }
-                else if (mPressedNode)
-                    Select({.nodes = {*mPressedNode}});
+                else if (mPressedSelection)
+                    Select(*mPressedSelection);
                 break;
             case Gesture::MovePoint:
                 ReportPoints();
+                break;
+            case Gesture::ResizeGroup:
+                ReportGroups();
                 break;
             case Gesture::DragLink:
                 FinishLink(GetContext()->GetMousePosition().value_or(Vec2{}));
@@ -1047,6 +1340,10 @@ namespace kxui
                 for (const auto& [id, start] : std::exchange(mStartPositions, {}))
                     SetNodePosition(id, start);
                 RestorePoints();
+                RestoreGroups();
+                break;
+            case Gesture::ResizeGroup:
+                RestoreGroups();
                 break;
             case Gesture::MovePoint:
                 RestorePoints();
@@ -1099,7 +1396,17 @@ namespace kxui
 
     void NodeEditor::OpenMenu(Vec2 windowPosition)
     {
-        const auto* frame{FindFrameAt(ToCanvas(windowPosition))};
+        const Vec2  canvas{ToCanvas(windowPosition)};
+        const auto* frame{FindFrameAt(canvas)};
+        const auto* group{frame ? nullptr : FindGroupAt(canvas)};
+        if (group)
+        {
+            const auto id{group->id};
+            if (!mSelection.groups.contains(id))
+                Select({.groups = {id}});
+            details::call_handler(mOnGroupMenu, id, windowPosition);
+            return;
+        }
         if (!frame)
         {
             details::call_handler(mOnCanvasMenu, windowPosition);
@@ -1120,12 +1427,14 @@ namespace kxui
         const bool covered{pin || FindFrameAt(canvas)};
         const auto point{covered ? std::nullopt : FindPointAt(canvas)};
         const auto link{covered ? std::nullopt : point ? std::optional{point->link} : FindLinkAt(canvas)};
-        if (pin == mHoveredPin && link == mHoveredLink && point == mHoveredPoint)
+        const auto edges{covered || link ? std::nullopt : FindGroupEdgesAt(canvas)};
+        if (pin == mHoveredPin && link == mHoveredLink && point == mHoveredPoint && edges == mHoveredEdges)
             return;
 
         mHoveredPin = pin;
         mHoveredLink = link;
         mHoveredPoint = point;
+        mHoveredEdges = edges;
         InvalidatePaint();
     }
 

@@ -52,6 +52,7 @@ namespace kxui
         std::optional<Color> selectedBorder; // Theme::accent
         std::optional<Color> title;          // Theme::button, for nodes without GraphNode::color
         std::optional<Color> pin;            // Theme::accent, for pins without GraphPin::color and their links
+        std::optional<Color> group;          // Theme::button, for groups without GraphGroup::color. The inside is translucent.
         std::optional<Color> selectedLink;   // Theme::text, around the link
         std::optional<Color> selectionArea;  // Theme::accent. The inside is almost transparent.
     };

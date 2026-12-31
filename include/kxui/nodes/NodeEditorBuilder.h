@@ -36,6 +36,13 @@ namespace kxui
         }
 
         template<typename Self>
+        Self&& Group(this Self&& self, GraphGroup group)
+        {
+            self.mWidget->AddGroup(std::move(group));
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
         Self&& Height(this Self&& self, float height)
         {
             self.mWidget->SetHeight(height);
@@ -89,6 +96,27 @@ namespace kxui
         Self&& OnNodeMoved(this Self&& self, NodeEditor::OnNode onNodeMoved)
         {
             self.mWidget->SetOnNodeMoved(std::move(onNodeMoved));
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& OnGroupChanged(this Self&& self, NodeEditor::OnNode onGroupChanged)
+        {
+            self.mWidget->SetOnGroupChanged(std::move(onGroupChanged));
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& OnGroupRemoved(this Self&& self, NodeEditor::OnNode onGroupRemoved)
+        {
+            self.mWidget->SetOnGroupRemoved(std::move(onGroupRemoved));
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& OnGroupMenu(this Self&& self, NodeEditor::OnNodeMenu onGroupMenu)
+        {
+            self.mWidget->SetOnGroupMenu(std::move(onGroupMenu));
             return std::forward<Self>(self);
         }
 

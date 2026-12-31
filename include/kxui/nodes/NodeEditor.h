@@ -29,6 +29,9 @@ namespace kxui
     // A double click on a link adds a point that leads the link around other nodes. Points are dragged like nodes, and a
     // double click removes them. They also move together with the nodes at both ends of their link.
     //
+    // Groups are dragged by their title and resized at their edges. A node belongs to a group while its center is inside, so
+    // there is nothing to keep up to date. Deleting a group leaves its nodes alone.
+    //
     // The functions that change the graph do not call the handlers, which only report what the user did.
     class NodeEditor : public Control
     {
@@ -70,6 +73,19 @@ namespace kxui
         // Refuses links in addition to the rules in GraphPin, for example to prevent cycles.
         void SetLinkRule(std::function<bool(const GraphPin& output, const GraphPin& input)> rule);
 
+        // Returns the id of the group, or nothing when it is already in use. Picks a free id when it is zero.
+        std::optional<uint64_t>     AddGroup(GraphGroup group);
+        // Adds the group around the selected nodes and groups, whatever its area is. Returns nothing without any of them.
+        // They need to have been laid out before.
+        std::optional<uint64_t>     GroupSelection(GraphGroup group);
+        // Replaces the group with the same id.
+        void                        SetGroup(GraphGroup group);
+        void                        RemoveGroup(uint64_t id);
+        // Null when there is no such group. Valid until the groups change.
+        const GraphGroup*           FindGroup(uint64_t id) const;
+        // From the largest to the smallest.
+        std::span<const GraphGroup> GetGroups() const;
+
         // Removes everything.
         void Clear();
 
@@ -83,7 +99,7 @@ namespace kxui
         void  SetZoom(float zoom);
         // Moves this point of the canvas to the center of the view.
         void  CenterOn(Vec2 position);
-        // Shows all nodes, at their normal size or smaller. Happens after the next layout.
+        // Shows all nodes and groups, at their normal size or smaller. Happens after the next layout.
         void  FrameNodes();
         // From a position in the window to the coordinates of GraphNode::position.
         Vec2  ToCanvas(Vec2 windowPosition) const;
@@ -99,6 +115,10 @@ namespace kxui
         void SetOnNodeRemoved(OnNode onNodeRemoved);
         // Called once for every moved node when the button is released.
         void SetOnNodeMoved(OnNode onNodeMoved);
+        // Called once for every group that the user moved or resized when the button is released.
+        void SetOnGroupChanged(OnNode onGroupChanged);
+        void SetOnGroupRemoved(OnNode onGroupRemoved);
+        void SetOnGroupMenu(OnNodeMenu onGroupMenu);
         void SetOnSelectionChange(std::function<void()> onSelectionChange);
         void SetOnNodeMenu(OnNodeMenu onNodeMenu);
         void SetOnCanvasMenu(OnCanvasMenu onCanvasMenu);
@@ -129,6 +149,7 @@ namespace kxui
             MoveNodes,
             DragLink,
             MovePoint,
+            ResizeGroup,
             SelectArea
         };
 
@@ -140,6 +161,18 @@ namespace kxui
             bool operator==(const LinkPoint&) const = default;
         };
 
+        // The edges of a group that are dragged together.
+        struct GroupEdges
+        {
+            uint64_t group{};
+            bool     left{};
+            bool     top{};
+            bool     right{};
+            bool     bottom{};
+
+            bool operator==(const GroupEdges&) const = default;
+        };
+
         details::NodeFrame* FindFrame(uint64_t id) const;
         // The topmost node at a position on the canvas.
         details::NodeFrame* FindFrameAt(Vec2 position) const;
@@ -147,6 +180,12 @@ namespace kxui
         std::optional<uint64_t> FindLinkAt(Vec2 position) const;
         std::optional<LinkPoint> FindPointAt(Vec2 position) const;
         const GraphLink*  FindLink(uint64_t id) const;
+        std::optional<GroupEdges> FindGroupEdgesAt(Vec2 position) const;
+        // The group whose title is at a position on the canvas.
+        const GraphGroup* FindGroupAt(Vec2 position) const;
+        Rect              GetGroupTitle(const GraphGroup& group) const;
+        void              SetGroupArea(uint64_t id, const Rect& area);
+        void              SortGroups();
         const GraphPin*   FindPin(uint64_t id) const;
         bool              IsOutput(uint64_t pin) const;
         Vec2              GetPinPosition(uint64_t pin) const;
@@ -171,6 +210,11 @@ namespace kxui
         void AddPoint(uint64_t link, Vec2 position);
         void RemovePoint(const LinkPoint& point);
         void MovePoint(Vec2 position);
+        void StartResizing(const GroupEdges& edges);
+        void ResizeGroup(Vec2 moved);
+        // Calls the handler for all groups whose area is not the one in mStartAreas any more.
+        void ReportGroups();
+        void RestoreGroups();
         void UpdateArea();
         void FinishLink(Vec2 windowPosition);
         // Calls the handler for all links whose points are not the ones in mStartPoints any more.
@@ -182,7 +226,10 @@ namespace kxui
         void ZoomAt(Vec2 position, float zoom);
         void ShowAllNodes();
         Rect GetVisibleArea() const;
+        // Around all nodes, groups and points of links.
+        std::optional<Rect> GetContentArea() const;
         void PaintGrid(Painter& painter) const;
+        void PaintGroups(Painter& painter) const;
         void PaintLinks(Painter& painter) const;
 
         // The nodes from back to front, all of them a details::NodeFrame.
@@ -190,12 +237,15 @@ namespace kxui
         std::map<uint64_t, details::NodeFrame*>  mPins;
         // From oldest to newest.
         std::vector<GraphLink>                   mLinks;
+        std::vector<GraphGroup>                  mGroups;
         GraphSelection                           mSelection;
 
         // Position of the canvas origin relative to the bounds.
         Vec2  mPan;
         float mZoom;
         float mHeight;
+        // Of the last layout.
+        float mLineHeight;
         bool  mFramePending;
 
         Gesture                                mGesture;
@@ -203,20 +253,23 @@ namespace kxui
         Vec2                                   mGestureStart;
         Vec2                                   mPointer;
         bool                                   mGestureMoved;
-        // Selects the pressed node alone if the pointer does not move.
-        std::optional<uint64_t>                mPressedNode;
+        // Selects what was pressed alone if the pointer does not move.
+        std::optional<GraphSelection>          mPressedSelection;
         std::vector<std::pair<uint64_t, Vec2>> mStartPositions;
         std::vector<std::pair<uint64_t, std::vector<Vec2>>> mStartPoints;
+        std::vector<std::pair<uint64_t, Rect>> mStartAreas;
         GraphSelection                         mStartSelection;
         uint64_t                               mLinkPin;
         // The existing link that is being dragged away from its input.
         std::optional<uint64_t>                mTakenLink;
         LinkPoint                              mMovedPoint;
         Vec2                                   mMovedPointStart;
+        GroupEdges                             mResizedEdges;
 
-        std::optional<uint64_t>  mHoveredPin;
-        std::optional<uint64_t>  mHoveredLink;
-        std::optional<LinkPoint> mHoveredPoint;
+        std::optional<uint64_t>   mHoveredPin;
+        std::optional<uint64_t>   mHoveredLink;
+        std::optional<LinkPoint>  mHoveredPoint;
+        std::optional<GroupEdges> mHoveredEdges;
 
         std::function<bool(const GraphPin&, const GraphPin&)> mLinkRule;
         OnLink                mOnLink;
@@ -224,6 +277,9 @@ namespace kxui
         OnLink                mOnLinkChanged;
         OnNode                mOnNodeRemoved;
         OnNode                mOnNodeMoved;
+        OnNode                mOnGroupChanged;
+        OnNode                mOnGroupRemoved;
+        OnNodeMenu            mOnGroupMenu;
         std::function<void()> mOnSelectionChange;
         OnNodeMenu            mOnNodeMenu;
         OnCanvasMenu          mOnCanvasMenu;

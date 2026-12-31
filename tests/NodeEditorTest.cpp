@@ -293,6 +293,79 @@ TEST_F(NodeEditorTest, LinksPassThroughPoints)
     EXPECT_EQ(getPoints().size(), 2);
 }
 
+TEST_F(NodeEditorTest, GroupsMoveWhatIsInside)
+{
+    std::vector<uint64_t> changed;
+    mEditor->SetOnGroupChanged([&changed](uint64_t id) { changed.push_back(id); });
+    const auto outer{mEditor->AddGroup({.title = "Outer", .area = {20.f, 0.f, 500.f, 200.f}})};
+    const auto inner{mEditor->AddGroup({.id = 7, .title = "Inner", .area = {40.f, 130.f, 100.f, 60.f}})};
+    ASSERT_TRUE(outer);
+    EXPECT_EQ(inner, 7);
+    EXPECT_FALSE(mEditor->AddGroup({.id = 7}));
+    EXPECT_EQ(mEditor->GetGroups().back().id, 7);
+    mContext->Update();
+
+    const auto link{mEditor->AddLink({.from = 12, .to = 21, .points = {{250.f, 150.f}}})};
+    ASSERT_TRUE(link);
+    Drag({200.f, 15.f}, {210.f, 35.f});
+    EXPECT_EQ(mEditor->GetSelection(), (kxui::GraphSelection{.groups = {*outer}}));
+    EXPECT_EQ(mEditor->FindGroup(*outer)->area, (kxui::Rect{30.f, 20.f, 500.f, 200.f}));
+    EXPECT_EQ(mEditor->FindGroup(7)->area, (kxui::Rect{50.f, 150.f, 100.f, 60.f}));
+    EXPECT_EQ(mEditor->FindNode(1)->position, (kxui::Vec2{60.f, 70.f}));
+    EXPECT_EQ(mEditor->FindNode(3)->position, (kxui::Vec2{300.f, 300.f}));
+    EXPECT_EQ(mEditor->GetLinks()[0].points[0], (kxui::Vec2{260.f, 170.f}));
+    EXPECT_EQ(mMoved, (std::vector<uint64_t>{1, 2}));
+    EXPECT_EQ(changed, (std::vector<uint64_t>{*outer, 7}));
+
+    // An area inside of the group only selects nodes.
+    Drag({40.f, 60.f}, {200.f, 140.f});
+    EXPECT_EQ(mEditor->GetSelection(), (kxui::GraphSelection{.nodes = {1}}));
+
+    // Deleting the group keeps the nodes.
+    mEditor->SetSelection({.groups = {*outer}});
+    Press(kxui::Key::Delete);
+    EXPECT_EQ(mEditor->GetGroups().size(), 1);
+    EXPECT_EQ(mEditor->GetNodes().size(), 3);
+}
+
+TEST_F(NodeEditorTest, ResizesGroupsAndSurroundsTheSelection)
+{
+    std::vector<uint64_t> changed;
+    mEditor->SetOnGroupChanged([&changed](uint64_t id) { changed.push_back(id); });
+    EXPECT_FALSE(mEditor->GroupSelection({}));
+    mEditor->SetSelection({.nodes = {1, 2}});
+    const auto id{mEditor->GroupSelection({.title = "Both"})};
+    ASSERT_TRUE(id);
+    const auto area{mEditor->FindGroup(*id)->area};
+    for (const uint64_t node : {1, 2})
+        EXPECT_TRUE(area.Contains(mEditor->GetChildren()[GetIndex(node)]->GetBounds()));
+    mContext->Update();
+
+    const kxui::Vec2 corner{area.Position() + area.Size()};
+    Drag(corner, corner + kxui::Vec2{30.f, 40.f});
+    EXPECT_EQ(mEditor->FindGroup(*id)->area, (kxui::Rect{area.x, area.y, area.width + 30.f, area.height + 40.f}));
+    EXPECT_EQ(changed, (std::vector<uint64_t>{*id}));
+
+    // The opposite edge stays when the group cannot get smaller.
+    const kxui::Vec2 left{area.x, area.y + 100.f};
+    Drag(left, left + kxui::Vec2{700.f, 0.f});
+    const auto smallest{mEditor->FindGroup(*id)->area};
+    EXPECT_FLOAT_EQ(smallest.x + smallest.width, area.x + area.width + 30.f);
+    EXPECT_FLOAT_EQ(smallest.width, 60.f);
+
+    const kxui::Vec2 bottom{smallest.x + 30.f, smallest.y + smallest.height};
+    mContext->PushEvent(kxui::MouseMoved{bottom});
+    mContext->PushEvent(kxui::MousePressed{});
+    mContext->PushEvent(kxui::MouseMoved{bottom + kxui::Vec2{0.f, 50.f}});
+    mContext->Update();
+    EXPECT_NE(mEditor->FindGroup(*id)->area, smallest);
+    Press(kxui::Key::Escape);
+    EXPECT_EQ(mEditor->FindGroup(*id)->area, smallest);
+    mContext->PushEvent(kxui::MouseReleased{});
+    mContext->Update();
+    EXPECT_EQ(changed.size(), 2);
+}
+
 TEST_F(NodeEditorTest, ZoomsAtThePointerAndPans)
 {
     const kxui::Vec2 pointer{200.f, 100.f};
