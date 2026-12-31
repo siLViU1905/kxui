@@ -91,6 +91,14 @@ namespace demo
             .XAxis({.title = "Duration (ms)"})
             .YAxis({.title = "Requests"})
         };
+        auto logarithmic{
+            kxui::chart()
+            .Height(260.f)
+            .Line("Copy", {{1., 90.}, {10., 100.}, {100., 180.}, {1000., 950.}, {10000., 9800.}, {100000., 104000.}})
+            .Line("Move", {{1., 40.}, {10., 41.}, {100., 43.}, {1000., 60.}, {10000., 240.}, {100000., 2100.}})
+            .XAxis({.title = "Elements", .logarithmic = true})
+            .YAxis({.title = "Time (ns), both axes are logarithmic", .logarithmic = true})
+        };
 
         return kxui::column()
             .Spacing(12.f)
@@ -101,6 +109,7 @@ namespace demo
             .Child(std::move(bars))
             .Child(std::move(scatter))
             .Child(std::move(histogram))
+            .Child(std::move(logarithmic))
             .Child(kxui::label("The wheel zooms, also over the labels of a single axis. Drag to move, hold Shift and drag to zoom to "
                                "an area, and double-click to show everything. Click a name to hide its data.")
                 .FontSize(14.f).TextColor({128, 136, 156}))

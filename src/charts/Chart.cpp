@@ -89,9 +89,10 @@ namespace kxui
         };
 
         // Static, because the other libraries have helpers with the same names.
-        static bool is_valid(const std::optional<ChartRange>& range)
+        static bool is_valid(const std::optional<ChartRange>& range, bool logarithmic = false)
         {
-            return range && is_usable(range->min) && is_usable(range->max) && range->min < range->max;
+            return range && is_usable(range->min) && is_usable(range->max) && range->min < range->max &&
+                   (!logarithmic || range->min > 0.);
         }
 
         static void sort_points(std::vector<ChartPoint>& points)
@@ -122,8 +123,8 @@ namespace kxui
         static std::vector<std::vector<ScreenPoint>> get_runs(const ChartSeries& series, const AxisScale& x, const AxisScale& y)
         {
             const auto& points{series.points};
-            auto        first{std::ranges::lower_bound(points, x.range.min, {}, &ChartPoint::x)};
-            auto        end{std::ranges::upper_bound(points, x.range.max, {}, &ChartPoint::x)};
+            auto        first{std::ranges::lower_bound(points, x.GetRange().min, {}, &ChartPoint::x)};
+            auto        end{std::ranges::upper_bound(points, x.GetRange().max, {}, &ChartPoint::x)};
             if (first != points.begin())
                 --first;
             if (end != points.end())
@@ -133,7 +134,7 @@ namespace kxui
             bool                                  connected{};
             for (auto point{first}; point != end; ++point)
             {
-                if (!is_usable(point->y))
+                if (!x.CanShow(point->x) || !y.CanShow(point->y))
                 {
                     connected = false;
                     continue;
@@ -153,6 +154,13 @@ namespace kxui
         static Vec2 to_vec2(ScreenPoint point)
         {
             return {static_cast<float>(point.x), static_cast<float>(point.y)};
+        }
+
+        // The visible values and those at a distance from them, in the units of the axis.
+        static ChartRange widen(const AxisScale& scale, double distance)
+        {
+            const auto& range{scale.GetAxisRange()};
+            return from_axis({range.min - distance, range.max + distance}, scale.IsLogarithmic());
         }
 
         // The index of the bin around x, if it has a height.
@@ -229,12 +237,12 @@ namespace kxui
             if (const double index{std::round(value)};
                 index == value && index >= 0. && index < static_cast<double>(axis.categories.size()))
                 return axis.categories[static_cast<size_t>(index)];
-            return axis.format ? axis.format(value) : format_value(value, scale.GetPixelSize());
+            return axis.format ? axis.format(value) : format_value(value, scale.GetPixelSizeAt(value));
         }
 
         static std::string describe_y(const ChartAxis& axis, const AxisScale& scale, double value)
         {
-            return axis.format ? axis.format(value) : format_value(value, scale.GetPixelSize());
+            return axis.format ? axis.format(value) : format_value(value, scale.GetPixelSizeAt(value));
         }
     }
 
@@ -312,13 +320,13 @@ namespace kxui
     void Chart::SetXAxis(ChartAxis axis)
     {
         mXAxis = std::move(axis);
-        InvalidatePaint();
+        InvalidateData();
     }
 
     void Chart::SetYAxis(ChartAxis axis)
     {
         mYAxis = std::move(axis);
-        InvalidatePaint();
+        InvalidateData();
     }
 
     const ChartView& Chart::GetView() const
@@ -341,13 +349,13 @@ namespace kxui
     ChartRange Chart::GetVisibleX() const
     {
         const auto limits{GetLimitsX()};
-        return mView.x ? details::clamp_range(*mView.x, limits) : limits;
+        return mView.x ? details::clamp_range(*mView.x, limits, IsLogX()) : limits;
     }
 
     ChartRange Chart::GetVisibleY() const
     {
         const auto limits{GetLimitsY()};
-        return mView.y ? details::clamp_range(*mView.y, limits) : limits;
+        return mView.y ? details::clamp_range(*mView.y, limits, IsLogY()) : limits;
     }
 
     void Chart::SetZoom(ChartZoom zoom)
@@ -398,6 +406,16 @@ namespace kxui
         return mZoom == ChartZoom::Both || mZoom == axis;
     }
 
+    bool Chart::IsLogX() const
+    {
+        return mXAxis.logarithmic && mXAxis.categories.empty();
+    }
+
+    bool Chart::IsLogY() const
+    {
+        return mYAxis.logarithmic;
+    }
+
     const Chart::Extent& Chart::GetExtent() const
     {
         if (mExtent)
@@ -405,6 +423,9 @@ namespace kxui
 
         constexpr double kInfinity{std::numeric_limits<double>::infinity()};
 
+        // In the units of the axes, which leaves the same space on a logarithmic one.
+        const bool          logX{IsLogX()};
+        const bool          logY{IsLogY()};
         ChartRange          x{kInfinity, -kInfinity};
         ChartRange          y{kInfinity, -kInfinity};
         std::vector<double> positions;
@@ -414,21 +435,24 @@ namespace kxui
         {
             if (!series.visible || series.points.empty())
                 continue;
-            x.min = std::min(x.min, series.points.front().x);
-            x.max = std::max(x.max, series.points.back().x);
+            for (const auto& point : series.points)
+                if (const double position{details::to_axis(point.x, logX)}; std::isfinite(position))
+                {
+                    x.min = std::min(x.min, position);
+                    x.max = std::max(x.max, position);
+                    if (series.kind == ChartKind::Bars)
+                        positions.push_back(position);
+                }
             // The last point of a histogram has no height.
             const std::span heights{series.points};
             for (const auto& point : heights.first(heights.size() - (series.kind == ChartKind::Histogram ? 1 : 0)))
-                if (details::is_usable(point.y))
+                if (const double position{details::to_axis(point.y, logY)}; details::is_usable(position))
                 {
-                    y.min = std::min(y.min, point.y);
-                    y.max = std::max(y.max, point.y);
+                    y.min = std::min(y.min, position);
+                    y.max = std::max(y.max, position);
                 }
             fromZero |= series.kind != ChartKind::Line && series.kind != ChartKind::Scatter;
             hasScatter |= series.kind == ChartKind::Scatter;
-            if (series.kind == ChartKind::Bars)
-                for (const auto& point : series.points)
-                    positions.push_back(point.x);
         }
 
         Extent extent;
@@ -445,7 +469,7 @@ namespace kxui
             x.min = std::min(x.min, positions.front() - distance / 2.);
             x.max = std::max(x.max, positions.back() + distance / 2.);
         }
-        if (fromZero)
+        if (fromZero && !logY)
         {
             y.min = std::min(y.min, 0.);
             y.max = std::max(y.max, 0.);
@@ -461,21 +485,26 @@ namespace kxui
         }
         const double margin{extent.y.Length() * details::kMargin};
         // What starts at zero stands on the edge.
-        if (!fromZero || extent.y.min < 0.)
+        if (!fromZero || logY || extent.y.min < 0.)
             extent.y.min -= margin;
-        if (!fromZero || extent.y.max > 0.)
+        if (!fromZero || logY || extent.y.max > 0.)
             extent.y.max += margin;
+        // There is no zero to start at, but the smallest value should be visible as well.
+        if (fromZero && logY)
+            extent.y.min -= std::log10(2.);
+        extent.x = details::from_axis(extent.x, logX);
+        extent.y = details::from_axis(extent.y, logY);
         return mExtent.emplace(extent);
     }
 
     ChartRange Chart::GetLimitsX() const
     {
-        return details::is_valid(mXAxis.range) ? *mXAxis.range : GetExtent().x;
+        return details::is_valid(mXAxis.range, IsLogX()) ? *mXAxis.range : GetExtent().x;
     }
 
     ChartRange Chart::GetLimitsY() const
     {
-        return details::is_valid(mYAxis.range) ? *mYAxis.range : GetExtent().y;
+        return details::is_valid(mYAxis.range, IsLogY()) ? *mYAxis.range : GetExtent().y;
     }
 
     details::ChartFrame Chart::CreateFrame() const
@@ -527,15 +556,24 @@ namespace kxui
             return frame;
         }
 
-        frame.y = {GetVisibleY(), bottom, top - bottom};
-        const double yStep{details::get_nice_step(frame.y.GetPixelSize() * frame.lineHeight * 2.5)};
+        frame.y = {GetVisibleY(), bottom, top - bottom, IsLogY()};
+        const double yDistance{frame.lineHeight * 2.5};
         float        labelWidth{};
-        for (const double value : details::get_ticks(frame.y.range, yStep))
+        const auto   addY{[&](double value, double step)
         {
-            auto        text{mYAxis.format ? mYAxis.format(value) : details::format_tick(value, yStep)};
+            auto        text{mYAxis.format ? mYAxis.format(value) : details::format_tick(value, step)};
             const float width{getWidth(text)};
             labelWidth = std::max(labelWidth, width);
             frame.yTicks.push_back({value, std::move(text), width});
+        }};
+        if (IsLogY())
+            for (const auto& [value, step] : details::get_log_ticks(frame.y, yDistance))
+                addY(value, step);
+        else
+        {
+            const double step{details::get_nice_step(frame.y.GetPixelSize() * yDistance)};
+            for (const double value : details::get_ticks(frame.y.GetRange(), step))
+                addY(value, step);
         }
         labelWidth = std::ceil(labelWidth / details::kLabelStep) * details::kLabelStep + style.labelGap;
         frame.plot.x += labelWidth;
@@ -546,8 +584,14 @@ namespace kxui
             return frame;
         }
 
-        frame.x = {GetVisibleX(), frame.plot.x, frame.plot.width};
+        frame.x = {GetVisibleX(), frame.plot.x, frame.plot.width, IsLogX()};
         frame.xTitle.x = frame.plot.x + (frame.plot.width - getWidth(mXAxis.title)) / 2.f;
+        if (IsLogX())
+        {
+            AddLogTicks(frame);
+            return frame;
+        }
+
         const auto& categories{mXAxis.categories};
         double      xStep{
             details::get_nice_step(frame.x.GetPixelSize() *
@@ -560,7 +604,7 @@ namespace kxui
         {
             float widest{};
             frame.xTicks.clear();
-            for (const double value : details::get_ticks(frame.x.range, xStep))
+            for (const double value : details::get_ticks(frame.x.GetRange(), xStep))
             {
                 if (!categories.empty() && (value < 0. || value >= static_cast<double>(categories.size())))
                     continue;
@@ -576,6 +620,30 @@ namespace kxui
             if (frame.xTicks.size() < 2 || widest + style.padding <= xStep / frame.x.GetPixelSize())
                 return frame;
             xStep = details::get_nice_step(xStep * 1.1);
+        }
+    }
+
+    void Chart::AddLogTicks(details::ChartFrame& frame) const
+    {
+        const auto  layout{GetLayoutContext()};
+        const float gap{layout.GetTheme().modules.Get<ChartStyle>().padding};
+        // Takes larger steps until the labels fit next to each other.
+        for (double distance{details::kMinTickDistance};; distance *= 1.5)
+        {
+            bool   fits{true};
+            double free{-std::numeric_limits<double>::infinity()};
+            frame.xTicks.clear();
+            for (const auto& [value, step] : details::get_log_ticks(frame.x, distance))
+            {
+                auto         text{mXAxis.format ? mXAxis.format(value) : details::format_tick(value, step)};
+                const float  width{layout.MeasureText(text, frame.fontSize).x};
+                const double left{frame.x.ToScreen(value) - width / 2.f};
+                fits &= left >= free;
+                free = left + width + gap;
+                frame.xTicks.push_back({value, std::move(text), width});
+            }
+            if (fits || distance > frame.plot.width)
+                return;
         }
     }
 
@@ -603,7 +671,7 @@ namespace kxui
             for (const auto& point : details::get_points_between(mSeries[i].points, from, to))
             {
                 const double length{std::hypot(frame.x.ToScreen(point.x) - mPointer->x, frame.y.ToScreen(point.y) - mPointer->y)};
-                if (!details::is_usable(point.y) || length > distance)
+                if (!frame.y.CanShow(point.y) || length > distance)
                     continue;
                 distance = length;
                 hover = details::ChartHover{.x = point.x, .points = {{i, point}}};
@@ -620,14 +688,15 @@ namespace kxui
             return hover;
 
         const double          pointer{frame.x.ToValue(mPointer->x)};
+        const auto            getDistance{[&](double x) { return std::abs(frame.x.ToScreen(x) - mPointer->x); }};
         std::optional<double> best;
         const auto            offer{[&](const ChartPoint& point)
         {
-            const bool visible{point.x >= frame.x.range.min && point.x <= frame.x.range.max};
-            if (visible && (!best || std::abs(point.x - pointer) < std::abs(*best - pointer)))
+            const bool visible{point.x >= frame.x.GetRange().min && point.x <= frame.x.GetRange().max};
+            if (visible && (!best || getDistance(point.x) < getDistance(*best)))
                 best = point.x;
         }};
-        const auto hasValue{[](const ChartPoint& point) { return details::is_usable(point.y); }};
+        const auto hasValue{[&frame](const ChartPoint& point) { return frame.x.CanShow(point.x) && frame.y.CanShow(point.y); }};
         for (const auto& series : mSeries)
         {
             if (!series.visible || series.kind == ChartKind::Scatter || series.kind == ChartKind::Histogram)
@@ -649,7 +718,7 @@ namespace kxui
                 continue;
             if (kind != ChartKind::Histogram)
             {
-                if (const auto* point{details::find_point(points, hover.x, frame.x.GetPixelSize() / 2.)})
+                if (const auto* point{details::find_point(points, hover.x, frame.x.GetPixelSizeAt(hover.x) / 2.)})
                     hover.points.push_back({i, *point});
             }
             else if (const auto bin{details::find_bin(points, hover.x)})
@@ -753,22 +822,17 @@ namespace kxui
             return;
 
         auto       view{mView};
-        const auto move{[](std::optional<ChartRange>& range, double distance)
+        const auto move{[](const details::AxisScale& scale, double pixels)
         {
-            // Without zoom there is nowhere to go.
-            if (range)
-                range = ChartRange{range->min + distance, range->max + distance};
+            const auto&  range{scale.GetAxisRange()};
+            const double distance{pixels * scale.GetPixelSize()};
+            return details::from_axis({range.min + distance, range.max + distance}, scale.IsLogarithmic());
         }};
+        // Without zoom there is nowhere to go.
         if (view.x && CanZoom(ChartZoom::X))
-        {
-            view.x = frame.x.range;
-            move(view.x, -delta.x * frame.x.GetPixelSize());
-        }
+            view.x = move(frame.x, -delta.x);
         if (view.y && CanZoom(ChartZoom::Y))
-        {
-            view.y = frame.y.range;
-            move(view.y, delta.y * frame.y.GetPixelSize());
-        }
+            view.y = move(frame.y, delta.y);
         ChangeView(view);
     }
 
@@ -832,9 +896,11 @@ namespace kxui
         {
             if (factor == 1.)
                 return;
-            const auto&  range{scale.range};
-            const double anchor{std::clamp(scale.ToValue(at), range.min, range.max)};
-            view = ChartRange{anchor - (anchor - range.min) / factor, anchor + (range.max - anchor) / factor};
+            const bool       logarithmic{scale.IsLogarithmic()};
+            const auto&      range{scale.GetAxisRange()};
+            const double     anchor{std::clamp(details::to_axis(scale.ToValue(at), logarithmic), range.min, range.max)};
+            const ChartRange zoomed{anchor - (anchor - range.min) / factor, anchor + (range.max - anchor) / factor};
+            view = details::from_axis(zoomed, logarithmic);
         }};
         auto view{mView};
         zoom(view.x, frame.x, position.x, factorX);
@@ -860,17 +926,17 @@ namespace kxui
 
     void Chart::ChangeView(ChartView view)
     {
-        const auto limit{[](std::optional<ChartRange>& range, const ChartRange& limits)
+        const auto limit{[](std::optional<ChartRange>& range, const ChartRange& limits, bool logarithmic)
         {
             if (!range)
                 return;
-            range = details::clamp_range(*range, limits);
+            range = details::clamp_range(*range, limits, logarithmic);
             // From here on it follows the data again.
             if (*range == limits)
                 range.reset();
         }};
-        limit(view.x, GetLimitsX());
-        limit(view.y, GetLimitsY());
+        limit(view.x, GetLimitsX(), IsLogX());
+        limit(view.y, GetLimitsY(), IsLogY());
         if (mView == view)
             return;
 
@@ -1047,9 +1113,10 @@ namespace kxui
             const double offset{static_cast<double>(slot++) * width - total / 2.};
             const double reach{group / 2.};
             details::ThinBars thin{painter, color};
-            for (const auto& point : details::get_points_between(series.points, frame.x.range.min - reach, frame.x.range.max + reach))
+            const auto   covered{details::widen(frame.x, reach)};
+            for (const auto& point : details::get_points_between(series.points, covered.min, covered.max))
             {
-                if (!details::is_usable(point.y))
+                if (!frame.y.CanShow(point.y))
                     continue;
                 const double value{std::clamp(frame.y.ToScreen(point.y), plotTop, plotBottom)};
                 double       left{frame.x.ToScreen(point.x) + offset + gap};
@@ -1070,7 +1137,7 @@ namespace kxui
                 };
                 if (width >= 1.)
                 {
-                    const bool hovered{hover && std::abs(point.x - hover->x) <= pixel / 2.};
+                    const bool hovered{hover && std::abs(point.x - hover->x) <= frame.x.GetPixelSizeAt(hover->x) / 2.};
                     painter.FillRect(bar, hovered ? mix(color, theme.text, 0.25f) : color);
                 }
                 else
@@ -1104,7 +1171,7 @@ namespace kxui
             details::ThinBars thin{painter, color};
             for (size_t j{}; j + 1 < bins.size(); ++j)
             {
-                if (!details::is_usable(bins[j].y) || bins[j + 1].x <= frame.x.range.min || bins[j].x >= frame.x.range.max)
+                if (!frame.y.CanShow(bins[j].y) || bins[j + 1].x <= frame.x.GetRange().min || bins[j].x >= frame.x.GetRange().max)
                     continue;
                 double left{frame.x.ToScreen(bins[j].x)};
                 double right{frame.x.ToScreen(bins[j + 1].x)};
@@ -1236,10 +1303,10 @@ namespace kxui
 
             std::vector<bool> taken(columns * rows);
             std::vector<Vec2> centers;
-            const auto&       range{frame.x.range};
-            for (const auto& point : details::get_points_between(series.points, range.min - reach, range.max + reach))
+            const auto        covered{details::widen(frame.x, reach)};
+            for (const auto& point : details::get_points_between(series.points, covered.min, covered.max))
             {
-                if (!details::is_usable(point.y))
+                if (!frame.y.CanShow(point.y))
                     continue;
                 const Vec2 center{details::to_vec2({frame.x.ToScreen(point.x), frame.y.ToScreen(point.y)})};
                 if (!area.Contains(center))

@@ -89,23 +89,26 @@ namespace kxui
             Toggle
         };
 
-        // What the data covers.
+        // What the data covers, as far as the axes can show it.
         struct Extent
         {
             ChartRange x;
             ChartRange y;
-            // Between the closest bars, in units of x. Bars of all series at the same value share it.
+            // Between the closest bars, in the units of the axis. Bars of all series at the same value share it.
             double     barDistance{};
         };
 
         const Extent& GetExtent() const;
         void          InvalidateData();
         bool          CanZoom(ChartZoom axis) const;
+        bool          IsLogX() const;
+        bool          IsLogY() const;
         // What the axis can show at most.
         ChartRange    GetLimitsX() const;
         ChartRange    GetLimitsY() const;
         // Only while the widget is in a tree.
         details::ChartFrame   CreateFrame() const;
+        void                  AddLogTicks(details::ChartFrame& frame) const;
         std::optional<size_t> FindLegendItem(const details::ChartFrame& frame, Vec2 position) const;
         // A scattered point below the pointer, or else what the other series have at the closest value of x.
         std::optional<details::ChartHover> FindHover(const details::ChartFrame& frame) const;

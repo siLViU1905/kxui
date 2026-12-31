@@ -72,6 +72,9 @@ namespace kxui
         std::function<std::string(double)> format;
         // What the axis shows without zoom. Follows the data when empty.
         std::optional<ChartRange>          range;
+        // Gives every power of ten the same space. Values that are not above zero have no place on it and leave a gap. Bars
+        // and areas start at the lower edge. Not together with categories.
+        bool                               logarithmic{};
     };
 
     // The visible part. An empty range shows everything, including data that is added later.

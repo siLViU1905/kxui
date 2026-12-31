@@ -5,6 +5,7 @@
 #include <cmath>
 #include <format>
 #include <limits>
+#include <numbers>
 
 namespace kxui
 {
@@ -82,19 +83,80 @@ namespace kxui::details
         return {min - space, max + space};
     }
 
+    double to_axis(double value, bool logarithmic)
+    {
+        if (!logarithmic)
+            return value;
+        return value > 0. ? std::log10(value) : -std::numeric_limits<double>::infinity();
+    }
+
+    double from_axis(double value, bool logarithmic)
+    {
+        // The space around the largest values must not overflow.
+        constexpr double kMaxPower{300.};
+
+        return logarithmic ? std::pow(10., std::clamp(value, -kMaxPower, kMaxPower)) : value;
+    }
+
+    ChartRange to_axis(const ChartRange& range, bool logarithmic)
+    {
+        return {to_axis(range.min, logarithmic), to_axis(range.max, logarithmic)};
+    }
+
+    ChartRange from_axis(const ChartRange& range, bool logarithmic)
+    {
+        return {from_axis(range.min, logarithmic), from_axis(range.max, logarithmic)};
+    }
+
+    AxisScale::AxisScale(const ChartRange& range, double start, double length, bool logarithmic)
+        : mRange(range),
+          mAxisRange(to_axis(range, logarithmic)),
+          mStart(start),
+          mLength(length),
+          mLogarithmic(logarithmic)
+    {
+    }
+
+    const ChartRange& AxisScale::GetRange() const
+    {
+        return mRange;
+    }
+
+    const ChartRange& AxisScale::GetAxisRange() const
+    {
+        return mAxisRange;
+    }
+
+    bool AxisScale::IsLogarithmic() const
+    {
+        return mLogarithmic;
+    }
+
+    bool AxisScale::CanShow(double value) const
+    {
+        return is_usable(value) && (!mLogarithmic || value > 0.);
+    }
+
     double AxisScale::ToScreen(double value) const
     {
-        return start + (value - range.min) / range.Length() * length;
+        return mStart + (to_axis(value, mLogarithmic) - mAxisRange.min) / mAxisRange.Length() * mLength;
     }
 
     double AxisScale::ToValue(double position) const
     {
-        return length != 0. ? range.min + (position - start) / length * range.Length() : range.min;
+        if (mLength == 0.)
+            return mRange.min;
+        return from_axis(mAxisRange.min + (position - mStart) / mLength * mAxisRange.Length(), mLogarithmic);
     }
 
     double AxisScale::GetPixelSize() const
     {
-        return length != 0. ? range.Length() / std::abs(length) : 0.;
+        return mLength != 0. ? mAxisRange.Length() / std::abs(mLength) : 0.;
+    }
+
+    double AxisScale::GetPixelSizeAt(double value) const
+    {
+        return GetPixelSize() * (mLogarithmic ? value * std::numbers::ln10 : 1.);
     }
 
     double get_nice_step(double minimum)
@@ -118,6 +180,37 @@ namespace kxui::details
         for (int i{}; i < kMaxTicks && first + i <= last; ++i)
             // Adding zero turns -0 into 0.
             ticks.push_back((first + i) * step + 0.);
+        return ticks;
+    }
+
+    std::vector<LogTick> get_log_ticks(const AxisScale& scale, double minimum)
+    {
+        constexpr size_t kMinTicks{3};
+        constexpr double kTolerance{1e-9};
+
+        const auto&          range{scale.GetAxisRange()};
+        const double         distance{scale.GetPixelSize() * minimum};
+        const bool           divided{distance <= std::log10(2.)};
+        const double         decades{std::max(1., std::ceil(distance))};
+        std::vector<LogTick> ticks;
+        for (double power{std::floor(range.min / decades) * decades}; power <= range.max + kTolerance; power += decades)
+            for (const double factor : {1., 2., 5.})
+            {
+                if (factor > 1. && !divided)
+                    break;
+                const double position{power + std::log10(factor)};
+                const double step{std::pow(10., power)};
+                if (position >= range.min - kTolerance && position <= range.max + kTolerance)
+                    ticks.push_back({step * factor, step});
+            }
+        if (ticks.size() >= kMinTicks || !divided)
+            return ticks;
+
+        // Values are the closest to each other at the end.
+        const double step{get_nice_step(scale.GetPixelSizeAt(scale.GetRange().max) * minimum)};
+        ticks.clear();
+        for (const double value : get_ticks(scale.GetRange(), step))
+            ticks.push_back({value, step});
         return ticks;
     }
 
@@ -148,8 +241,21 @@ namespace kxui::details
         return text == "-0" ? "0" : text;
     }
 
-    ChartRange clamp_range(const ChartRange& range, const ChartRange& limits)
+    ChartRange clamp_range(const ChartRange& range, const ChartRange& limits, bool logarithmic)
     {
+        if (logarithmic)
+        {
+            const auto axisLimits{to_axis(limits, true)};
+            auto       axisRange{to_axis(range, true)};
+            if (!std::isfinite(axisRange.max))
+                return limits;
+            // Starts below any value that the axis can show.
+            if (!std::isfinite(axisRange.min))
+                axisRange.min = std::min(axisLimits.min, axisRange.max);
+            const auto clamped{clamp_range(axisRange, axisLimits)};
+            return clamped == axisLimits ? limits : from_axis(clamped, true);
+        }
+
         constexpr double kMaxZoom{1e6};
         constexpr double kPrecision{1e-12};
 

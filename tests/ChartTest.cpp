@@ -109,6 +109,42 @@ TEST(ChartScaleTest, CountsValuesInBins)
     }
 }
 
+TEST(ChartScaleTest, LogarithmicAxesSpreadPowersOfTen)
+{
+    const details::AxisScale scale{{1., 1000.}, 100., 300., true};
+    EXPECT_NEAR(scale.ToScreen(10.), 200., 1e-9);
+    EXPECT_NEAR(scale.ToValue(300.), 100., 1e-9);
+    EXPECT_FALSE(scale.CanShow(0.));
+    EXPECT_LT(scale.ToScreen(-5.), 0.);
+    EXPECT_NEAR(scale.GetPixelSizeAt(100.), scale.ToValue(301.) - 100., 0.05);
+
+    const auto getValues{[](const kxui::ChartRange& range, double minimum)
+    {
+        std::vector<double> values;
+        for (const auto& tick : details::get_log_ticks({range, 0., 300., true}, minimum))
+            values.push_back(tick.value);
+        return values;
+    }};
+    const auto expectNear{[](const std::vector<double>& values, const std::vector<double>& expected)
+    {
+        ASSERT_EQ(values.size(), expected.size());
+        for (size_t i{}; i < values.size(); ++i)
+            EXPECT_NEAR(values[i], expected[i], expected[i] * 1e-9);
+    }};
+    expectNear(getValues({1., 1000.}, 60.), {1., 10., 100., 1000.});
+    expectNear(getValues({1., 100.}, 40.), {1., 2., 5., 10., 20., 50., 100.});
+    expectNear(getValues({0.01, 1e6}, 60.), {0.01, 1., 100., 1e4, 1e6});
+    // Too little for powers of ten.
+    expectNear(getValues({100., 104.}, 60.), {100., 101., 102., 103., 104.});
+
+    constexpr kxui::ChartRange kLimits{1., 1e4};
+    EXPECT_EQ(details::clamp_range({0.01, 1e9}, kLimits, true), kLimits);
+    EXPECT_EQ(details::clamp_range({-5., 0.}, kLimits, true), kLimits);
+    const auto moved{details::clamp_range({0.1, 10.}, kLimits, true)};
+    EXPECT_NEAR(moved.min, 1., 1e-9);
+    EXPECT_NEAR(moved.max, 100., 1e-6);
+}
+
 constexpr std::array kKinds{
     kxui::ChartKind::Line, kxui::ChartKind::Area, kxui::ChartKind::Scatter, kxui::ChartKind::Bars, kxui::ChartKind::Histogram
 };
@@ -374,20 +410,56 @@ TEST_F(ChartTest, HistogramsCoverTheirBins)
     EXPECT_GT(count(), 8);
 }
 
+TEST_F(ChartTest, LogarithmicAxesZoomAndMoveEvenly)
+{
+    mChart->SetSeries({{.points = {{-3., 5.}, {0., 5.}, {1., 0.}, {1., 1.}, {100., 1000.}, {10000., 100.}}}});
+    mChart->SetXAxis({.logarithmic = true});
+    mChart->SetYAxis({.logarithmic = true});
+    mContext->Update();
+    // Without the values that have no place on the axes.
+    EXPECT_NEAR(mChart->GetVisibleX().min, 1., 1e-9);
+    EXPECT_NEAR(mChart->GetVisibleX().max, 10000., 1e-6);
+    EXPECT_GT(mChart->GetVisibleY().min, 0.5);
+    EXPECT_LT(mChart->GetVisibleY().max, 2000.);
+
+    // The value below the pointer stays, which is in the middle of the powers of ten.
+    Scroll(GetCenter(), 3.f);
+    const auto zoomed{mChart->GetVisibleX()};
+    EXPECT_GT(zoomed.min, 1.5);
+    EXPECT_NEAR(zoomed.min * zoomed.max, 10000., 10.);
+
+    Drag(GetCenter(), GetCenter() + kxui::Vec2{40.f, 0.f});
+    const auto moved{mChart->GetVisibleX()};
+    EXPECT_LT(moved.min, zoomed.min);
+    EXPECT_NEAR(moved.max / moved.min, zoomed.max / zoomed.min, 0.1);
+    Scroll(GetCenter(), -50.f);
+    EXPECT_EQ(mChart->GetView(), kxui::ChartView{});
+
+    // Back on an even axis, all values count again.
+    mChart->SetXAxis({});
+    EXPECT_EQ(mChart->GetVisibleX().min, -3.);
+}
+
 TEST_F(ChartTest, SurvivesUnusualData)
 {
     constexpr double kInfinity{std::numeric_limits<double>::infinity()};
     for (const auto kind : kKinds)
         for (const auto& points : std::vector<std::vector<kxui::ChartPoint>>{
                  {}, {{1., kInfinity}}, {{1., 1.}}, {{1e18, 1e18}}, {{-1e300, -1e300}, {1e300, 1e300}}, {{0., 1e-300}, {1e-300, 0.}},
+                 {{1e-300, 1e-300}, {1e300, 1e300}},
                  {{1., 1.}, {1., 2.}, {2., kInfinity}, {3., 4.}}
              })
         {
             mChart->SetSeries({{.kind = kind, .points = points}});
-            Scroll(GetCenter(), 200.f);
-            Scroll(GetCenter(), -200.f);
-            for (const auto& vertex : mContext->GetDrawData().vertices)
-                ASSERT_TRUE(std::isfinite(vertex.position.x) && std::isfinite(vertex.position.y));
+            for (const bool logarithmic : {true, false})
+            {
+                mChart->SetXAxis({.logarithmic = logarithmic});
+                mChart->SetYAxis({.logarithmic = logarithmic});
+                Scroll(GetCenter(), 200.f);
+                Scroll(GetCenter(), -200.f);
+                for (const auto& vertex : mContext->GetDrawData().vertices)
+                    ASSERT_TRUE(std::isfinite(vertex.position.x) && std::isfinite(vertex.position.y));
+            }
         }
 
     // Too small for a plot.

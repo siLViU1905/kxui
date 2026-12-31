@@ -508,6 +508,7 @@ load->AddPoint(0, {time, percent}, 1000);
 - `Area` fills the space between a line and zero. `Scatter` shows points on their own, and the tooltip the one below the
   pointer.
 - `Histogram(name, kxui::make_chart_bins(values))` counts how many values fall into each part of their range.
+- `ChartAxis::logarithmic` gives every power of ten the same space. Values that are not above zero leave a gap there.
 - `OnViewChange` and `SetView` keep several charts at the same part.
 
 ### Drag and drop
