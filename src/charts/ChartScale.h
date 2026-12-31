@@ -51,6 +51,10 @@ namespace kxui::details
     // The part of the line inside of the rectangle, or nothing.
     std::optional<std::pair<ScreenPoint, ScreenPoint>> clip_line(ScreenPoint from, ScreenPoint to, const Rect& area);
 
+    // Moves the parts of the line that are above or below the area to its edge, and cuts the ones at its sides. The line also
+    // gets a point wherever it crosses base, so that the space between both can be filled. The points have to be sorted by x.
+    std::vector<ScreenPoint> fit_line(std::span<const ScreenPoint> points, const Rect& area, double base);
+
     // Leaves out points that make no visible difference, so that the number depends on the width in pixels. The points have
     // to be sorted by x.
     std::vector<ScreenPoint> reduce_points(std::span<const ScreenPoint> points);

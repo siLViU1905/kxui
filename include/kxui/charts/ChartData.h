@@ -26,6 +26,8 @@ namespace kxui
     enum class ChartKind : uint8_t
     {
         Line,
+        // A line with the space down to zero filled.
+        Area,
         // Start at zero. Several series share the space around a value of x side by side.
         Bars
     };

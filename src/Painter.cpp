@@ -396,6 +396,30 @@ namespace kxui
         }
     }
 
+    void Painter::FillBetween(std::span<const Vec2> first, std::span<const Vec2> second, Color color)
+    {
+        color = Fade(color);
+        const size_t count{std::min(first.size(), second.size())};
+        if (count < 2 || color.a == 0)
+            return;
+
+        SelectTexture(TextureId::FontAtlas);
+        const Vec2 white{ToUv(mFont.GetWhitePixel())};
+        const auto base{static_cast<uint32_t>(GetTarget().vertices.size())};
+        for (size_t i{}; i < count; ++i)
+        {
+            GetTarget().vertices.push_back({ToTarget(first[i]), white, color});
+            GetTarget().vertices.push_back({ToTarget(second[i]), white, color});
+        }
+
+        auto& indices{GetTarget().indices};
+        for (uint32_t i{}; i + 1 < static_cast<uint32_t>(count); ++i)
+        {
+            const uint32_t start{base + i * 2};
+            indices.insert(indices.end(), {start, start + 1, start + 3, start, start + 3, start + 2});
+        }
+    }
+
     void Painter::DrawPolyline(std::span<const Vec2> points, float width, Color color, bool closed)
     {
         // Limits how far sharp corners reach.

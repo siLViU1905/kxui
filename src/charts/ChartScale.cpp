@@ -137,6 +137,55 @@ namespace kxui::details
         return std::pair{enter > 0. ? at(enter) : from, leave < 1. ? at(leave) : to};
     }
 
+    std::vector<ScreenPoint> fit_line(std::span<const ScreenPoint> points, const Rect& area, double base)
+    {
+        const double left{area.x};
+        const double right{left + area.width};
+        const double top{area.y};
+        const double bottom{top + area.height};
+
+        std::vector<ScreenPoint> result;
+        const auto               add{[&](double x, double y)
+        {
+            const ScreenPoint point{std::clamp(x, left, right), std::clamp(y, top, bottom)};
+            if (result.empty() || result.back() != point)
+                result.push_back(point);
+        }};
+        for (size_t i{1}; i < points.size(); ++i)
+        {
+            const auto& from{points[i - 1]};
+            const auto& to{points[i]};
+            if (to.x < left || from.x > right)
+                continue;
+
+            // How far along the line it reaches each of them.
+            std::array<double, 5> crossings{};
+            size_t                count{};
+            const auto            cross{[&](double start, double end, double value)
+            {
+                if ((start < value && end > value) || (start > value && end < value))
+                    crossings[count++] = (value - start) / (end - start);
+            }};
+            cross(from.x, to.x, left);
+            cross(from.x, to.x, right);
+            for (const double level : {top, bottom, base})
+                cross(from.y, to.y, level);
+            std::ranges::sort(std::span{crossings}.first(count));
+
+            const auto addVisible{[&](double x, double y)
+            {
+                constexpr double kTolerance{1e-3};
+                if (x >= left - kTolerance && x <= right + kTolerance)
+                    add(x, y);
+            }};
+            addVisible(from.x, from.y);
+            for (const double progress : std::span{crossings}.first(count))
+                addVisible(from.x + (to.x - from.x) * progress, from.y + (to.y - from.y) * progress);
+            addVisible(to.x, to.y);
+        }
+        return result;
+    }
+
     std::vector<ScreenPoint> reduce_points(std::span<const ScreenPoint> points)
     {
         std::vector<ScreenPoint> result;

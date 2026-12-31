@@ -24,6 +24,9 @@ namespace kxui
         // Between the items of the legend.
         float legendGap{18.f};
 
+        // Of the filled space below the line of an area.
+        float areaOpacity{0.25f};
+
         // The share of the space between two values that bars take, from 0 to 1.
         float barShare{0.7f};
         // Between the bars of several series. Thin bars have none.

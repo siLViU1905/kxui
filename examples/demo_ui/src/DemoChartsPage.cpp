@@ -37,7 +37,7 @@ namespace demo
             kxui::chart()
             .Bind(signals)
             .Height(300.f)
-            .Line("Inside", details::make_signal(0.))
+            .Area("Inside", details::make_signal(0.))
             .Line("Outside", details::make_signal(2.))
             .XAxis({.title = "Time (s)"})
             .YAxis({.title = "Temperature (°C)"})

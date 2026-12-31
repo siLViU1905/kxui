@@ -114,6 +114,43 @@ namespace kxui
             return best;
         }
 
+        // The points between gaps on the screen, with one more on each side for the lines that lead out of the view.
+        static std::vector<std::vector<ScreenPoint>> get_runs(const ChartSeries& series, const AxisScale& x, const AxisScale& y)
+        {
+            const auto& points{series.points};
+            auto        first{std::ranges::lower_bound(points, x.range.min, {}, &ChartPoint::x)};
+            auto        end{std::ranges::upper_bound(points, x.range.max, {}, &ChartPoint::x)};
+            if (first != points.begin())
+                --first;
+            if (end != points.end())
+                ++end;
+
+            std::vector<std::vector<ScreenPoint>> runs;
+            bool                                  connected{};
+            for (auto point{first}; point != end; ++point)
+            {
+                if (!is_usable(point->y))
+                {
+                    connected = false;
+                    continue;
+                }
+                if (!std::exchange(connected, true))
+                    runs.emplace_back();
+                runs.back().push_back({x.ToScreen(point->x), y.ToScreen(point->y)});
+            }
+            return runs;
+        }
+
+        static bool has_line(const ChartSeries& series)
+        {
+            return series.kind == ChartKind::Line || series.kind == ChartKind::Area;
+        }
+
+        static Vec2 to_vec2(ScreenPoint point)
+        {
+            return {static_cast<float>(point.x), static_cast<float>(point.y)};
+        }
+
         static Color fade(Color color, float opacity)
         {
             color.a = static_cast<uint8_t>(std::lround(static_cast<float>(color.a) * opacity));
@@ -327,6 +364,7 @@ namespace kxui
         ChartRange          x{kInfinity, -kInfinity};
         ChartRange          y{kInfinity, -kInfinity};
         std::vector<double> positions;
+        bool                fromZero{};
         for (const auto& series : mSeries)
         {
             if (!series.visible || series.points.empty())
@@ -339,14 +377,14 @@ namespace kxui
                     y.min = std::min(y.min, point.y);
                     y.max = std::max(y.max, point.y);
                 }
+            fromZero |= series.kind != ChartKind::Line;
             if (series.kind == ChartKind::Bars)
                 for (const auto& point : series.points)
                     positions.push_back(point.x);
         }
 
         Extent extent;
-        const bool hasBars{!positions.empty()};
-        if (hasBars)
+        if (!positions.empty())
         {
             std::ranges::sort(positions);
             double distance{kInfinity};
@@ -358,6 +396,9 @@ namespace kxui
             extent.barDistance = distance;
             x.min = std::min(x.min, positions.front() - distance / 2.);
             x.max = std::max(x.max, positions.back() + distance / 2.);
+        }
+        if (fromZero)
+        {
             y.min = std::min(y.min, 0.);
             y.max = std::max(y.max, 0.);
         }
@@ -365,10 +406,10 @@ namespace kxui
         extent.x = details::make_range(x.min, x.max);
         extent.y = details::make_range(y.min, y.max);
         const double margin{extent.y.Length() * details::kMargin};
-        // Bars stand on the edge.
-        if (!hasBars || extent.y.min < 0.)
+        // What starts at zero stands on the edge.
+        if (!fromZero || extent.y.min < 0.)
             extent.y.min -= margin;
-        if (!hasBars || extent.y.max > 0.)
+        if (!fromZero || extent.y.max > 0.)
             extent.y.max += margin;
         return mExtent.emplace(extent);
     }
@@ -769,6 +810,7 @@ namespace kxui
             PaintAxes(painter, frame);
             painter.PushClip(frame.plot);
             PaintBars(painter, frame, hoveredX);
+            PaintAreas(painter, frame);
             PaintLines(painter, frame);
             if (mGesture == Gesture::SelectArea && mPointer)
             {
@@ -799,9 +841,20 @@ namespace kxui
         {
             const auto& series{mSeries[index]};
             const float opacity{series.visible ? 1.f : theme.disabledOpacity};
-            const float height{series.kind == ChartKind::Bars ? 10.f : 3.f};
-            painter.FillRect({bounds.x, bounds.y + (bounds.height - height) / 2.f, style.swatchWidth, height},
-                             details::fade(GetSeriesColor(index, theme), opacity), 2.f);
+            const Color swatch{details::fade(GetSeriesColor(index, theme), opacity)};
+            const auto  paintSwatch{[&, middle = bounds.y + bounds.height / 2.f](float height, Color color)
+            {
+                painter.FillRect({bounds.x, middle - height / 2.f, style.swatchWidth, height}, color, 2.f);
+            }};
+            switch (series.kind)
+            {
+                case ChartKind::Line: paintSwatch(3.f, swatch); break;
+                case ChartKind::Area:
+                    paintSwatch(10.f, details::fade(swatch, style.areaOpacity));
+                    paintSwatch(3.f, swatch);
+                    break;
+                case ChartKind::Bars: paintSwatch(10.f, swatch); break;
+            }
             const Color color{mHoveredItem == index ? theme.focusRing : style.title.value_or(theme.text)};
             painter.DrawString({bounds.x + style.swatchWidth + style.swatchGap, bounds.y}, series.name, frame.fontSize,
                                details::fade(color, opacity));
@@ -935,13 +988,39 @@ namespace kxui
         }
     }
 
+    void Chart::PaintAreas(Painter& painter, const details::ChartFrame& frame) const
+    {
+        const auto&  theme{painter.GetTheme()};
+        const auto&  style{theme.modules.Get<ChartStyle>()};
+        const double top{frame.plot.y};
+        const double zero{std::clamp(frame.y.ToScreen(0.), top, top + frame.plot.height)};
+        for (size_t i{}; i < mSeries.size(); ++i)
+        {
+            const auto& series{mSeries[i]};
+            if (!series.visible || series.kind != ChartKind::Area)
+                continue;
+
+            for (const auto& run : details::get_runs(series, frame.x, frame.y))
+            {
+                std::vector<Vec2> line;
+                std::vector<Vec2> base;
+                for (const auto& point : details::fit_line(details::reduce_points(run), frame.plot, zero))
+                {
+                    line.push_back(details::to_vec2(point));
+                    base.push_back({line.back().x, static_cast<float>(zero)});
+                }
+                painter.FillBetween(line, base, details::fade(GetSeriesColor(i, theme), style.areaOpacity));
+            }
+        }
+    }
+
     void Chart::PaintLines(Painter& painter, const details::ChartFrame& frame) const
     {
         const auto& theme{painter.GetTheme()};
         for (size_t i{}; i < mSeries.size(); ++i)
         {
             const auto& series{mSeries[i]};
-            if (!series.visible || series.kind != ChartKind::Line)
+            if (!series.visible || !details::has_line(series))
                 continue;
 
             const Color color{GetSeriesColor(i, theme)};
@@ -949,14 +1028,10 @@ namespace kxui
             const Rect  area{frame.plot.Inset(Edges::all(-series.width - 2.f))};
             const auto  paintRun{[&](std::span<const details::ScreenPoint> run)
             {
-                const auto toVec2{[](details::ScreenPoint point) -> Vec2
-                {
-                    return {static_cast<float>(point.x), static_cast<float>(point.y)};
-                }};
                 if (run.size() == 1)
                 {
-                    if (area.Contains(toVec2(run.front())))
-                        painter.FillCircle(toVec2(run.front()), std::max(series.width, 2.f), color);
+                    if (area.Contains(details::to_vec2(run.front())))
+                        painter.FillCircle(details::to_vec2(run.front()), std::max(series.width, 2.f), color);
                     return;
                 }
 
@@ -976,36 +1051,15 @@ namespace kxui
                     if (last != line->first)
                     {
                         flush();
-                        path.push_back(toVec2(line->first));
+                        path.push_back(details::to_vec2(line->first));
                     }
-                    path.push_back(toVec2(line->second));
+                    path.push_back(details::to_vec2(line->second));
                     last = line->second;
                 }
                 flush();
             }};
 
-            // One more on each side, for the lines that lead out of the view.
-            const auto& points{series.points};
-            auto        first{std::ranges::lower_bound(points, frame.x.range.min, {}, &ChartPoint::x)};
-            auto        end{std::ranges::upper_bound(points, frame.x.range.max, {}, &ChartPoint::x)};
-            if (first != points.begin())
-                --first;
-            if (end != points.end())
-                ++end;
-
-            std::vector<details::ScreenPoint> run;
-            for (auto point{first}; point != end; ++point)
-            {
-                if (details::is_usable(point->y))
-                {
-                    run.push_back({frame.x.ToScreen(point->x), frame.y.ToScreen(point->y)});
-                    continue;
-                }
-                if (!run.empty())
-                    paintRun(run);
-                run.clear();
-            }
-            if (!run.empty())
+            for (const auto& run : details::get_runs(series, frame.x, frame.y))
                 paintRun(run);
         }
     }
@@ -1031,7 +1085,7 @@ namespace kxui
         const auto  screenX{static_cast<float>(frame.x.ToScreen(x))};
 
         // The line goes below all points.
-        if (std::ranges::any_of(mSeries, [](const ChartSeries& series) { return series.visible && series.kind == ChartKind::Line; }))
+        if (std::ranges::any_of(mSeries, [](const ChartSeries& series) { return series.visible && details::has_line(series); }))
             painter.FillRect({std::round(screenX), frame.plot.y, 1.f, frame.plot.height},
                              style.marker.value_or(details::fade(theme.text, 0.35f)));
 
@@ -1050,7 +1104,7 @@ namespace kxui
             const Vec2  position{
                 static_cast<float>(frame.x.ToScreen(point->x)), static_cast<float>(frame.y.ToScreen(point->y))
             };
-            if (series.kind == ChartKind::Line && frame.plot.Inset(Edges::all(-1.f)).Contains(position))
+            if (details::has_line(series) && frame.plot.Inset(Edges::all(-1.f)).Contains(position))
             {
                 painter.FillCircle(position, style.pointRadius + 2.f, style.background.value_or(theme.field));
                 painter.FillCircle(position, style.pointRadius, color);

@@ -18,7 +18,7 @@ namespace kxui
         struct ChartFrame;
     }
 
-    // Shows series of points as lines and bars, with axes, a legend and the values under the pointer.
+    // Shows series of points as lines, areas and bars, with axes, a legend and the values under the pointer.
     //
     // The wheel zooms at the pointer, or only one axis while the pointer is over its labels. Dragging moves the view, also with
     // the middle button, and dragging with Shift zooms to an area. A double click shows everything again. With the focus,
@@ -118,6 +118,7 @@ namespace kxui
         void  PaintLegend(Painter& painter, const details::ChartFrame& frame) const;
         void  PaintAxes(Painter& painter, const details::ChartFrame& frame) const;
         void  PaintBars(Painter& painter, const details::ChartFrame& frame, std::optional<double> hoveredX) const;
+        void  PaintAreas(Painter& painter, const details::ChartFrame& frame) const;
         void  PaintLines(Painter& painter, const details::ChartFrame& frame) const;
         void  PaintTooltip(Painter& painter, const details::ChartFrame& frame, double x) const;
 

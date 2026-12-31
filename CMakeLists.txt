@@ -11,7 +11,7 @@ option(KXUI_BUILD_D3D11 "Build the Direct3D 11 renderer backend, only on Windows
 option(KXUI_BUILD_D3D12 "Build the Direct3D 12 renderer backend, only on Windows" OFF)
 option(KXUI_BUILD_GIZMO "Build the handles for moving, rotating and scaling objects in a 3D view" OFF)
 option(KXUI_BUILD_NODES "Build the node editor" OFF)
-option(KXUI_BUILD_CHARTS "Build the line and bar charts" OFF)
+option(KXUI_BUILD_CHARTS "Build the charts" OFF)
 option(KXUI_BUILD_EXAMPLES "Build the examples" ${PROJECT_IS_TOP_LEVEL})
 option(KXUI_BUILD_TESTS "Build the tests" ${PROJECT_IS_TOP_LEVEL})
 

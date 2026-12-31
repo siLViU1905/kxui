@@ -41,6 +41,9 @@ namespace kxui
         void DrawCircle(Vec2 center, float radius, float width, Color color);
         // The polygon has to be convex, or at least visible as a whole from its first point, like a slice of a circle.
         void FillPolygon(std::span<const Vec2> points, Color color);
+        // The space between two lines with the same number of points. The edges are not smoothed, so that several fills can
+        // touch each other. A line on top hides that.
+        void FillBetween(std::span<const Vec2> first, std::span<const Vec2> second, Color color);
         // Without a font, the one of the theme is used.
         void DrawString(Vec2 position, std::string_view text, float fontSize, Color color,
                         std::optional<FontId> font = {});

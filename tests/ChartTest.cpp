@@ -75,6 +75,18 @@ TEST(ChartScaleTest, KeepsTheExtremesOfManyPoints)
     EXPECT_EQ(reduced.back(), points.back());
 }
 
+TEST(ChartScaleTest, FitsLinesForAreas)
+{
+    constexpr kxui::Rect kArea{0.f, 0.f, 10.f, 10.f};
+    const auto fit{[&](std::vector<details::ScreenPoint> points) { return details::fit_line(points, kArea, 5.); }};
+    using Points = std::vector<details::ScreenPoint>;
+    EXPECT_EQ(fit({{0., 0.}, {10., 10.}}), (Points{{0., 0.}, {5., 5.}, {10., 10.}}));
+    // Flat along the edge while it is outside.
+    EXPECT_EQ(fit({{0., 6.}, {4., 14.}, {8., 6.}}), (Points{{0., 6.}, {2., 10.}, {4., 10.}, {6., 10.}, {8., 6.}}));
+    EXPECT_EQ(fit({{-10., 6.}, {20., 6.}}), (Points{{0., 6.}, {10., 6.}}));
+    EXPECT_TRUE(fit({{-5., 6.}, {-1., 6.}}).empty());
+}
+
 class ChartTest : public testing::Test
 {
 protected:
@@ -262,10 +274,25 @@ TEST_F(ChartTest, BarsStartAtZeroAndFitCompletely)
     EXPECT_EQ(mChart->GetVisibleX(), (kxui::ChartRange{-0.5, 1.5}));
 }
 
+TEST_F(ChartTest, AreasReachDownToZero)
+{
+    mChart->SetSeries({{.name = "Area", .kind = kxui::ChartKind::Area, .points = {{0., 5.}, {1., 8.}}}});
+    EXPECT_EQ(mChart->GetVisibleY().min, 0.);
+    EXPECT_EQ(mChart->GetVisibleX(), (kxui::ChartRange{0., 1.}));
+    mContext->Update();
+
+    const auto plot{mChart->GetPlotArea()};
+    const auto corner{plot.Position() + kxui::Vec2{0.f, plot.height}};
+    EXPECT_TRUE(std::ranges::any_of(mContext->GetDrawData().vertices, [&](const kxui::DrawVertex& vertex)
+    {
+        return vertex.color.a == 64 && vertex.position == corner;
+    }));
+}
+
 TEST_F(ChartTest, SurvivesUnusualData)
 {
     constexpr double kInfinity{std::numeric_limits<double>::infinity()};
-    for (const auto kind : {kxui::ChartKind::Line, kxui::ChartKind::Bars})
+    for (const auto kind : {kxui::ChartKind::Line, kxui::ChartKind::Area, kxui::ChartKind::Bars})
         for (const auto& points : std::vector<std::vector<kxui::ChartPoint>>{
                  {}, {{1., kInfinity}}, {{1., 1.}}, {{1e18, 1e18}}, {{-1e300, -1e300}, {1e300, 1e300}}, {{0., 1e-300}, {1e-300, 0.}},
                  {{1., 1.}, {1., 2.}, {2., kInfinity}, {3., 4.}}
@@ -290,11 +317,11 @@ TEST_F(ChartTest, DrawsManyPointsWithFewVertices)
     std::iota(values.begin(), values.end(), 0.);
     for (auto& value : values)
         value = std::sin(value);
-    for (const auto kind : {kxui::ChartKind::Line, kxui::ChartKind::Bars})
+    for (const auto kind : {kxui::ChartKind::Line, kxui::ChartKind::Area, kxui::ChartKind::Bars})
     {
         mChart->SetSeries({{.kind = kind, .points = kxui::make_chart_points(values)}});
         mContext->Update();
-        EXPECT_LT(mContext->GetDrawData().vertices.size(), 20000u);
+        EXPECT_LT(mContext->GetDrawData().vertices.size(), 30000u);
         EXPECT_GT(mContext->GetDrawData().vertices.size(), 2000u);
     }
 }
