@@ -16,6 +16,51 @@ namespace kxui
             points.push_back({static_cast<double>(points.size()), value});
         return points;
     }
+
+    std::vector<ChartPoint> make_chart_bins(std::span<const double> values, size_t count)
+    {
+        // Tolerates rounding, so that a value at the start of a bin does not fall into the one before.
+        constexpr double kTolerance{1e-9};
+
+        double min{std::numeric_limits<double>::infinity()};
+        double max{-min};
+        size_t used{};
+        for (const double value : values)
+        {
+            if (!details::is_usable(value))
+                continue;
+            min = std::min(min, value);
+            max = std::max(max, value);
+            ++used;
+        }
+        if (used == 0)
+            return {};
+
+        const auto range{details::make_range(min, max)};
+        double     width{range.Length() / static_cast<double>(std::max<size_t>(1, count))};
+        // The bins start at base plus multiples of width, which only stay round without a base.
+        double     base{range.min};
+        double     first{};
+        if (count == 0)
+        {
+            // The rule of Sturges.
+            width = details::get_nice_step(range.Length() / (std::ceil(std::log2(static_cast<double>(used))) + 1.));
+            base = 0.;
+            first = std::floor(range.min / width + kTolerance);
+            count = static_cast<size_t>(std::floor(range.max / width + kTolerance) - first) + 1;
+        }
+
+        std::vector<ChartPoint> bins;
+        for (size_t i{}; i <= count; ++i)
+            bins.push_back({base + (first + static_cast<double>(i)) * width, 0.});
+        for (const double value : values)
+            if (details::is_usable(value))
+            {
+                const double index{std::floor((value - base) / width + kTolerance) - first};
+                bins[static_cast<size_t>(std::clamp(index, 0., static_cast<double>(count - 1)))].y += 1.;
+            }
+        return bins;
+    }
 }
 
 namespace kxui::details
@@ -24,6 +69,17 @@ namespace kxui::details
     {
         // False for NaN as well.
         return std::abs(value) <= 1e300;
+    }
+
+    ChartRange make_range(double min, double max)
+    {
+        if (min > max)
+            return {0., 1.};
+        const double largest{std::max(std::abs(min), std::abs(max))};
+        if (max - min > largest * 1e-12)
+            return {min, max};
+        const double space{std::max(0.5, largest * 0.05)};
+        return {min - space, max + space};
     }
 
     double AxisScale::ToScreen(double value) const

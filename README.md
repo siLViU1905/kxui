@@ -13,7 +13,7 @@ its window, graphics device and main loop.
 | `kxui::vulkan` | `VulkanRenderer`, for a render pass or dynamic rendering |
 | `kxui::opengl` | `OpenGlRenderer`, for OpenGL 3.3 core or newer. Loads its functions at runtime. |
 | `kxui::gizmo` | `Gizmo`, the handles for moving, rotating and scaling an object in a 3D view |
-| `kxui::charts` | `Chart`, lines, areas, points and bars with axes, a legend and zoom |
+| `kxui::charts` | `Chart`, lines, areas, points, bars and histograms with axes, a legend and zoom |
 | `kxui::d3d11`, `kxui::d3d12` | `D3d11Renderer` and `D3d12Renderer`, for feature level 11.0. Only on Windows. |
 
 ## Supported backends
@@ -472,7 +472,7 @@ auto canvas{kxui::node_editor()
 ### Charts
 
 `kxui::charts` is a library of its own. Enable it with `-o charts=True` and link it next to `kxui::core`. A chart can
-mix lines, areas, scattered points and bars.
+mix lines, areas, scattered points, bars and histograms.
 
 ```cpp
 #include <kxui/charts/ChartBuilder.h>
@@ -507,6 +507,7 @@ load->AddPoint(0, {time, percent}, 1000);
 - A value that is not finite leaves a gap in a line. `ChartAxis::format` writes the values, for example as dates.
 - `Area` fills the space between a line and zero. `Scatter` shows points on their own, and the tooltip the one below the
   pointer.
+- `Histogram(name, kxui::make_chart_bins(values))` counts how many values fall into each part of their range.
 - `OnViewChange` and `SetView` keep several charts at the same part.
 
 ### Drag and drop

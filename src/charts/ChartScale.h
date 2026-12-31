@@ -13,6 +13,9 @@ namespace kxui::details
     // Larger values would overflow in calculations with ranges.
     bool is_usable(double value);
 
+    // A single value gets some space around it.
+    ChartRange make_range(double min, double max);
+
     // Converts between the values of an axis and the screen. Double precision, because values that are far outside of a zoomed
     // view do not fit into a float.
     struct AxisScale

@@ -49,6 +49,14 @@ namespace kxui
             return std::forward<Self>(self);
         }
 
+        // See make_chart_bins.
+        template<typename Self>
+        Self&& Histogram(this Self&& self, std::string name, std::vector<ChartPoint> bins)
+        {
+            self.mWidget->AddSeries({.name = std::move(name), .kind = ChartKind::Histogram, .points = std::move(bins)});
+            return std::forward<Self>(self);
+        }
+
         template<typename Self>
         Self&& XAxis(this Self&& self, ChartAxis axis)
         {

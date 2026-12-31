@@ -37,6 +37,9 @@ namespace kxui
         // Of the marked points under the pointer, on lines and areas.
         float pointRadius{4.f};
 
+        // Of histograms that cover each other.
+        float histogramOpacity{0.6f};
+
         Edges tooltipPadding{Edges::symmetric(10.f, 7.f)};
         // From the marked value.
         float tooltipDistance{12.f};

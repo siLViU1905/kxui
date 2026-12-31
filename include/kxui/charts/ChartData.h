@@ -23,6 +23,10 @@ namespace kxui
     // Numbers the values from 0, for data without its own x values.
     std::vector<ChartPoint> make_chart_points(std::span<const double> values);
 
+    // Counts how many values fall into each part of their range, for ChartKind::Histogram. Without a number of bins, it follows
+    // from the number of values, and the bins start at round values. Values that are not finite are left out.
+    std::vector<ChartPoint> make_chart_bins(std::span<const double> values, size_t count = 0);
+
     enum class ChartKind : uint8_t
     {
         Line,
@@ -31,7 +35,10 @@ namespace kxui
         // Points on their own, in any order.
         Scatter,
         // Start at zero. Several series share the space around a value of x side by side.
-        Bars
+        Bars,
+        // Bars without space between them. Each point is the start of a bin with its height, and the bin ends where the next
+        // one starts. The last point only ends the bin before. See make_chart_bins.
+        Histogram
     };
 
     struct ChartSeries

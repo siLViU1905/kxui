@@ -30,6 +30,16 @@ namespace demo
             return points;
         }
 
+        std::vector<double> make_durations()
+        {
+            std::mt19937                  random{3};
+            std::lognormal_distribution<> duration{3.2, 0.35};
+            std::vector<double>           values(5000);
+            for (auto& value : values)
+                value = duration(random);
+            return values;
+        }
+
         // Points around a line, always the same ones.
         std::vector<kxui::ChartPoint> make_cloud(uint32_t seed, double slope, double spread)
         {
@@ -74,6 +84,13 @@ namespace demo
             .XAxis({.title = "Height (cm)"})
             .YAxis({.title = "Weight (kg)"})
         };
+        auto histogram{
+            kxui::chart()
+            .Height(260.f)
+            .Histogram("Requests", kxui::make_chart_bins(details::make_durations(), 60))
+            .XAxis({.title = "Duration (ms)"})
+            .YAxis({.title = "Requests"})
+        };
 
         return kxui::column()
             .Spacing(12.f)
@@ -83,6 +100,7 @@ namespace demo
                 .Child(kxui::button("Show everything").OnClick([signals] { signals->SetView({}); })))
             .Child(std::move(bars))
             .Child(std::move(scatter))
+            .Child(std::move(histogram))
             .Child(kxui::label("The wheel zooms, also over the labels of a single axis. Drag to move, hold Shift and drag to zoom to "
                                "an area, and double-click to show everything. Click a name to hide its data.")
                 .FontSize(14.f).TextColor({128, 136, 156}))

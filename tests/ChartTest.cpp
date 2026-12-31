@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <memory>
@@ -86,6 +87,31 @@ TEST(ChartScaleTest, FitsLinesForAreas)
     EXPECT_EQ(fit({{-10., 6.}, {20., 6.}}), (Points{{0., 6.}, {10., 6.}}));
     EXPECT_TRUE(fit({{-5., 6.}, {-1., 6.}}).empty());
 }
+
+TEST(ChartScaleTest, CountsValuesInBins)
+{
+    constexpr double kNan{std::numeric_limits<double>::quiet_NaN()};
+    using Points = std::vector<kxui::ChartPoint>;
+    EXPECT_EQ(kxui::make_chart_bins(std::vector{0., 1., 2., 3., 4., kNan}, 2), (Points{{0., 2.}, {2., 3.}, {4., 0.}}));
+    EXPECT_TRUE(kxui::make_chart_bins({}).empty());
+
+    // Round bins, where each value falls into the one that it starts.
+    const auto bins{kxui::make_chart_bins(std::vector{0.1, 0.2, 0.3, 0.3, 0.4})};
+    ASSERT_EQ(bins.size(), 5u);
+    EXPECT_DOUBLE_EQ(bins[2].x, 0.3);
+    EXPECT_EQ(bins[2].y, 2.);
+    for (const auto& values : std::vector<std::vector<double>>{{7.}, {-1e300, 1e300}, {1e18, 1e18}, {-5., -4.5, 3.}})
+    {
+        const auto counted{kxui::make_chart_bins(values)};
+        EXPECT_LT(counted.size(), 20u);
+        EXPECT_EQ(std::accumulate(counted.begin(), counted.end(), 0., [](double sum, const auto& bin) { return sum + bin.y; }),
+                  static_cast<double>(values.size()));
+    }
+}
+
+constexpr std::array kKinds{
+    kxui::ChartKind::Line, kxui::ChartKind::Area, kxui::ChartKind::Scatter, kxui::ChartKind::Bars, kxui::ChartKind::Histogram
+};
 
 class ChartTest : public testing::Test
 {
@@ -325,10 +351,33 @@ TEST_F(ChartTest, ScatterShowsThePointBelowThePointer)
     EXPECT_GT(count(), before);
 }
 
+TEST_F(ChartTest, HistogramsCoverTheirBins)
+{
+    constexpr kxui::Color kGreen{46, 160, 90};
+    mChart->SetSeries({
+        {.kind = kxui::ChartKind::Histogram, .points = {{0., 5.}, {1., 8.}, {3., 100.}}, .color = kGreen}
+    });
+    mContext->Update();
+    EXPECT_EQ(mChart->GetVisibleX(), (kxui::ChartRange{0., 3.}));
+    EXPECT_EQ(mChart->GetVisibleY().min, 0.);
+    // The height of the last point does not count.
+    EXPECT_LT(mChart->GetVisibleY().max, 10.);
+
+    const auto count{[this, kGreen]
+    {
+        return std::ranges::count(mContext->GetDrawData().vertices, kGreen, &kxui::DrawVertex::color);
+    }};
+    EXPECT_EQ(count(), 8);
+    // The bin under the pointer changes its color, and the square in the tooltip has rounded corners.
+    mContext->PushEvent(kxui::MouseMoved{GetCenter()});
+    mContext->Update();
+    EXPECT_GT(count(), 8);
+}
+
 TEST_F(ChartTest, SurvivesUnusualData)
 {
     constexpr double kInfinity{std::numeric_limits<double>::infinity()};
-    for (const auto kind : {kxui::ChartKind::Line, kxui::ChartKind::Area, kxui::ChartKind::Scatter, kxui::ChartKind::Bars})
+    for (const auto kind : kKinds)
         for (const auto& points : std::vector<std::vector<kxui::ChartPoint>>{
                  {}, {{1., kInfinity}}, {{1., 1.}}, {{1e18, 1e18}}, {{-1e300, -1e300}, {1e300, 1e300}}, {{0., 1e-300}, {1e-300, 0.}},
                  {{1., 1.}, {1., 2.}, {2., kInfinity}, {3., 4.}}
@@ -353,7 +402,7 @@ TEST_F(ChartTest, DrawsManyPointsWithFewVertices)
     std::iota(values.begin(), values.end(), 0.);
     for (auto& value : values)
         value = std::sin(value);
-    for (const auto kind : {kxui::ChartKind::Line, kxui::ChartKind::Area, kxui::ChartKind::Scatter, kxui::ChartKind::Bars})
+    for (const auto kind : kKinds)
     {
         mChart->SetSeries({{.kind = kind, .points = kxui::make_chart_points(values)}});
         mContext->Update();

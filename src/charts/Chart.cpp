@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <format>
 #include <iterator>
 #include <limits>
 #include <string>
@@ -81,26 +82,16 @@ namespace kxui
                 ChartPoint point;
             };
 
-            double             x{};
-            std::vector<Point> points;
+            double                    x{};
+            std::vector<Point>        points;
+            // Of the first histogram.
+            std::optional<ChartRange> bin;
         };
 
         // Static, because the other libraries have helpers with the same names.
         static bool is_valid(const std::optional<ChartRange>& range)
         {
             return range && is_usable(range->min) && is_usable(range->max) && range->min < range->max;
-        }
-
-        // A single value gets some space around it.
-        static ChartRange make_range(double min, double max)
-        {
-            if (min > max)
-                return {0., 1.};
-            const double largest{std::max(std::abs(min), std::abs(max))};
-            if (max - min > largest * 1e-12)
-                return {min, max};
-            const double space{std::max(0.5, largest * 0.05)};
-            return {min - space, max + space};
         }
 
         static void sort_points(std::vector<ChartPoint>& points)
@@ -163,6 +154,46 @@ namespace kxui
         {
             return {static_cast<float>(point.x), static_cast<float>(point.y)};
         }
+
+        // The index of the bin around x, if it has a height.
+        static std::optional<size_t> find_bin(const std::vector<ChartPoint>& bins, double x)
+        {
+            const auto after{std::ranges::upper_bound(bins, x, {}, &ChartPoint::x)};
+            if (after == bins.begin() || after == bins.end() || !is_usable(std::prev(after)->y))
+                return std::nullopt;
+            return static_cast<size_t>(after - bins.begin()) - 1;
+        }
+
+        // Draws bars that share a column of pixels as one.
+        class ThinBars
+        {
+        public:
+            ThinBars(Painter& painter, Color color) : mPainter(painter), mColor(color) {}
+
+            void Add(const Rect& bar)
+            {
+                if (!mPending || mPending->x != bar.x)
+                {
+                    Flush();
+                    mPending = bar;
+                    return;
+                }
+                const float top{std::min(mPending->y, bar.y)};
+                mPending->height = std::max(mPending->y + mPending->height, bar.y + bar.height) - top;
+                mPending->y = top;
+            }
+
+            void Flush()
+            {
+                if (mPending)
+                    mPainter.FillRect(*std::exchange(mPending, {}), mColor);
+            }
+
+        private:
+            Painter&            mPainter;
+            Color               mColor;
+            std::optional<Rect> mPending;
+        };
 
         static Color fade(Color color, float opacity)
         {
@@ -385,13 +416,15 @@ namespace kxui
                 continue;
             x.min = std::min(x.min, series.points.front().x);
             x.max = std::max(x.max, series.points.back().x);
-            for (const auto& point : series.points)
+            // The last point of a histogram has no height.
+            const std::span heights{series.points};
+            for (const auto& point : heights.first(heights.size() - (series.kind == ChartKind::Histogram ? 1 : 0)))
                 if (details::is_usable(point.y))
                 {
                     y.min = std::min(y.min, point.y);
                     y.max = std::max(y.max, point.y);
                 }
-            fromZero |= series.kind == ChartKind::Area || series.kind == ChartKind::Bars;
+            fromZero |= series.kind != ChartKind::Line && series.kind != ChartKind::Scatter;
             hasScatter |= series.kind == ChartKind::Scatter;
             if (series.kind == ChartKind::Bars)
                 for (const auto& point : series.points)
@@ -597,7 +630,7 @@ namespace kxui
         const auto hasValue{[](const ChartPoint& point) { return details::is_usable(point.y); }};
         for (const auto& series : mSeries)
         {
-            if (!series.visible || series.kind == ChartKind::Scatter)
+            if (!series.visible || series.kind == ChartKind::Scatter || series.kind == ChartKind::Histogram)
                 continue;
             // The closest points with a value on both sides.
             const auto middle{std::ranges::lower_bound(series.points, pointer, {}, &ChartPoint::x)};
@@ -607,18 +640,26 @@ namespace kxui
             if (before != series.points.rend())
                 offer(*before);
         }
-        if (!best)
-            return std::nullopt;
 
-        details::ChartHover hover{.x = *best};
+        details::ChartHover hover{.x = best.value_or(pointer)};
         for (size_t i{}; i < mSeries.size(); ++i)
         {
-            if (!mSeries[i].visible || mSeries[i].kind == ChartKind::Scatter)
+            const auto& [name, kind, points, color, width, visible]{mSeries[i]};
+            if (!visible || kind == ChartKind::Scatter)
                 continue;
-            if (const auto* point{details::find_point(mSeries[i].points, *best, frame.x.GetPixelSize() / 2.)})
-                hover.points.push_back({i, *point});
+            if (kind != ChartKind::Histogram)
+            {
+                if (const auto* point{details::find_point(points, hover.x, frame.x.GetPixelSize() / 2.)})
+                    hover.points.push_back({i, *point});
+            }
+            else if (const auto bin{details::find_bin(points, hover.x)})
+            {
+                hover.points.push_back({i, points[*bin]});
+                if (!best && !hover.bin)
+                    hover.bin = ChartRange{points[*bin].x, points[*bin + 1].x};
+            }
         }
-        return hover;
+        return hover.points.empty() ? std::nullopt : std::optional{std::move(hover)};
     }
 
     void Chart::HandleInteractionChanged()
@@ -869,6 +910,7 @@ namespace kxui
             PaintAxes(painter, frame);
             painter.PushClip(frame.plot);
             PaintBars(painter, frame, hover ? &*hover : nullptr);
+            PaintHistograms(painter, frame, hover ? &*hover : nullptr);
             PaintAreas(painter, frame);
             PaintLines(painter, frame);
             PaintScatter(painter, frame);
@@ -916,7 +958,8 @@ namespace kxui
                 case ChartKind::Scatter:
                     painter.FillCircle({bounds.x + style.swatchWidth / 2.f, bounds.y + bounds.height / 2.f}, 4.f, swatch);
                     break;
-                case ChartKind::Bars: paintSwatch(10.f, swatch); break;
+                case ChartKind::Bars:
+                case ChartKind::Histogram: paintSwatch(10.f, swatch); break;
             }
             const Color color{mHoveredItem == index ? theme.focusRing : style.title.value_or(theme.text)};
             painter.DrawString({bounds.x + style.swatchWidth + style.swatchGap, bounds.y}, series.name, frame.fontSize,
@@ -1003,13 +1046,7 @@ namespace kxui
             const Color  color{GetSeriesColor(i, theme)};
             const double offset{static_cast<double>(slot++) * width - total / 2.};
             const double reach{group / 2.};
-            // Bars that share a column of pixels are drawn as one.
-            std::optional<Rect> pending;
-            const auto          flush{[&painter, &pending, color]
-            {
-                if (pending)
-                    painter.FillRect(*std::exchange(pending, {}), color);
-            }};
+            details::ThinBars thin{painter, color};
             for (const auto& point : details::get_points_between(series.points, frame.x.range.min - reach, frame.x.range.max + reach))
             {
                 if (!details::is_usable(point.y))
@@ -1027,7 +1064,7 @@ namespace kxui
                 if (left >= right)
                     continue;
 
-                Rect bar{
+                const Rect bar{
                     static_cast<float>(left), static_cast<float>(std::min(value, zero)), static_cast<float>(right - left),
                     static_cast<float>(std::abs(value - zero))
                 };
@@ -1035,19 +1072,70 @@ namespace kxui
                 {
                     const bool hovered{hover && std::abs(point.x - hover->x) <= pixel / 2.};
                     painter.FillRect(bar, hovered ? mix(color, theme.text, 0.25f) : color);
-                    continue;
                 }
-                if (pending && pending->x == bar.x)
-                {
-                    const float top{std::min(pending->y, bar.y)};
-                    pending->height = std::max(pending->y + pending->height, bar.y + bar.height) - top;
-                    pending->y = top;
-                    continue;
-                }
-                flush();
-                pending = bar;
+                else
+                    thin.Add(bar);
             }
-            flush();
+            thin.Flush();
+        }
+    }
+
+    void Chart::PaintHistograms(Painter& painter, const details::ChartFrame& frame, const details::ChartHover* hover) const
+    {
+        // Wider bins have a line between them.
+        constexpr double kMinLineWidth{4.};
+
+        const auto&  theme{painter.GetTheme()};
+        const auto&  style{theme.modules.Get<ChartStyle>()};
+        const auto   isShown{[](const ChartSeries& series) { return series.visible && series.kind == ChartKind::Histogram; }};
+        const bool   overlap{std::ranges::count_if(mSeries, isShown) > 1};
+        const double plotLeft{frame.plot.x};
+        const double plotRight{plotLeft + frame.plot.width};
+        const double plotTop{frame.plot.y};
+        const double plotBottom{plotTop + frame.plot.height};
+        const double zero{std::clamp(frame.y.ToScreen(0.), plotTop, plotBottom)};
+        for (size_t i{}; i < mSeries.size(); ++i)
+        {
+            if (!isShown(mSeries[i]))
+                continue;
+
+            const Color       color{details::fade(GetSeriesColor(i, theme), overlap ? style.histogramOpacity : 1.f)};
+            const auto&       bins{mSeries[i].points};
+            details::ThinBars thin{painter, color};
+            for (size_t j{}; j + 1 < bins.size(); ++j)
+            {
+                if (!details::is_usable(bins[j].y) || bins[j + 1].x <= frame.x.range.min || bins[j].x >= frame.x.range.max)
+                    continue;
+                double left{frame.x.ToScreen(bins[j].x)};
+                double right{frame.x.ToScreen(bins[j + 1].x)};
+                if (left >= right)
+                    continue;
+
+                const bool wide{right - left >= 1.};
+                if (!wide)
+                {
+                    left = std::floor(left);
+                    right = left + 1.;
+                }
+                else if (right - left > kMinLineWidth)
+                    right -= 1.;
+                left = std::max(left, plotLeft);
+                right = std::min(right, plotRight);
+                if (left >= right)
+                    continue;
+
+                const double value{std::clamp(frame.y.ToScreen(bins[j].y), plotTop, plotBottom)};
+                const Rect   bar{
+                    static_cast<float>(left), static_cast<float>(std::min(value, zero)), static_cast<float>(right - left),
+                    static_cast<float>(std::abs(value - zero))
+                };
+                const bool hovered{hover && hover->x >= bins[j].x && hover->x < bins[j + 1].x};
+                if (wide)
+                    painter.FillRect(bar, hovered ? mix(color, theme.text, 0.25f) : color);
+                else
+                    thin.Add(bar);
+            }
+            thin.Flush();
         }
     }
 
@@ -1215,7 +1303,10 @@ namespace kxui
             painter.FillRect({std::round(screenX), frame.plot.y, 1.f, frame.plot.height},
                              style.marker.value_or(details::fade(theme.text, 0.35f)));
 
-        const auto       title{details::describe_x(mXAxis, frame.x, hover.x)};
+        const auto       describe{[&](double x) { return details::describe_x(mXAxis, frame.x, x); }};
+        const auto       title{
+            hover.bin ? std::format("{} to {}", describe(hover.bin->min), describe(hover.bin->max)) : describe(hover.x)
+        };
         std::vector<Row> rows;
         float            nameWidth{};
         float            valueWidth{};
