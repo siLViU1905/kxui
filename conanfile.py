@@ -81,6 +81,8 @@ class Kxui(ConanFile):
 
     def build_requirements(self):
         self.test_requires("gtest/1.17.0")
+        # Reads and writes the images of the visual tests.
+        self.test_requires("stb/cci.20240531")
 
     def layout(self):
         cmake_layout(self)

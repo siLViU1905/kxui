@@ -156,3 +156,14 @@ jobs:
       - name: Test
         if: matrix.name != 'linux-core'
         run: ctest --preset conan-debug --output-on-failure
+
+      # The images of the visual tests that failed, together with what is different in them.
+      - name: Upload images
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: images-${{ matrix.name }}
+          path: |
+            build/**/tests/visual/*.png
+            ~/.conan2/p/b/*/b/build/**/tests/visual/*.png
+          if-no-files-found: ignore

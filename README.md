@@ -89,6 +89,19 @@ GitHub Actions builds and tests every pull request and every push to `main`, exc
 
 The tests need no window or GPU, so the backends and the examples are only compiled there.
 
+### Visual tests
+
+`kxui_visual_tests` renders widgets with a small software renderer and compares them with the images in
+`tests/visual/references`. When something looks different, it writes the new image and one with the changed pixels in red to
+`tests/visual` in the build folder, and CI uploads both. After a change that is meant to look different, this writes new
+references, which belong into the same commit:
+
+```sh
+KXUI_UPDATE_REFERENCES=1 ctest --preset conan-debug -L visual
+```
+
+A new scene is a test with `Show` and `Check("name")` in one of the files in `tests/visual`.
+
 ## Conan package
 
 ### Install a release

@@ -79,7 +79,17 @@ TEST(ChartScaleTest, KeepsTheExtremesOfManyPoints)
 TEST(ChartScaleTest, FitsLinesForAreas)
 {
     constexpr kxui::Rect kArea{0.f, 0.f, 10.f, 10.f};
-    const auto fit{[&](std::vector<details::ScreenPoint> points) { return details::fit_line(points, kArea, 5.); }};
+    // Without the last digits, which depend on the compiler.
+    const auto fit{[&](std::vector<details::ScreenPoint> points)
+    {
+        auto line{details::fit_line(points, kArea, 5.)};
+        for (auto& [x, y] : line)
+        {
+            x = std::round(x * 1e6) / 1e6;
+            y = std::round(y * 1e6) / 1e6;
+        }
+        return line;
+    }};
     using Points = std::vector<details::ScreenPoint>;
     EXPECT_EQ(fit({{0., 0.}, {10., 10.}}), (Points{{0., 0.}, {5., 5.}, {10., 10.}}));
     // Flat along the edge while it is outside.
