@@ -193,6 +193,20 @@ namespace demo
                     kxui::open_message(mContext, "Delete everything?", "This only pretends to delete, so nothing is lost.",
                                        {{"Cancel", report("Cancel")}, {"Delete", report("Delete")}});
                 })))
+            .Child(details::section("Messages"))
+            .Child(kxui::row()
+                .Spacing(8.f)
+                .Child(kxui::button("Delete a scene").OnClick([this, report]
+                {
+                    mContext.ShowToast({.text = "castle.scene was deleted", .action = "Undo", .onAction = report("Undo")});
+                }))
+                .Child(kxui::button("Fail").OnClick([this]
+                {
+                    mContext.ShowToast({
+                        .text = "The scene could not be saved, because the disk is full. This message stays until it is closed.",
+                        .duration = 0.f, .color = mContext.GetTheme().error
+                    });
+                })))
             .Child(details::section("Tooltips"))
             .Child(kxui::button("Rest the pointer here").Tooltip("Tooltips wrap when they are long, and they disappear "
                                                                  "as soon as you do something else."))

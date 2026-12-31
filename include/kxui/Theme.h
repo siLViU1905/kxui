@@ -151,6 +151,24 @@ namespace kxui
         float duration{0.15f};
     };
 
+    // The messages of Context::ShowToast.
+    struct ToastStyle
+    {
+        float  radius{8.f};
+        // Longer texts wrap.
+        float  maxWidth{380.f};
+        // To the edges of the window.
+        float  margin{16.f};
+        // Between the messages, and between the text and the buttons.
+        float  spacing{10.f};
+        Edges  padding{Edges::symmetric(12.f, 8.f)};
+        float  barWidth{4.f};
+        // The oldest message closes when there are more.
+        size_t maxCount{4};
+        // Seconds. Zero turns the animation off.
+        float  duration{0.18f};
+    };
+
     struct TooltipStyle
     {
         Edges padding{Edges::symmetric(10.f, 6.f)};
@@ -258,6 +276,7 @@ namespace kxui
         FieldErrorStyle  fieldError;
         MenuStyle        menu;
         DialogStyle      dialog;
+        ToastStyle       toast;
         TooltipStyle     tooltip;
         TreeStyle        tree;
         TableStyle       table;

@@ -15,6 +15,7 @@
 #include "kxui/FontAtlas.h"
 #include "kxui/Input.h"
 #include "kxui/Theme.h"
+#include "kxui/Toast.h"
 #include "kxui/widgets/Widget.h"
 
 namespace kxui
@@ -22,6 +23,7 @@ namespace kxui
     namespace details
     {
         class Inspector;
+        class ToastStack;
     }
 
     struct ContextOptions
@@ -84,6 +86,10 @@ namespace kxui
         void CloseNestedPopups(const Widget& widget);
         bool HasPopup() const;
         bool HasPopupFrom(const Widget& anchor) const;
+
+        // Shows a message in the lower right corner, above everything else and without taking the focus. Several of them stack.
+        void ShowToast(const Toast& toast);
+        void CloseToasts();
 
         // Calls onPress for keys such as "Ctrl+Shift+S" or "F5", as read by parse_shortcut. It replaces an earlier
         // function for the same keys, and an empty one removes it. The focused widget and the menu bars come first, and
@@ -245,6 +251,7 @@ namespace kxui
         Widget* FindHovered() const;
         void TrackClicks();
         void TrackTooltip();
+        void TrackToasts();
         void ShowTooltip();
         void HideTooltip();
         void Paint();
@@ -261,6 +268,8 @@ namespace kxui
         std::vector<std::pair<KeyPressed, std::function<void()>>> mShortcuts;
         // Above everything else, and not part of the widgets of the host. Null while it is hidden.
         std::unique_ptr<Widget>              mInspector;
+        // Between the popups and the inspector. Null until there is a message.
+        std::unique_ptr<details::ToastStack> mToasts;
         // Highlighted and described by the inspector.
         const Widget*                        mInspected;
         // The next click selects a widget for the inspector.

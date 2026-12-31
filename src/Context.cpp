@@ -11,6 +11,7 @@
 #include "Log.h"
 #include "Utf8.h"
 #include "kxui/Builders.h"
+#include "widgets/ToastStack.h"
 
 namespace kxui
 {
@@ -152,6 +153,30 @@ namespace kxui
         auto* focus{popup.options.initialFocus};
         mPopups.push_back(std::move(popup));
         SetFocus(focus, mFocusVisible);
+    }
+
+    void Context::ShowToast(const Toast& toast)
+    {
+        KXUI_LOG(Info, "context", "Message shown");
+        if (!mToasts)
+        {
+            mToasts = std::make_unique<details::ToastStack>();
+            mToasts->SetContext(this);
+        }
+        mToasts->Add(mTheme, toast);
+        mLayoutDirty = true;
+    }
+
+    void Context::CloseToasts()
+    {
+        if (mToasts)
+            mToasts->CloseAll();
+    }
+
+    void Context::TrackToasts()
+    {
+        if (mToasts)
+            mToasts->Track(mTime, mHovered);
     }
 
     void Context::ClosePopup()
@@ -395,6 +420,7 @@ namespace kxui
     {
         Animate();
         TrackTooltip();
+        TrackToasts();
 
         for (const auto& event : std::exchange(mEvents, {}))
         {
@@ -443,9 +469,13 @@ namespace kxui
 
     std::optional<float> Context::GetWaitTimeout() const
     {
-        if (!mTooltipPending)
-            return std::nullopt;
-        return static_cast<float>(std::max(0.0, mTooltipTime + mTheme.tooltipDelay - mTime));
+        auto end{mToasts ? mToasts->GetNextEnd() : std::nullopt};
+        if (mTooltipPending)
+        {
+            const double tooltip{mTooltipTime + mTheme.tooltipDelay};
+            end = std::min(end.value_or(tooltip), tooltip);
+        }
+        return end ? std::optional{static_cast<float>(std::max(0.0, *end - mTime))} : std::nullopt;
     }
 
     void Context::NotifyAfterLayout(Widget& widget)
@@ -1035,6 +1065,9 @@ namespace kxui
                 return hit;
         if (mPicking)
             return nullptr;
+        if (mToasts && mMouseViewport == ViewportId::Main)
+            if (auto* hit{mToasts->HitTest(*mMousePosition)})
+                return hit;
 
         for (size_t i{mPopups.size()}; i-- > 0;)
         {
@@ -1224,6 +1257,12 @@ namespace kxui
         }
         for (auto& popup : mPopups)
             LayoutPopup(popup);
+        if (mToasts)
+        {
+            const Vec2  display{mDrawData.displaySize};
+            const float width{mToasts->Measure(GetLayoutContext(), display.x).x};
+            mToasts->Arrange({display.x - width, 0.f, width, display.y});
+        }
         if (mInspector)
         {
             mInspector->Measure(GetLayoutContext(), mDrawData.displaySize.x);
@@ -1337,6 +1376,8 @@ namespace kxui
                 }
                 PaintPopup(painter, popup, *popup.widget, ViewportKind::Popup);
             }
+            if (mToasts)
+                mToasts->Paint(painter);
             PaintInspector(painter);
             if (mTooltip.widget)
                 PaintPopup(painter, mTooltip, *mTooltip.widget, ViewportKind::Overlay);

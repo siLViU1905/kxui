@@ -48,7 +48,8 @@ turned off by default, so this is what happens there. OpenGL ES and Metal have n
   `ColorPicker`, `ColorEdit`
 - **Structure:** `Row`, `Column`, `Grid`, `ScrollView`, `Splitter`, `Tabs`, `Collapsible`, `TreeView`, `ListView`,
   `Table`, `DockArea`
-- **Popups:** `MenuBar`, `open_menu`, `open_command_palette`, `open_message`, tooltips and custom popups through `Context`
+- **Popups:** `MenuBar`, `open_menu`, `open_command_palette`, `open_message`, tooltips, `Context::ShowToast` and custom popups
+  through `Context`
 
 Nothing throws. Functions that can fail return `kxui::Result<T>`, an alias for `std::expected<T, kxui::Error>`.
 
@@ -254,6 +255,17 @@ kxui::dropdown(countries).Placeholder("Country").Searchable();
 
 Every word of the search has to be in the text, in any order and in upper or lower case. The arrow keys move through the
 results and Enter picks one.
+
+### Messages
+
+`Context::ShowToast` shows a message in the lower right corner that goes away on its own and does not interrupt the user.
+
+```cpp
+(*context)->ShowToast({.text = "castle.scene was deleted", .action = "Undo", .onAction = [] { restore(); }});
+```
+
+It waits while the pointer is over it, and with `.duration = 0.f` it stays until the user closes it. `Context::GetWaitTimeout`
+tells an application that waits for events when a message has to close.
 
 ### Keyboard focus
 

@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <memory>
 #include <span>
 #include <string_view>
@@ -293,6 +294,74 @@ TEST_F(ContextTest, MenuBarsRunTheirShortcuts)
     bar->SetVisible(false);
     press(save);
     EXPECT_EQ(saved, 1);
+}
+
+TEST_F(ContextTest, ToastsCloseOnTheirOwn)
+{
+    kxui::TextInput* input{};
+    mContext->SetRoot(kxui::text_input().Bind(input).Build());
+    mContext->Update();
+    ASSERT_TRUE(mContext->Focus(*input));
+    const auto advance{[this](float seconds)
+    {
+        mContext->AdvanceTime(seconds);
+        mContext->Update();
+    }};
+    const auto settle{[&advance]
+    {
+        for (int i{}; i < 5; ++i)
+            advance(0.1f);
+    }};
+    const auto countBars{[this]
+    {
+        constexpr kxui::Color kBar{1, 200, 3};
+        return std::ranges::count(mContext->GetDrawData().vertices, kBar, &kxui::DrawVertex::color) > 0;
+    }};
+    int undone{};
+    EXPECT_FALSE(mContext->GetWaitTimeout());
+
+    const kxui::Toast toast{
+        .text = "Deleted", .action = "Undo", .onAction = [&undone] { ++undone; }, .color = kxui::Color{1, 200, 3}
+    };
+    // The time before the first update does not count.
+    mContext->ShowToast(toast);
+    advance(60.f);
+    settle();
+    EXPECT_TRUE(countBars());
+    ASSERT_TRUE(mContext->GetWaitTimeout());
+    EXPECT_NEAR(*mContext->GetWaitTimeout(), 4.5f, 0.01f);
+    advance(4.6f);
+    settle();
+    EXPECT_FALSE(countBars());
+    EXPECT_FALSE(mContext->GetWaitTimeout());
+
+    // The pointer keeps it open, and the button leaves the focus where it is.
+    mContext->ShowToast(toast);
+    settle();
+    const kxui::Vec2 display{mContext->GetDrawData().displaySize};
+    mContext->PushEvent(kxui::MouseMoved{display - kxui::Vec2{80.f, 36.f}});
+    mContext->Update();
+    EXPECT_TRUE(mContext->WantsMouse());
+    advance(20.f);
+    settle();
+    EXPECT_TRUE(countBars());
+    mContext->PushEvent(kxui::MousePressed{});
+    mContext->PushEvent(kxui::MouseReleased{});
+    mContext->Update();
+    settle();
+    EXPECT_EQ(undone, 1);
+    EXPECT_FALSE(countBars());
+    EXPECT_TRUE(mContext->WantsText());
+
+    // Without a duration, only the user or the application closes it.
+    mContext->ShowToast({.text = "Failed", .duration = 0.f, .color = kxui::Color{1, 200, 3}});
+    settle();
+    EXPECT_FALSE(mContext->GetWaitTimeout());
+    advance(100.f);
+    EXPECT_TRUE(countBars());
+    mContext->CloseToasts();
+    settle();
+    EXPECT_FALSE(countBars());
 }
 
 TEST_F(ContextTest, RemembersTheModifiersOfAClick)

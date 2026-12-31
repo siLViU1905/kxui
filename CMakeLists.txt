@@ -105,6 +105,7 @@ add_library(kxui_core STATIC
         src/widgets/TextAreaContent.cpp
         src/widgets/TextInput.cpp
         src/widgets/TextPosition.cpp
+        src/widgets/ToastStack.cpp
         src/widgets/TreeView.cpp
         src/widgets/VirtualRows.cpp
         src/widgets/Widget.cpp
