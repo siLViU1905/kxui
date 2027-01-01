@@ -80,6 +80,14 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libvulkan-dev glslc
 
+      # The Conan package of SDL2 builds with X11, but does not ask for its headers. The one of GLFW does.
+      - name: Install X11 (Linux)
+        if: matrix.name == 'linux-sdl2'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libxext-dev libxcursor-dev libxi-dev libxrandr-dev libxss-dev
+
       # Only the parts that the build needs. The whole SDK is several times larger.
       - name: Restore Vulkan SDK (Windows)
         id: vulkan-cache
