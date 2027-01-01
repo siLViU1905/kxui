@@ -142,7 +142,7 @@ After a new tag, add its version to `recipes/kxui/config.yml` and its archive to
 prints the checksum:
 
 ```sh
-curl -sL https://github.com/siLViU1905/kxui/archive/refs/tags/v1.2.tar.gz | sha256sum
+curl -sL https://github.com/siLViU1905/kxui/archive/refs/tags/v1.3.tar.gz | sha256sum
 ```
 
 ### Build the package from this folder
@@ -158,7 +158,7 @@ Every library is a component. A project turns on the ones it uses and links them
 
 ```python
 def requirements(self):
-    self.requires("kxui/1.2", options={"glfw": True, "vulkan": True})
+    self.requires("kxui/1.3", options={"glfw": True, "vulkan": True})
 ```
 
 ```cmake
