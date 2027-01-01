@@ -68,6 +68,7 @@ add_library(kxui_core STATIC
         src/widgets/Checkbox.cpp
         src/widgets/Collapsible.cpp
         src/widgets/ColorEdit.cpp
+        src/widgets/ColorField.cpp
         src/widgets/ColorPicker.cpp
         src/widgets/Container.cpp
         src/widgets/Control.cpp
@@ -87,6 +88,7 @@ add_library(kxui_core STATIC
         src/widgets/OptionItem.cpp
         src/widgets/PopupFrame.cpp
         src/widgets/ProgressBar.cpp
+        src/widgets/PropertyGrid.cpp
         src/widgets/RadioGroup.cpp
         src/widgets/ScrollBar.cpp
         src/widgets/ScrollView.cpp

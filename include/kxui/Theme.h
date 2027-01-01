@@ -200,6 +200,20 @@ namespace kxui
         std::optional<Color> stripe; // Theme::text, almost transparent
     };
 
+    // The titles of the categories have the colors of a Collapsible.
+    struct PropertyGridStyle
+    {
+        float rowGap{4.f};
+        // The part of the width that the names take, from 0 to 1.
+        float nameShare{0.4f};
+        float namePadding{8.f};
+        Edges categoryPadding{Edges::symmetric(8.f, 5.f)};
+        // The button that goes back to the default value, and its distance to the editor.
+        float resetWidth{24.f};
+        float resetIconSize{14.f};
+        float resetGap{4.f};
+    };
+
     struct ColorPickerStyle
     {
         float barWidth{20.f};
@@ -264,25 +278,26 @@ namespace kxui
         // The border and the message of a field whose text is not valid.
         Color error{222, 88, 88};
 
-        CheckboxStyle    checkbox;
-        RadioStyle       radio;
-        SliderStyle      slider;
-        ProgressBarStyle progressBar;
-        ScrollBarStyle   scrollBar;
-        SplitterStyle    splitter;
-        CollapsibleStyle collapsible;
-        TabStyle         tab;
-        DropdownStyle    dropdown;
-        FieldErrorStyle  fieldError;
-        MenuStyle        menu;
-        DialogStyle      dialog;
-        ToastStyle       toast;
-        TooltipStyle     tooltip;
-        TreeStyle        tree;
-        TableStyle       table;
-        ColorPickerStyle colorPicker;
-        DockStyle        dock;
+        CheckboxStyle     checkbox;
+        RadioStyle        radio;
+        SliderStyle       slider;
+        ProgressBarStyle  progressBar;
+        ScrollBarStyle    scrollBar;
+        SplitterStyle     splitter;
+        CollapsibleStyle  collapsible;
+        TabStyle          tab;
+        DropdownStyle     dropdown;
+        FieldErrorStyle   fieldError;
+        MenuStyle         menu;
+        DialogStyle       dialog;
+        ToastStyle        toast;
+        TooltipStyle      tooltip;
+        TreeStyle         tree;
+        TableStyle        table;
+        PropertyGridStyle propertyGrid;
+        ColorPickerStyle  colorPicker;
+        DockStyle         dock;
         // NodeStyle, ChartStyle and GizmoStyle, which belong to libraries of their own.
-        ModuleStyles     modules;
+        ModuleStyles      modules;
     };
 }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <concepts>
 #include <functional>
 #include <memory>
@@ -27,6 +28,7 @@
 #include "kxui/widgets/MenuBar.h"
 #include "kxui/widgets/NumberInput.h"
 #include "kxui/widgets/ProgressBar.h"
+#include "kxui/widgets/PropertyGrid.h"
 #include "kxui/widgets/RadioGroup.h"
 #include "kxui/widgets/ScrollView.h"
 #include "kxui/widgets/Slider.h"
@@ -771,6 +773,80 @@ namespace kxui
     inline ColorEditBuilder color_edit(Color color)
     {
         return ColorEditBuilder{std::in_place, color};
+    }
+
+    class PropertyGridBuilder : public WidgetBuilder<PropertyGrid>
+    {
+    public:
+        using WidgetBuilder::WidgetBuilder;
+
+        template<typename Self>
+        Self&& Category(this Self&& self, std::string title, bool expanded = true)
+        {
+            self.mWidget->AddCategory(std::move(title), expanded);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& Number(this Self&& self, std::string name, PropertyValue<float> value, const NumberOptions& options = {})
+        {
+            self.mWidget->AddNumber(std::move(name), std::move(value), options);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& Switch(this Self&& self, std::string name, PropertyValue<bool> value)
+        {
+            self.mWidget->AddSwitch(std::move(name), std::move(value));
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& Text(this Self&& self, std::string name, PropertyValue<std::string> value)
+        {
+            self.mWidget->AddText(std::move(name), std::move(value));
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& Choice(this Self&& self, std::string name, std::vector<std::string> options, PropertyValue<size_t> value)
+        {
+            self.mWidget->AddChoice(std::move(name), std::move(options), std::move(value));
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& Color(this Self&& self, std::string name, PropertyValue<kxui::Color> value, bool alpha = false)
+        {
+            self.mWidget->AddColor(std::move(name), std::move(value), alpha);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& Vector(this Self&& self, std::string name, PropertyValue<std::array<float, 3>> value, const NumberOptions& options = {})
+        {
+            self.mWidget->AddVector(std::move(name), std::move(value), options);
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& Property(this Self&& self, CustomProperty property)
+        {
+            self.mWidget->AddProperty(std::move(property));
+            return std::forward<Self>(self);
+        }
+
+        template<typename Self>
+        Self&& NameShare(this Self&& self, float share)
+        {
+            self.mWidget->SetNameShare(share);
+            return std::forward<Self>(self);
+        }
+    };
+
+    inline PropertyGridBuilder property_grid()
+    {
+        return PropertyGridBuilder{std::in_place};
     }
 
     class ProgressBarBuilder : public WidgetBuilder<ProgressBar>

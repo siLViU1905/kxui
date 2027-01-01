@@ -47,7 +47,7 @@ turned off by default, so this is what happens there. OpenGL ES and Metal have n
 - **Input:** `Button`, `Checkbox`, `RadioGroup`, `Dropdown`, `TextInput`, `TextArea`, `NumberInput`, `Slider`,
   `ColorPicker`, `ColorEdit`
 - **Structure:** `Row`, `Column`, `Grid`, `ScrollView`, `Splitter`, `Tabs`, `Collapsible`, `TreeView`, `ListView`,
-  `Table`, `DockArea`
+  `Table`, `PropertyGrid`, `DockArea`
 - **Popups:** `MenuBar`, `open_menu`, `open_command_palette`, `open_message`, tooltips, `Context::ShowToast` and custom popups
   through `Context`
 
@@ -479,6 +479,31 @@ table->SetRowCount(assets.size());
 Sorting does not touch the data: every function receives the index that the row has in the data, whatever the order on the
 screen. `Selection(kxui::RowSelection::Single)` limits the selection to one row. With `Draggable`, the selected rows can be
 dragged together.
+
+### Property grids
+
+A `PropertyGrid` shows the properties of an object, with names on the left and editors on the right:
+
+```cpp
+kxui::PropertyGrid* grid{};
+auto properties{kxui::property_grid()
+    .Bind(grid)
+    .Category("Light")
+    .Number("Intensity", kxui::make_property_value(light.intensity, 1.f), {.min = 0.f, .max = 10.f})
+    .Color("Color", kxui::make_property_value(light.color))
+    .Switch("Casts shadows", {
+        .get = [&] { return light.HasShadows(); }, .set = [&](bool shadows) { light.SetShadows(shadows); }, .initial = true
+    })
+    .Category("Transform")
+    .Vector("Position", kxui::make_property_value(light.position))};
+```
+
+- There are also `Text` and `Choice`, and `Property` takes any widget as the editor.
+- With an `initial` value, a changed property gets a button that goes back to it. This also calls `set`.
+- `Refresh` shows the current values when the application changed them. It is cheap enough to call on every frame.
+- To show another object, call `Clear` and add its properties. Categories stay open or closed as the user left them. The
+  functions of the old properties are not called any more, so the old object can be destroyed afterwards.
+- `SetFilter` searches the names of the properties and categories, for example with the text of a `TextInput`.
 
 ### Node editor
 

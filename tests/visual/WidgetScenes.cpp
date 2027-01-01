@@ -1,3 +1,4 @@
+#include <array>
 #include <string>
 
 #include "VisualTest.h"
@@ -119,6 +120,31 @@ namespace visual
             .Sort({0, true})
             .SelectedRows({47, 45}));
         Check("table");
+    }
+
+    TEST_F(VisualTest, Properties)
+    {
+        std::string          name{"Lamp"};
+        float                intensity{3.5f};
+        bool                 shadows{true};
+        size_t               kind{1};
+        kxui::Color          color{222, 88, 88};
+        std::array<float, 3> position{1.f, 2.5f, -4.f};
+        Show(kxui::column()
+            .Padding(16.f)
+            .AlignItems(kxui::Align::Stretch)
+            .Child(kxui::property_grid()
+                .Text("Name", kxui::make_property_value(name))
+                .Category("Light")
+                .Number("Intensity", kxui::make_property_value(intensity, 1.f))
+                .Switch("Casts shadows onto everything around it", kxui::make_property_value(shadows, true))
+                .Choice("Kind", {"Point", "Spot"}, kxui::make_property_value(kind, 0))
+                .Color("Color", kxui::make_property_value(color))
+                .Category("Transform")
+                .Vector("Position", kxui::make_property_value(position, std::array{0.f, 0.f, 0.f}))
+                .Category("Closed", false)
+                .Number("Hidden", kxui::make_property_value(intensity))));
+        Check("property_grid");
     }
 
     TEST_F(VisualTest, Docking)

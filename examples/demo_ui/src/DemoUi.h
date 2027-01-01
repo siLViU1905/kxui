@@ -63,6 +63,7 @@ namespace demo
         std::unique_ptr<kxui::Widget> BuildSectionsPage();
         std::unique_ptr<kxui::Widget> BuildListsPage();
         std::unique_ptr<kxui::Widget> BuildTablePage();
+        std::unique_ptr<kxui::Widget> BuildPropertiesPage();
         std::unique_ptr<kxui::Widget> BuildIconsPage();
         std::unique_ptr<kxui::Widget> BuildDockingPage();
         std::unique_ptr<kxui::Widget> BuildDragDropPage();

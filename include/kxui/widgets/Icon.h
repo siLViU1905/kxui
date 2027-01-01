@@ -28,7 +28,8 @@ namespace kxui
         Edit,
         Play,
         Pause,
-        Warning
+        Warning,
+        Reset
     };
 
     // Built-in icons are drawn as lines, so they stay sharp at every size.

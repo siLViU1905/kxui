@@ -353,6 +353,7 @@ namespace demo
                 {"Sections", &DemoUi::BuildSectionsPage},
                 {"Trees and lists", &DemoUi::BuildListsPage},
                 {"Table", &DemoUi::BuildTablePage},
+                {"Properties", &DemoUi::BuildPropertiesPage},
                 {"Menus and dialogs", &DemoUi::BuildMenusPage},
                 {"Docking", &DemoUi::BuildDockingPage}
             }},

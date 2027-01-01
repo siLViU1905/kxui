@@ -63,6 +63,17 @@ namespace kxui
                         {{8.f, 2.f}, {14.5f, 13.5f}, {1.5f, 13.5f}, {8.f, 2.f}}, {{8.f, 6.5f}, {8.f, 9.5f}},
                         {{8.f, 11.4f}, {8.f, 11.6f}}
                     };
+                case IconId::Reset:
+                {
+                    // Almost a circle, from the upper left all the way around to the lower left.
+                    Line arc;
+                    for (int i{}; i <= 15; ++i)
+                    {
+                        const float angle{(200.f + static_cast<float>(i) * 20.f) * std::numbers::pi_v<float> / 180.f};
+                        arc.push_back({8.f + 5.f * std::cos(angle), 8.5f + 5.f * std::sin(angle)});
+                    }
+                    return {arc, {{3.f, 3.f}, {3.3f, 6.8f}, {7.f, 6.8f}}};
+                }
             }
             return {};
         }

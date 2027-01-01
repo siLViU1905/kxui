@@ -1,6 +1,7 @@
 #include "DemoUi.h"
 
 #include <algorithm>
+#include <array>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -146,6 +147,58 @@ namespace demo
                 fields.Child(kxui::number_input(value).Step(0.05f).Width(68.f).Tooltip(std::format("{} {}", name, axis)));
             return fields;
         }
+    }
+
+    std::unique_ptr<kxui::Widget> DemoUi::BuildPropertiesPage()
+    {
+        struct Light
+        {
+            std::string          name{"Lamp"};
+            bool                 enabled{true};
+            size_t               kind{};
+            float                intensity{3.5f};
+            kxui::Color          color{255, 214, 170};
+            bool                 shadows{true};
+            float                softness{0.25f};
+            std::array<float, 3> position{1.f, 2.5f, -4.f};
+            std::array<float, 3> rotation{};
+        };
+
+        const auto          light{std::make_shared<Light>()};
+        kxui::PropertyGrid* grid{};
+        auto                properties{
+            kxui::property_grid()
+            .Bind(grid)
+            .Text("Name", kxui::make_property_value(light->name))
+            .Switch("Enabled", kxui::make_property_value(light->enabled, true))
+            .Category("Transform")
+            .Vector("Position", kxui::make_property_value(light->position, std::array{0.f, 0.f, 0.f}))
+            .Vector("Rotation", kxui::make_property_value(light->rotation, std::array{0.f, 0.f, 0.f}), {.step = 1.f, .decimals = 0})
+            .Category("Light")
+            .Choice("Kind", {"Point", "Spot", "Directional"}, kxui::make_property_value(light->kind, 0))
+            .Number("Intensity", kxui::make_property_value(light->intensity, 1.f), {.min = 0.f, .max = 10.f, .step = 0.05f})
+            .Color("Color", kxui::make_property_value(light->color, kxui::Color{255, 255, 255}))
+            .Category("Shadows", false)
+            .Switch("Casts shadows", kxui::make_property_value(light->shadows, true))
+            .Number("Softness of the edges", kxui::make_property_value(light->softness, 0.25f), {.min = 0.f, .max = 1.f, .step = 0.01f})
+        };
+
+        return kxui::column()
+            .Spacing(12.f)
+            .AlignItems(kxui::Align::Stretch)
+            .Child(details::note("Drag the edge of the names to resize them. The arrow next to a value goes back to the default."))
+            .Child(kxui::text_input().Placeholder("Search the properties").OnChange([grid](const std::string& text)
+            {
+                grid->SetFilter(text);
+            }))
+            .Child(std::move(properties))
+            .Child(kxui::row()
+                .Child(kxui::button("Move the light").OnClick([light, grid]
+                {
+                    light->position[0] += 1.f;
+                    grid->Refresh();
+                })))
+            .Build();
     }
 
     std::unique_ptr<kxui::Widget> DemoUi::BuildMenusPage()
@@ -372,7 +425,7 @@ namespace demo
             {"ArrowRight", kxui::IconId::ArrowRight}, {"Menu", kxui::IconId::Menu}, {"Search", kxui::IconId::Search},
             {"Folder", kxui::IconId::Folder}, {"File", kxui::IconId::File}, {"Trash", kxui::IconId::Trash},
             {"Edit", kxui::IconId::Edit}, {"Play", kxui::IconId::Play}, {"Pause", kxui::IconId::Pause},
-            {"Warning", kxui::IconId::Warning}
+            {"Warning", kxui::IconId::Warning}, {"Reset", kxui::IconId::Reset}
         };
         constexpr size_t kPerRow{7};
 
