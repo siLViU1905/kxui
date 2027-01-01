@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(kxui VERSION 1.3 LANGUAGES C CXX)
+project(kxui VERSION 1.4 LANGUAGES C CXX)
 
 option(KXUI_BUILD_GLFW "Build the GLFW platform backend" OFF)
 option(KXUI_BUILD_SDL2 "Build the SDL2 platform backend" OFF)
