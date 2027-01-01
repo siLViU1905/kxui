@@ -80,6 +80,12 @@ protected:
         Drag(GetCenter(widget), GetCenter(widget));
     }
 
+    void Advance(float seconds)
+    {
+        mContext->AdvanceTime(seconds);
+        mContext->Update();
+    }
+
     std::vector<bool> GetVisible() const
     {
         std::vector<bool> visible;
@@ -112,7 +118,7 @@ TEST_F(PropertyGridTest, EditingReachesTheApplication)
     EXPECT_FALSE(mShadows);
 
     mGrid->SetExpanded("Transform", true);
-    mContext->Update();
+    Advance(1.f);
     const auto second{GetCenter(*GetPart(kPosition, 0).GetChildren()[1])};
     Drag(second, second + kxui::Vec2{4.f, 0.f});
     EXPECT_EQ(mPosition, (std::array{0.f, 4.f, 0.f}));
@@ -172,6 +178,7 @@ TEST_F(PropertyGridTest, CategoriesStayAsTheUserLeftThem)
     EXPECT_EQ(GetVisible(), (std::vector{true, true, true, true, true, false}));
     Click(GetChild(kTransform));
     Click(GetChild(1));
+    Advance(1.f);
     const std::vector expected{true, true, false, false, true, true};
     EXPECT_EQ(GetVisible(), expected);
 
@@ -182,6 +189,59 @@ TEST_F(PropertyGridTest, CategoriesStayAsTheUserLeftThem)
     EXPECT_EQ(GetVisible(), expected);
     EXPECT_FALSE(mGrid->IsExpanded("Light"));
     EXPECT_FALSE(mGrid->IsExpanded("Unknown"));
+}
+
+TEST_F(PropertyGridTest, CategoriesOpenAndCloseSmoothly)
+{
+    const auto getTop{[this] { return GetChild(kTransform).GetBounds().y; }};
+    const float open{getTop()};
+
+    // Starts where it was, and the last property disappears first.
+    Click(GetChild(1));
+    EXPECT_FLOAT_EQ(getTop(), open);
+    float previous{open};
+    while (mContext->IsAnimating())
+    {
+        Advance(0.01f);
+        EXPECT_LE(getTop(), previous);
+        EXPECT_LT(previous - getTop(), 12.f);
+        EXPECT_GE(GetChild(kIntensity).GetBounds().height, GetChild(kShadows).GetBounds().height);
+        previous = getTop();
+    }
+    EXPECT_FALSE(GetChild(kIntensity).IsVisible());
+    EXPECT_FLOAT_EQ(getTop(), previous);
+    const float closed{previous};
+
+    // Turns around in the middle.
+    Click(GetChild(1));
+    EXPECT_FLOAT_EQ(getTop(), closed);
+    Advance(0.05f);
+    const float middle{getTop()};
+    EXPECT_GT(middle, closed);
+    EXPECT_LT(middle, open);
+    Click(GetChild(1));
+    EXPECT_FLOAT_EQ(getTop(), middle);
+    Click(GetChild(1));
+    Advance(1.f);
+    EXPECT_FLOAT_EQ(getTop(), open);
+    EXPECT_TRUE(GetChild(kShadows).IsVisible());
+}
+
+TEST_F(PropertyGridTest, CategoriesCanSwitchAtOnce)
+{
+    auto theme{mContext->GetTheme()};
+    theme.collapsible.duration = 0.f;
+    mContext->SetTheme(theme);
+    mGrid->SetExpanded("Light", false);
+    EXPECT_FALSE(GetChild(kIntensity).IsVisible());
+
+    // A search does not wait either.
+    theme.collapsible.duration = 10.f;
+    mContext->SetTheme(theme);
+    mGrid->SetExpanded("Transform", true);
+    mGrid->SetFilter("intensity");
+    mContext->Update();
+    EXPECT_GT(GetChild(kIntensity).GetBounds().height, 10.f);
 }
 
 TEST_F(PropertyGridTest, FilterSearchesNamesAndCategories)

@@ -131,7 +131,7 @@ namespace kxui
         {
         public:
             PropertyRow(PropertyGrid& grid, std::string name, std::unique_ptr<Widget> editor, std::function<void()> onReset)
-                : mGrid(grid), mName(std::move(name)), mNameWidth(0.f)
+                : mGrid(grid), mName(std::move(name)), mNameWidth(0.f), mHeight(0.f), mRevealed(1.f)
             {
                 auto reset{std::make_unique<ResetButton>(std::move(onReset))};
                 mReset = reset.get();
@@ -156,6 +156,13 @@ namespace kxui
                 mReset->SetActive(changed);
             }
 
+            // How much of the row shows, from 0 to 1. The rest is cut off at the bottom.
+            void SetRevealed(float revealed)
+            {
+                if (std::exchange(mRevealed, revealed) != revealed)
+                    InvalidateLayout();
+            }
+
         protected:
             Vec2 MeasureContent(const LayoutContext& layout, float maxWidth) override
             {
@@ -164,13 +171,16 @@ namespace kxui
                 mNameWidth = layout.MeasureText(mName, theme.fontSize).x;
                 for (const auto& child : mChildren)
                     child->Measure(layout, GetEditorArea(theme, {0.f, 0.f, width, 0.f}).width);
-                return {width, std::max(layout.MeasureText("", theme.fontSize).y, mChildren.front()->GetDesiredSize().y)};
+                mHeight = std::max(layout.MeasureText("", theme.fontSize).y, mChildren.front()->GetDesiredSize().y);
+                // Also takes back the gap to the next row, which would appear at once otherwise.
+                return {width, std::lerp(-theme.propertyGrid.rowGap, mHeight, mRevealed)};
             }
 
-            void ArrangeContent(const Rect& bounds) override
+            void ArrangeContent(const Rect&) override
             {
                 constexpr float kTolerance{0.01f};
 
+                const Rect  bounds{GetFullBounds()};
                 const auto  theme{GetTheme()};
                 const Rect  area{GetEditorArea(theme, bounds)};
                 const float height{std::min(mChildren.front()->GetDesiredSize().y, bounds.height)};
@@ -185,15 +195,33 @@ namespace kxui
 
             void PaintContent(Painter& painter) const override
             {
+                if (GetBounds().height <= 0.f)
+                    return;
+
+                const bool clipped{mRevealed < 1.f};
+                if (clipped)
+                    painter.PushClip(GetBounds());
+
                 const auto& theme{painter.GetTheme()};
                 const Rect  area{GetNameArea(theme)};
                 painter.DrawString(area.Position(), GetLayoutContext().ElideText(mName, theme.fontSize, area.width), theme.fontSize,
                                    theme.text);
                 for (const auto& child : mChildren)
                     child->Paint(painter);
+                if (clipped)
+                    painter.PopClip();
             }
 
         private:
+            // With the part that is cut off.
+            Rect GetFullBounds() const
+            {
+                auto bounds{GetBounds()};
+                if (mRevealed < 1.f)
+                    bounds.height = mHeight;
+                return bounds;
+            }
+
             Rect GetEditorArea(const Theme& theme, const Rect& bounds) const
             {
                 const auto& style{theme.propertyGrid};
@@ -203,7 +231,7 @@ namespace kxui
 
             Rect GetNameArea(const Theme& theme) const
             {
-                const auto& bounds{GetBounds()};
+                const Rect  bounds{GetFullBounds()};
                 const float padding{theme.propertyGrid.namePadding};
                 const float line{GetLayoutContext().MeasureText("", theme.fontSize).y};
                 const float width{GetEditorArea(theme, bounds).x - bounds.x - padding - theme.splitter.thickness};
@@ -213,6 +241,8 @@ namespace kxui
             PropertyGrid&                        mGrid;
             std::string                          mName;
             float                                mNameWidth;
+            float                                mHeight;
+            float                                mRevealed;
             // The editor, the button and the handle.
             std::vector<std::unique_ptr<Widget>> mChildren;
             ResetButton*                         mReset;
@@ -249,7 +279,8 @@ namespace kxui
         auto       header{std::make_unique<details::CategoryHeader>(title, [this, title] { SetExpanded(title, !IsExpanded(title)); })};
         auto*      added{header.get()};
         AddChild(std::move(header));
-        mCategories.push_back({std::move(title), added, chosen != mExpanded.end() ? chosen->second : expanded, {}});
+        const bool open{chosen != mExpanded.end() ? chosen->second : expanded};
+        mCategories.push_back({std::move(title), added, open, Animated{open ? 1.f : 0.f}, {}});
         UpdateVisibility();
     }
 
@@ -447,7 +478,13 @@ namespace kxui
         if (!found)
             return;
 
-        mCategories[static_cast<size_t>(found - mCategories.data())].expanded = expanded;
+        auto& changed{mCategories[static_cast<size_t>(found - mCategories.data())]};
+        if (changed.expanded != expanded)
+        {
+            changed.expanded = expanded;
+            changed.amount.AnimateTo(expanded ? 1.f : 0.f, {.duration = GetContext() ? GetTheme().collapsible.duration : 0.f});
+            StartAnimating();
+        }
         mExpanded[category] = expanded;
         UpdateVisibility();
     }
@@ -469,14 +506,47 @@ namespace kxui
             for (const auto& property : category.properties)
             {
                 const bool found{details::matches_search(property.searchText, mFilter)};
-                property.row->SetVisible(open && found);
+                property.row->SetVisible((open || category.amount.IsRunning()) && found);
                 matches |= found;
             }
+            RevealRows(category);
             if (!category.header)
                 continue;
             category.header->SetVisible(matches);
             static_cast<details::CategoryHeader&>(*category.header).SetExpanded(open);
         }
+    }
+
+    void PropertyGrid::RevealRows(const Category& category) const
+    {
+        const bool searches{mFilter.find_first_not_of(' ') != std::string::npos};
+        // In rows. What was reached lies in the last one that shows.
+        float      rest{static_cast<float>(std::ranges::count_if(category.properties, [](const Property& property)
+        {
+            return property.row->IsVisible();
+        })) * (searches ? 1.f : category.amount.Get())};
+        for (const auto& property : category.properties)
+            if (property.row->IsVisible())
+                property.row->SetRevealed(std::clamp(rest--, 0.f, 1.f));
+    }
+
+    bool PropertyGrid::AnimateContent(float deltaTime)
+    {
+        bool running{Column::AnimateContent(deltaTime)};
+        bool finished{};
+        for (auto& category : mCategories)
+        {
+            if (!category.amount.IsRunning())
+                continue;
+            category.amount.Advance(deltaTime);
+            RevealRows(category);
+            running |= category.amount.IsRunning();
+            finished |= !category.amount.IsRunning();
+        }
+        // Hides the properties of the categories that are closed now.
+        if (finished)
+            UpdateVisibility();
+        return running;
     }
 
     Vec2 PropertyGrid::MeasureContent(const LayoutContext& layout, float maxWidth)

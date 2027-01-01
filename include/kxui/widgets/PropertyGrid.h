@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "kxui/Animation.h"
 #include "kxui/widgets/LinearLayout.h"
 
 namespace kxui
@@ -101,6 +102,7 @@ namespace kxui
 
     protected:
         Vec2 MeasureContent(const LayoutContext& layout, float maxWidth) override;
+        bool AnimateContent(float deltaTime) override;
 
     private:
         struct Property
@@ -117,6 +119,8 @@ namespace kxui
             // Null for the properties before the first category.
             Widget*               header{};
             bool                  expanded{true};
+            // How much of the properties shows, from 0 to 1.
+            Animated<float>       amount{1.f};
             std::vector<Property> properties;
         };
 
@@ -128,6 +132,8 @@ namespace kxui
                                      std::function<void()> reset);
         const Category*       FindCategory(const std::string& title) const;
         void                  UpdateVisibility();
+        // Shows the share of the category that its animation has reached, from the first property to the last one.
+        void                  RevealRows(const Category& category) const;
 
         std::vector<Category>       mCategories;
         // What the user chose, by title.
