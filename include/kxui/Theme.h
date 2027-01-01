@@ -206,6 +206,8 @@ namespace kxui
         float rowGap{4.f};
         // The part of the width that the names take, from 0 to 1.
         float nameShare{0.4f};
+        // Puts the names behind the editors.
+        bool  namesOnRight{};
         float namePadding{8.f};
         Edges categoryPadding{Edges::symmetric(8.f, 5.f)};
         // The button that goes back to the default value, and its distance to the editor.

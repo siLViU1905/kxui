@@ -147,6 +147,24 @@ namespace visual
         Check("property_grid");
     }
 
+    TEST_F(VisualTest, PropertiesWithNamesOnTheRight)
+    {
+        float                intensity{3.5f};
+        bool                 shadows{true};
+        std::array<float, 3> position{1.f, 2.5f, -4.f};
+        Show(kxui::column()
+            .Padding(16.f)
+            .AlignItems(kxui::Align::Stretch)
+            .Style([](kxui::Theme& theme) { theme.propertyGrid.namesOnRight = true; })
+            .Child(kxui::property_grid()
+                .Category("Light")
+                .Number("Intensity", kxui::make_property_value(intensity, 1.f))
+                .Switch("Casts shadows onto everything around it", kxui::make_property_value(shadows, true))
+                .Category("Transform")
+                .Vector("Position", kxui::make_property_value(position, std::array{0.f, 0.f, 0.f}))));
+        Check("property_grid_names_right");
+    }
+
     TEST_F(VisualTest, Docking)
     {
         Show(kxui::dock_area()

@@ -268,6 +268,29 @@ TEST_F(PropertyGridTest, DraggingTheEdgeResizesAllNames)
     EXPECT_EQ(GetChild(kIntensity).GetTooltip(), "Intensity");
 }
 
+TEST_F(PropertyGridTest, NamesCanBeOnTheRight)
+{
+    auto theme{mContext->GetTheme()};
+    theme.propertyGrid.namesOnRight = true;
+    mContext->SetTheme(theme);
+    mContext->Update();
+
+    const auto& row{GetChild(kIntensity).GetBounds()};
+    const auto  getEditor{[this] { return GetPart(kIntensity, 0).GetBounds(); }};
+    EXPECT_FLOAT_EQ(getEditor().x, row.x);
+    EXPECT_NEAR(getEditor().width, row.width * (1.f - mGrid->GetNameShare()), 1.f);
+    // The button that resets the value stays behind the name.
+    const auto& reset{GetPart(kIntensity, 1).GetBounds()};
+    EXPECT_FLOAT_EQ(reset.x + reset.width, row.x + row.width);
+    EXPECT_TRUE(GetChild(kIntensity).GetTooltip().empty());
+
+    const auto handle{GetCenter(GetPart(kIntensity, 2))};
+    Drag(handle, {320.f, handle.y});
+    EXPECT_NEAR(mGrid->GetNameShare(), 0.2f, 0.01f);
+    EXPECT_NEAR(getEditor().x + getEditor().width, 320.f, 1.f);
+    EXPECT_EQ(GetChild(kIntensity).GetTooltip(), "Intensity");
+}
+
 TEST_F(PropertyGridTest, HandlersMayShowAnotherObject)
 {
     mGrid->Clear();

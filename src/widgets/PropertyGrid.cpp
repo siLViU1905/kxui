@@ -139,8 +139,11 @@ namespace kxui
                 mChildren.push_back(std::move(reset));
                 mChildren.push_back(std::make_unique<SplitHandle>(true, [this](Vec2 position)
                 {
-                    if (const auto& bounds{GetBounds()}; bounds.width > 0.f)
-                        mGrid.SetNameShare((position.x - bounds.x) / bounds.width);
+                    const auto& bounds{GetBounds()};
+                    if (bounds.width <= 0.f)
+                        return;
+                    const float share{(position.x - bounds.x) / bounds.width};
+                    mGrid.SetNameShare(GetTheme().propertyGrid.namesOnRight ? 1.f - share : share);
                 }));
                 for (const auto& child : mChildren)
                     Adopt(*child);
@@ -188,7 +191,8 @@ namespace kxui
                 const float handle{theme.splitter.thickness};
                 mChildren[0]->Arrange({area.x, bounds.y + (bounds.height - height) / 2.f, area.width, height});
                 mReset->Arrange({bounds.x + bounds.width - reset, bounds.y + (bounds.height - reset) / 2.f, reset, reset});
-                mChildren[2]->Arrange({area.x - handle, bounds.y, handle, bounds.height});
+                const float edge{theme.propertyGrid.namesOnRight ? area.x + area.width : area.x - handle};
+                mChildren[2]->Arrange({edge, bounds.y, handle, bounds.height});
                 // Keeps a shortened name readable.
                 SetTooltip(mNameWidth > GetNameArea(theme).width + kTolerance ? mName : "");
             }
@@ -226,6 +230,8 @@ namespace kxui
             {
                 const auto& style{theme.propertyGrid};
                 const float name{std::round(bounds.width * mGrid.GetNameShare())};
+                if (style.namesOnRight)
+                    return {bounds.x, bounds.y, std::max(0.f, bounds.width - name), bounds.height};
                 return {bounds.x + name, bounds.y, std::max(0.f, bounds.width - name - style.resetWidth - style.resetGap), bounds.height};
             }
 
@@ -234,8 +240,15 @@ namespace kxui
                 const Rect  bounds{GetFullBounds()};
                 const float padding{theme.propertyGrid.namePadding};
                 const float line{GetLayoutContext().MeasureText("", theme.fontSize).y};
-                const float width{GetEditorArea(theme, bounds).x - bounds.x - padding - theme.splitter.thickness};
-                return {bounds.x + padding, bounds.y + (bounds.height - line) / 2.f, std::max(0.f, width), line};
+                const float y{bounds.y + (bounds.height - line) / 2.f};
+                const Rect  editor{GetEditorArea(theme, bounds)};
+                if (theme.propertyGrid.namesOnRight)
+                {
+                    const float x{editor.x + editor.width + std::max(padding, theme.splitter.thickness)};
+                    const float end{bounds.x + bounds.width - theme.propertyGrid.resetWidth - theme.propertyGrid.resetGap};
+                    return {x, y, std::max(0.f, end - x), line};
+                }
+                return {bounds.x + padding, y, std::max(0.f, editor.x - bounds.x - padding - theme.splitter.thickness), line};
             }
 
             PropertyGrid&                        mGrid;

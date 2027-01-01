@@ -64,8 +64,8 @@ namespace kxui
         std::function<void()>   reset;
     };
 
-    // Names with editors next to them, for the properties of a selected object. Categories group them and can be closed. The
-    // user resizes the column with the names by dragging its edge.
+    // Names with editors next to them, for the properties of a selected object. PropertyGridStyle decides which of them comes
+    // first. Categories group them and can be closed. The user resizes the column with the names by dragging its edge.
     class PropertyGrid : public Column
     {
     public:

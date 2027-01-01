@@ -504,6 +504,7 @@ auto properties{kxui::property_grid()
 - To show another object, call `Clear` and add its properties. Categories stay open or closed as the user left them. The
   functions of the old properties are not called any more, so the old object can be destroyed afterwards.
 - `SetFilter` searches the names of the properties and categories, for example with the text of a `TextInput`.
+- `Theme::propertyGrid.namesOnRight` puts the names behind the editors.
 
 ### Node editor
 
